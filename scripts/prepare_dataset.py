@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import collections
 import concurrent.futures
+import importlib.util
 import io
 import json
 import os
@@ -147,21 +148,40 @@ def match_local_map(map_title: str | None, map_index: dict[str, Path]) -> Path |
     return None
 
 
-def discover_installed_sc2_builds(sc2_path: Path) -> set[int]:
-    """Returns the set of installed `BaseXXXXX` integer build numbers under `$SC2PATH/Versions`."""
-    builds: set[int] = set()
-    versions_dir = sc2_path / "Versions"
-    if not versions_dir.exists():
-        return builds
-    for child in versions_dir.iterdir():
-        if child.is_dir() and child.name.startswith("Base") and child.name[4:].isdigit():
-            if (child / "SC2_x64").exists() or (child / "SC2.app").exists():
-                builds.add(int(child.name[4:]))
-    # Fallback for non-standard layouts or tests where SC2_x64 binary isn't created
-    if not builds:
-        for child in versions_dir.iterdir():
+def discover_installed_sc2_builds(sc2_path: Path) -> dict[int, Path]:
+    """Discovers all installed `BaseXXXXX` builds across `$SC2PATH`, `${SC2PATH}_*`, and `SC2_EXTRA_ROOTS`.
+
+    Returns a mapping `base_build -> sc2_install_root` so each build launches against its own
+    isolated CASC `SC2Data` directory without version conflicts.
+    """
+    builds: dict[int, Path] = {}
+    candidates: list[Path] = [sc2_path]
+    parent = sc2_path.parent
+    if parent.exists():
+        prefix = f"{sc2_path.name}_"
+        for sib in sorted(parent.iterdir()):
+            if sib.is_dir() and sib.name.startswith(prefix):
+                candidates.append(sib)
+    extra_env = os.environ.get("SC2_EXTRA_ROOTS", "")
+    for raw in extra_env.split(":"):
+        raw = raw.strip()
+        if raw:
+            candidates.append(Path(raw))
+
+    for root in candidates:
+        versions_dir = root / "Versions"
+        if not versions_dir.exists():
+            continue
+        found_with_bin = False
+        for child in sorted(versions_dir.iterdir()):
             if child.is_dir() and child.name.startswith("Base") and child.name[4:].isdigit():
-                builds.add(int(child.name[4:]))
+                if (child / "SC2_x64").exists() or (child / "SC2.app").exists():
+                    builds.setdefault(int(child.name[4:]), root)
+                    found_with_bin = True
+        if not found_with_bin:
+            for child in sorted(versions_dir.iterdir()):
+                if child.is_dir() and child.name.startswith("Base") and child.name[4:].isdigit():
+                    builds.setdefault(int(child.name[4:]), root)
     return builds
 
 
@@ -210,10 +230,20 @@ def _stack_step_dicts(steps: list[dict[str, np.ndarray]]) -> dict[str, np.ndarra
     return {k: np.stack([s[k] for s in steps], axis=0) for k in keys}
 
 
-def _get_run_config_for_build(base_build: int | None, installed_builds: set[int]) -> Any:
+def _get_run_config_for_build(base_build: int | None, sc2_root: Path | None) -> Any:
+    if sc2_root is not None:
+        os.environ["SC2PATH"] = str(sc2_root)
     from pysc2 import run_configs
 
-    if base_build is not None and len(installed_builds) > 1:
+    # If the target root has only one installed Base* (the standard isolated layout),
+    # default run_configs.get() automatically picks its own binary & .build.info cleanly.
+    if sc2_root is not None and (sc2_root / "Versions").exists():
+        base_dirs = [
+            d for d in (sc2_root / "Versions").iterdir() if d.is_dir() and d.name.startswith("Base")
+        ]
+        if len(base_dirs) <= 1:
+            return run_configs.get()
+    if base_build is not None:
         ver_str = BASE_BUILD_TO_PYSC2_VER.get(base_build)
         if ver_str:
             try:
@@ -226,12 +256,14 @@ def _get_run_config_for_build(base_build: int | None, installed_builds: set[int]
 def _decode_batch_pysc2(
     entries: list[dict[str, Any]],
     base_build: int | None,
-    installed_builds: set[int],
+    sc2_root: Path | None,
     cfg: SCMoEFormerConfig,
     step_mul: int,
     max_steps_per_ep: int,
 ) -> tuple[list[dict[str, np.ndarray]], dict[str, int], list[str]]:
-    """Decodes a batch of same-build replays reusing one headless SC2 process & local `map_data`."""
+    """Decodes a batch of same-build replays reusing one isolated headless SC2 process & local `map_data`."""
+    if sc2_root is not None:
+        os.environ["SC2PATH"] = str(sc2_root)
     _ensure_absl_flags_parsed()
     from pysc2.lib import protocol, remote_controller
     from s2clientprotocol import sc2api_pb2 as sc_pb
@@ -246,7 +278,7 @@ def _decode_batch_pysc2(
             sample_errors.append(f"[{tag}] {detail}")
 
     try:
-        run_cfg = _get_run_config_for_build(base_build, installed_builds)
+        run_cfg = _get_run_config_for_build(base_build, sc2_root)
     except Exception as exc:
         _record_skip(f"run_cfg:{type(exc).__name__}", str(exc))
         return episodes, dict(skip_reasons), sample_errors
@@ -335,7 +367,7 @@ def _process_batch(
     shard_id: int,
     entries: list[dict[str, Any]],
     base_build: int | None,
-    installed_builds: set[int],
+    sc2_root: Path | None,
     cfg: SCMoEFormerConfig,
     out_dir: Path,
     backend: str,
@@ -358,7 +390,7 @@ def _process_batch(
         sample_errors: list[str] = []
     else:
         episodes, skip_reasons, sample_errors = _decode_batch_pysc2(
-            entries, base_build, installed_builds, cfg, step_mul, max_steps_per_ep
+            entries, base_build, sc2_root, cfg, step_mul, max_steps_per_ep
         )
 
     if not episodes:
@@ -377,7 +409,7 @@ def _process_batch(
 def _audit_entry_for_pysc2(
     entry: dict[str, Any],
     map_index: dict[str, Path],
-    installed_builds: set[int],
+    installed_builds: dict[int, Path] | set[int],
     allow_version_fallback: bool,
 ) -> tuple[str, dict[str, Any]]:
     """Fast pure-Python pre-flight check using MPQ metadata (no SC2 binary launched)."""
@@ -476,21 +508,18 @@ def main() -> None:
     t0 = time.perf_counter()
     agg_skips: dict[str, int] = collections.defaultdict(int)
     agg_samples: list[str] = []
-    installed_builds: set[int] = set()
-    batch_specs: list[tuple[int | None, list[dict[str, Any]]]] = []
+    installed_builds: dict[int, Path] = {}
+    batch_specs: list[tuple[int | None, Path | None, list[dict[str, Any]]]] = []
 
     if args.backend == "synthetic" or (entries and entries[0].get("synthetic")):
         batch_specs = [
-            (None, entries[i : i + args.episodes_per_shard])
+            (None, None, entries[i : i + args.episodes_per_shard])
             for i in range(0, len(entries), args.episodes_per_shard)
         ]
     else:
-        if not args.inspect_only:
-            try:
-                import pysc2  # noqa: F401
-            except ImportError:
-                print("Error: `pysc2` is not installed. Run: pip install pysc2 s2clientprotocol mpyq", file=sys.stderr)
-                sys.exit(1)
+        if not args.inspect_only and importlib.util.find_spec("pysc2") is None:
+            print("Error: `pysc2` is not installed. Run: pip install pysc2 s2clientprotocol mpyq", file=sys.stderr)
+            sys.exit(1)
         sc2_path = Path(os.environ.get("SC2PATH", "/opt/StarCraftII"))
         installed_builds = discover_installed_sc2_builds(sc2_path)
         if not installed_builds and not args.inspect_only:
@@ -503,10 +532,8 @@ def main() -> None:
 
         map_index = build_local_map_index(sc2_path, args.maps_dir)
         unique_maps = len(set(map_index.values()))
-        print(
-            f"[prepare] SC2PATH={sc2_path} | installed_builds={sorted(installed_builds)} | "
-            f"local_maps={unique_maps}"
-        )
+        builds_fmt = {b: str(p) for b, p in sorted(installed_builds.items())}
+        print(f"[prepare] SC2PATH={sc2_path} | installed_builds={builds_fmt} | local_maps={unique_maps}")
 
         # Fast pre-flight audit via pure-Python MPQ (zero SC2 launch)
         ready_by_build: dict[int | None, list[dict[str, Any]]] = collections.defaultdict(list)
@@ -570,9 +597,11 @@ def main() -> None:
         if args.inspect_only:
             return
 
+        default_root = next(iter(installed_builds.values()), sc2_path)
         for bb, group in sorted(ready_by_build.items(), key=lambda kv: (kv[0] or 0), reverse=True):
+            root_for_bb = installed_builds.get(bb, default_root) if bb is not None else default_root
             for i in range(0, len(group), args.episodes_per_shard):
-                batch_specs.append((bb, group[i : i + args.episodes_per_shard]))
+                batch_specs.append((bb, root_for_bb, group[i : i + args.episodes_per_shard]))
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     shard_metas: list[dict[str, Any]] = []
@@ -589,13 +618,13 @@ def main() -> None:
 
     if batch_specs:
         if args.num_workers <= 1 or len(batch_specs) == 1:
-            for sid, (bb, batch) in enumerate(batch_specs):
+            for sid, (bb, root_for_bb, batch) in enumerate(batch_specs):
                 _merge(
                     _process_batch(
                         sid,
                         batch,
                         bb,
-                        installed_builds,
+                        root_for_bb,
                         cfg,
                         args.out_dir,
                         args.backend,
@@ -612,7 +641,7 @@ def main() -> None:
                         sid,
                         batch,
                         bb,
-                        installed_builds,
+                        root_for_bb,
                         cfg,
                         args.out_dir,
                         args.backend,
@@ -620,7 +649,7 @@ def main() -> None:
                         args.max_steps_per_ep,
                         args.synthetic_steps,
                     )
-                    for sid, (bb, batch) in enumerate(batch_specs)
+                    for sid, (bb, root_for_bb, batch) in enumerate(batch_specs)
                 ]
                 for fut in concurrent.futures.as_completed(futs):
                     _merge(fut.result())

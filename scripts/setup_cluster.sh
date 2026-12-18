@@ -2,9 +2,9 @@
 # One-click Phase 0 setup script for 8xH100 + 188 CPU + 1600GB RAM Linux node.
 #
 # Usage:
-#   bash scripts/setup_cluster.sh                        # Full setup: SC2.4.10 + 2018-2019 maps + deps + tests
-#   bash scripts/setup_cluster.sh --maps-only            # Install/update ALL official 2018-2019 Blizzard maps only
-#   bash scripts/setup_cluster.sh --add-sc2 "4.9.3 4.9.2" # Add extra Linux SC2 version binaries into $SC2PATH
+#   bash scripts/setup_cluster.sh                             # Full setup: SC2.4.10 + 2018-2019 maps + deps + tests
+#   bash scripts/setup_cluster.sh --maps-only                 # Install/update ALL official 2018-2019 Blizzard maps only
+#   bash scripts/setup_cluster.sh --add-sc2 "4.9.3 4.8.3"     # Install isolated SC2 builds at ${SC2PATH}_<ver>
 set -euo pipefail
 
 SC2_ROOT="${SC2PATH:-/opt/StarCraftII}"
@@ -26,7 +26,7 @@ while [ $# -gt 0 ]; do
       ;;
     *)
       echo "Unknown option: $1"
-      echo "Usage: bash scripts/setup_cluster.sh [--maps-only] [--add-sc2 \"4.9.3 4.9.2\"]"
+      echo "Usage: bash scripts/setup_cluster.sh [--maps-only] [--add-sc2 \"4.9.3 4.8.3\"]"
       exit 1
       ;;
   esac
@@ -63,23 +63,45 @@ install_map_packs() {
 
 install_sc2_version() {
   local VER="$1"
+  local TARGET_DIR="$2"
   local ZIP_NAME="SC2.${VER}.zip"
   local URL="http://blzdistsc2-a.akamaihd.net/Linux/${ZIP_NAME}"
   local DEST="${TMP_DIR}/${ZIP_NAME}"
-  echo "=== Installing Blizzard Linux Headless SC2 ${VER} -> ${SC2_ROOT} ==="
+  local STAGE_DIR="${TMP_DIR}/stage_${VER}"
+
+  if [ -d "${TARGET_DIR}/Versions" ]; then
+    echo "=== SC2 ${VER} already installed at ${TARGET_DIR} ==="
+    ls -1 "${TARGET_DIR}/Versions" || true
+    return 0
+  fi
+
+  echo "=== Installing Blizzard Linux Headless SC2 ${VER} -> ${TARGET_DIR} ==="
   if [ ! -f "${DEST}" ]; then
     echo "Downloading ${URL} (~4 GB)..."
     wget -c -O "${DEST}" "${URL}"
   fi
-  mkdir -p "$(dirname "${SC2_ROOT}")"
-  if [ ! -d "${SC2_ROOT}/Versions" ]; then
-    unzip -P iagreetotheeula -q "${DEST}" -d "$(dirname "${SC2_ROOT}")"
+
+  rm -rf "${STAGE_DIR}"
+  mkdir -p "${STAGE_DIR}" "$(dirname "${TARGET_DIR}")"
+  echo "Extracting ${ZIP_NAME} (isolated CASC data)..."
+  unzip -P iagreetotheeula -q "${DEST}" -d "${STAGE_DIR}"
+  if [ -d "${STAGE_DIR}/StarCraftII" ]; then
+    rm -rf "${TARGET_DIR}"
+    mv "${STAGE_DIR}/StarCraftII" "${TARGET_DIR}"
   else
-    # Keep existing Versions/Base* & Maps/, extract new Versions/Base* and any missing SC2Data files
-    unzip -P iagreetotheeula -n -q "${DEST}" -d "$(dirname "${SC2_ROOT}")" || true
+    rm -rf "${TARGET_DIR}"
+    mv "${STAGE_DIR}" "${TARGET_DIR}"
   fi
-  echo "Installed Versions under ${SC2_ROOT}/Versions:"
-  ls -1 "${SC2_ROOT}/Versions" || true
+  rm -rf "${STAGE_DIR}" "${DEST}"
+
+  # Share the unified Maps directory from primary SC2_ROOT
+  if [ "${TARGET_DIR}" != "${SC2_ROOT}" ] && [ -d "${SC2_ROOT}/Maps" ]; then
+    rm -rf "${TARGET_DIR}/Maps"
+    ln -s "${SC2_ROOT}/Maps" "${TARGET_DIR}/Maps"
+  fi
+
+  echo "Installed SC2 ${VER} at ${TARGET_DIR}:"
+  ls -1 "${TARGET_DIR}/Versions" || true
 }
 
 if [ "${MAPS_ONLY}" -eq 1 ]; then
@@ -88,10 +110,14 @@ if [ "${MAPS_ONLY}" -eq 1 ]; then
 fi
 
 if [ -n "${EXTRA_SC2_VERSIONS}" ]; then
+  if [ ! -d "${SC2_ROOT}/Maps" ] || [ "$(find "${SC2_ROOT}/Maps" -iname '*.SC2Map' 2>/dev/null | wc -l)" -lt 20 ]; then
+    install_map_packs
+  fi
   for VER in ${EXTRA_SC2_VERSIONS}; do
-    install_sc2_version "${VER}"
+    install_sc2_version "${VER}" "${SC2_ROOT}_${VER}"
   done
-  install_map_packs
+  echo "=== Multi-version SC2 installations ready ==="
+  ls -d "${SC2_ROOT}" "${SC2_ROOT}"_* 2>/dev/null || true
   exit 0
 fi
 
@@ -102,12 +128,7 @@ df -h /dev/shm
 nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader || true
 
 echo "=== [2/4] Installing Blizzard Linux Headless SC2.4.10.0 ==="
-if [ ! -d "${SC2_ROOT}/Versions" ]; then
-  install_sc2_version "4.10"
-else
-  echo "SC2 already present at ${SC2_ROOT}"
-  ls -1 "${SC2_ROOT}/Versions" || true
-fi
+install_sc2_version "4.10" "${SC2_ROOT}"
 
 echo "=== [3/4] Installing Official Melee & 2018-2019 Ladder Map Packs ==="
 install_map_packs
