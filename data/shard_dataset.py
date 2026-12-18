@@ -106,10 +106,14 @@ class InRAMShardDataset(Dataset):
         preload_in_ram: bool = True,
         rank: int = 0,
         world_size: int = 1,
+        split: str = "all",
+        val_ratio: float = 0.0,
     ) -> None:
         self.shard_dir = Path(shard_dir)
         self.unroll_length = unroll_length
         self.preload_in_ram = preload_in_ram
+        self.split = split
+        self.val_ratio = float(val_ratio)
 
         index_path = self.shard_dir / "index.json"
         if not index_path.exists():
@@ -128,9 +132,18 @@ class InRAMShardDataset(Dataset):
         self._episodes: list[dict[str, np.ndarray]] = []
         self._chunk_refs: list[tuple[int, int]] = []  # (ep_idx, start_step)
 
+        val_mod = max(2, round(1.0 / self.val_ratio)) if (self.val_ratio > 0.0 and split in ("train", "val")) else 0
+        global_ep_counter = 0
+
         for meta in self.shards:
             ep_list = read_shard(self.shard_dir / meta["file"], meta["codec"])
             for ep in ep_list:
+                is_val_ep = (val_mod > 0) and (global_ep_counter % val_mod == 0)
+                global_ep_counter += 1
+                if split == "train" and is_val_ep:
+                    continue
+                if split == "val" and not is_val_ep:
+                    continue
                 ep_idx = len(self._episodes)
                 self._episodes.append(ep)
                 n_steps = int(ep["scalar"].shape[0])
@@ -138,6 +151,13 @@ class InRAMShardDataset(Dataset):
                 for c in range(n_chunks):
                     start = min(c * self.unroll_length, max(0, n_steps - self.unroll_length))
                     self._chunk_refs.append((ep_idx, start))
+
+        # Safety fallback if a tiny smoke shard had too few episodes for val split
+        if not self._episodes and split == "val" and self.shards:
+            ep_list = read_shard(self.shard_dir / self.shards[0]["file"], self.shards[0]["codec"])
+            if ep_list:
+                self._episodes.append(ep_list[0])
+                self._chunk_refs.append((0, 0))
 
     def __len__(self) -> int:
         return len(self._chunk_refs)

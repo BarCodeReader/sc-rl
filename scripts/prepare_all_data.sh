@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 # All-in-One Idempotent Data Pipeline for sc-rl (8xH100 + 188 CPU + 1600GB RAM).
 #
-# Handles everything in one command (safe to re-run; skips anything already installed/cached):
-#   1. Verify Python SC2/MPQ/LZ4 dependencies
-#   2. Install all official Blizzard 2018-2019 Ladder & Melee .SC2Map packs
-#   3. Install isolated multi-version Linux SC2 binaries (4.8.2/4.8.3/4.8.6/4.9.2/4.9.3/4.10) + chmod +x
-#   4. Download 2019 pro tournament replays (Kaszanas/SC2ReSet) + build manifest + MPQ audit
-#   5. Parallel decode -> /dev/shm/sc_rl_shards + persistent backup to data/shards_backup (ByteNAS)
+# Presets (DATA_PRESET):
+#   blizzard-3.16 (DEFAULT): Official Blizzard 3.16.1-Pack_1-fix.zip (2.6GB, ~60k ZERO-MOD ladder games)
+#                            + SC2.3.16.1 + Ladder2017-2019 maps -> 10k-20k clean All-Race trajectories!
+#   mixed                  : Combines Blizzard 3.16.1 Pack 1 + 2019 pro tournament SC2ReSet packs.
+#   sc2reset-2019          : 2019 pro tournament SC2ReSet packs only (SC2 4.8.2-4.10).
 #
 # Usage:
-#   bash scripts/prepare_all_data.sh                        # Full idempotent run (auto-restores backup if present)
-#   DECODE_WORKERS=96 bash scripts/prepare_all_data.sh      # Custom decode parallelism
-#   FORCE_REDECODE=1 bash scripts/prepare_all_data.sh       # Force re-decoding even if backup exists
-#   SKIP_BACKUP=1 bash scripts/prepare_all_data.sh          # Skip copying /dev/shm shards to persistent disk
+#   bash scripts/prepare_all_data.sh                                    # Default: Blizzard 3.16 Pack 1 (8000 games -> ~16k trajs)
+#   MAX_REPLAYS=15000 DECODE_WORKERS=128 bash scripts/prepare_all_data.sh
+#   DATA_PRESET=mixed FORCE_REDECODE=1 bash scripts/prepare_all_data.sh # Mix 3.16 Pack 1 + 2019 Pro replays
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -24,18 +22,47 @@ export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION="${PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION:-python}"
 
-SC2_VERSIONS="${SC2_VERSIONS:-4.8.2 4.8.3 4.8.6 4.9.2 4.9.3 4.10}"
-REPLAY_SOURCE="${REPLAY_SOURCE:-sc2reset-hf}"
+DATA_PRESET="${DATA_PRESET:-blizzard-3.16}"
+case "${DATA_PRESET}" in
+  blizzard-3.16)
+    SC2_VERSIONS="${SC2_VERSIONS:-3.16.1 4.10}"
+    REPLAY_SOURCE="${REPLAY_SOURCE:-blizzard-3.16-pack1}"
+    MAX_REPLAYS="${MAX_REPLAYS:-8000}"
+    BACKUP_DIR="${BACKUP_DIR:-data/shards_backup_316}"
+    ;;
+  blizzard-3.16-pack2)
+    SC2_VERSIONS="${SC2_VERSIONS:-3.16.1 4.10}"
+    REPLAY_SOURCE="${REPLAY_SOURCE:-blizzard-3.16-pack2}"
+    MAX_REPLAYS="${MAX_REPLAYS:-20000}"
+    BACKUP_DIR="${BACKUP_DIR:-data/shards_backup_316_p2}"
+    ;;
+  mixed)
+    SC2_VERSIONS="${SC2_VERSIONS:-3.16.1 4.8.2 4.8.3 4.8.6 4.9.2 4.9.3 4.10}"
+    REPLAY_SOURCE="${REPLAY_SOURCE:-blizzard-3.16-pack1}"
+    MAX_REPLAYS="${MAX_REPLAYS:-10000}"
+    BACKUP_DIR="${BACKUP_DIR:-data/shards_backup_mixed}"
+    ;;
+  sc2reset-2019)
+    SC2_VERSIONS="${SC2_VERSIONS:-4.8.2 4.8.3 4.8.6 4.9.2 4.9.3 4.10}"
+    REPLAY_SOURCE="${REPLAY_SOURCE:-sc2reset-hf}"
+    MAX_REPLAYS="${MAX_REPLAYS:-0}"
+    BACKUP_DIR="${BACKUP_DIR:-data/shards_backup}"
+    ;;
+  *)
+    echo "Unknown DATA_PRESET=${DATA_PRESET}. Use: blizzard-3.16 | blizzard-3.16-pack2 | mixed | sc2reset-2019"
+    exit 1
+    ;;
+esac
+
 REPLAY_YEARS="${REPLAY_YEARS:-2019}"
 MAX_PACKS="${MAX_PACKS:-10}"
 RAW_REPLAY_DIR="${RAW_REPLAY_DIR:-data/raw_replays}"
-MANIFEST_PATH="${MANIFEST_PATH:-data/manifest.jsonl}"
+MANIFEST_PATH="${MANIFEST_PATH:-data/manifest_${DATA_PRESET}.jsonl}"
 MIN_MMR="${MIN_MMR:-4200}"
-DECODE_WORKERS="${DECODE_WORKERS:-64}"
-EPISODES_PER_SHARD="${EPISODES_PER_SHARD:-32}"
+DECODE_WORKERS="${DECODE_WORKERS:-128}"
+EPISODES_PER_SHARD="${EPISODES_PER_SHARD:-48}"
 FORCE_REDECODE="${FORCE_REDECODE:-0}"
 SKIP_BACKUP="${SKIP_BACKUP:-0}"
-BACKUP_DIR="${BACKUP_DIR:-data/shards_backup}"
 
 SHARD_DIR="${SHARD_DIR:-/dev/shm/sc_rl_shards}"
 if [ ! -d "/dev/shm" ] || [ ! -w "/dev/shm" ]; then
@@ -52,8 +79,9 @@ if [ "${FORCE_REDECODE}" != "1" ] && [ "${SHARD_DIR}" != "${BACKUP_DIR}" ] && _i
   echo "=== [fast-restore] Found decoded shards in ${BACKUP_DIR}; syncing -> ${SHARD_DIR} ==="
   mkdir -p "${SHARD_DIR}"
   if command -v rsync >/dev/null 2>&1; then
-    rsync -a --info=progress2 "${BACKUP_DIR}/" "${SHARD_DIR}/"
+    rsync -a --delete --info=progress2 "${BACKUP_DIR}/" "${SHARD_DIR}/"
   else
+    rm -rf "${SHARD_DIR:?}/"*
     cp -a "${BACKUP_DIR}/." "${SHARD_DIR}/"
   fi
   python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(f'[ready] shards={d[\"num_shards\"]} episodes={d[\"total_episodes\"]} steps={d[\"total_steps\"]} size={d[\"total_size_mb\"]}MB races={d[\"race_totals\"]}')" "${SHARD_DIR}/index.json"
@@ -65,9 +93,9 @@ echo "=== [1/5] Checking Python dependencies (pysc2 / s2clientprotocol / mpyq / 
 python3 -c "import pysc2, s2clientprotocol, mpyq, lz4" 2>/dev/null || \
   pip install -q pysc2 s2clientprotocol mpyq lz4
 
-echo "=== [2/5] Ensuring Blizzard 2018-2019 Official Ladder Map Packs (${SC2PATH}/Maps) ==="
+echo "=== [2/5] Ensuring Blizzard 2017-2019 Official Ladder Map Packs (${SC2PATH}/Maps) ==="
 MAP_COUNT=$(find "${SC2PATH}/Maps" -iname "*.SC2Map" 2>/dev/null | wc -l | tr -d ' ')
-if [ "${MAP_COUNT}" -lt 60 ]; then
+if [ "${MAP_COUNT}" -lt 95 ]; then
   bash scripts/setup_cluster.sh --maps-only
 else
   echo "Maps already installed (${MAP_COUNT} .SC2Map files)."
@@ -77,6 +105,10 @@ echo "=== [3/5] Ensuring Isolated Multi-Version Linux SC2 Binaries (${SC2_VERSIO
 SC2_PARENT="$(dirname "${SC2PATH}")"
 _ver_to_base() {
   case "$1" in
+    3.16.1) echo "Base55958" ;;
+    3.17) echo "Base56787" ;;
+    4.0.2) echo "Base59587" ;;
+    4.7.1) echo "Base70154" ;;
     4.8.2) echo "Base71663" ;;
     4.8.3) echo "Base72282" ;;
     4.8.4) echo "Base73286" ;;
@@ -106,17 +138,18 @@ if [ -n "${MISSING_VERS}" ]; then
   bash scripts/setup_cluster.sh --add-sc2 "${MISSING_VERS}"
 fi
 
-# Always ensure executable permissions on all SC2_x64 binaries (Blizzard 4.8-4.9 zips omit +x)
+# Always ensure executable permissions on all SC2_x64 binaries
 find "${SC2_PARENT}" -maxdepth 5 -name "SC2_x64" -exec chmod +x {} + 2>/dev/null || true
 
-echo "=== [4/5] Downloading 2019 Pro Replays & Auditing Manifest ==="
+echo "=== [4/5] Downloading Replays (preset=${DATA_PRESET}, source=${REPLAY_SOURCE}) & Auditing Manifest ==="
 python3 scripts/download_replays.py \
   --source "${REPLAY_SOURCE}" \
   --years "${REPLAY_YEARS}" \
   --max-packs "${MAX_PACKS}" \
   --out-dir "${RAW_REPLAY_DIR}" \
   --manifest "${MANIFEST_PATH}" \
-  --min-mmr "${MIN_MMR}"
+  --min-mmr "${MIN_MMR}" \
+  --max-replays "${MAX_REPLAYS}"
 
 python3 scripts/prepare_dataset.py \
   --manifest "${MANIFEST_PATH}" \
@@ -126,6 +159,7 @@ python3 scripts/prepare_dataset.py \
   --inspect-only
 
 echo "=== [5/5] Parallel SC2 Decode (${DECODE_WORKERS} workers) -> ${SHARD_DIR} ==="
+rm -rf "${SHARD_DIR:?}/"*.bin "${SHARD_DIR}/index.json" 2>/dev/null || true
 python3 scripts/prepare_dataset.py \
   --manifest "${MANIFEST_PATH}" \
   --out-dir "${SHARD_DIR}" \
@@ -138,13 +172,14 @@ if [ "${SKIP_BACKUP}" != "1" ] && [ "${SHARD_DIR}" != "${BACKUP_DIR}" ] && _inde
   echo "=== [backup] Persisting decoded shards ${SHARD_DIR} -> ${BACKUP_DIR} ==="
   mkdir -p "${BACKUP_DIR}"
   if command -v rsync >/dev/null 2>&1; then
-    rsync -a "${SHARD_DIR}/" "${BACKUP_DIR}/"
+    rsync -a --delete "${SHARD_DIR}/" "${BACKUP_DIR}/"
   else
+    rm -rf "${BACKUP_DIR:?}/"*
     cp -a "${SHARD_DIR}/." "${BACKUP_DIR}/"
   fi
   echo "Backup complete: ${BACKUP_DIR}"
 fi
 
-echo "=== All-in-One Data Preparation Complete! ==="
-echo "Next step: launch 8xH100 DDP All-Race SL:"
-echo "  BATCH_SIZE=16 MAX_STEPS=20000 bash scripts/launch_8xh100.sh sl sl_allrace_v1"
+echo "=== All-in-One Data Preparation Complete (${DATA_PRESET})! ==="
+echo "Next step: launch 8xH100 DDP All-Race SL (with 90/10 Val split & Early Stopping):"
+echo "  BATCH_SIZE=16 MAX_STEPS=20000 bash scripts/launch_8xh100.sh sl sl_allrace_v3"

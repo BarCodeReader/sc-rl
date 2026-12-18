@@ -109,6 +109,9 @@ case "${MODE}" in
       --max-steps "${MAX_STEPS:-50000}" \
       --lr "${LR:-4e-4}" \
       --num-workers "${DATALOADER_WORKERS:-6}" \
+      --val-ratio "${VAL_RATIO:-0.1}" \
+      --eval-interval "${EVAL_INTERVAL:-500}" \
+      --early-stop-patience "${EARLY_STOP_PATIENCE:-6}" \
       --log-interval 50 \
       --save-interval 1000 \
       --lark-interval-sec 300 \

@@ -268,6 +268,14 @@ class TestPhase1And2Pipeline(unittest.TestCase):
                     "1",
                     "--save-interval",
                     "3",
+                    "--val-ratio",
+                    "0.2",
+                    "--eval-interval",
+                    "2",
+                    "--eval-batches",
+                    "2",
+                    "--early-stop-patience",
+                    "0",
                     "--num-workers",
                     "0",
                 ],
@@ -288,6 +296,12 @@ class TestPhase1And2Pipeline(unittest.TestCase):
             self.assertIn("per_head_nll", step_rows[0])
             self.assertIn("policy_stats", step_rows[0])
             self.assertIn("action_type_perplexity", step_rows[0]["policy_stats"])
+            val_eval_rows = [
+                json.loads(l)
+                for l in (results_dir / "smoke_sl/evals.jsonl").read_text(encoding="utf-8").splitlines()
+                if l.strip()
+            ]
+            self.assertTrue(any(r.get("eval_name") == "sl_val_eval" and "val_loss" in r for r in val_eval_rows))
 
             # 4. Phase 2 RL League smoke run warmstarted from SL checkpoint
             subprocess.run(

@@ -112,8 +112,9 @@ def build_lark_card(
         pstats = metrics.get("policy_stats") or {}
         ppl = pstats.get("action_type_perplexity")
         ppl_str = f" | **PPL**: `{ppl:.1f}`" if ppl is not None else ""
+        val_str = f" | **Val**: `{metrics['val_loss']:.4f}`" if metrics.get("val_loss") is not None else ""
         lines.append(
-            f"**Loss**: `{metrics['loss']:.4f}` | "
+            f"**Loss**: `{metrics['loss']:.4f}`{val_str} | "
             f"**ActionTop1**: `{metrics.get('acc_action_type', 0) * 100:.1f}%`{ppl_str} | "
             f"**MoE Bal**: `{metrics.get('moe_balance_loss', 0):.3f}`"
         )
@@ -153,6 +154,7 @@ def build_lark_card(
         "step": step,
         "total_steps": total_steps,
         "loss": metrics.get("loss"),
+        "val_loss": metrics.get("val_loss"),
         "steps_per_sec": metrics.get("steps_per_sec"),
         "acc_action_type": metrics.get("acc_action_type"),
         "moe_balance_loss": metrics.get("moe_balance_loss"),

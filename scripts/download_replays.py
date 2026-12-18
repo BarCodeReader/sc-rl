@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import argparse
 import collections
+import concurrent.futures
 import hashlib
 import io
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -28,6 +30,18 @@ from typing import Any
 
 ZENODO_RECORD_API = "https://zenodo.org/api/records/5575797"
 HF_DATASET_ID = "Kaszanas/SC2ReSet"
+BLIZZARD_OFFICIAL_PACKS = {
+    "blizzard-3.16-pack1": (
+        "3.16.1-Pack_1-fix.zip",
+        "https://blzdistsc2-a.akamaihd.net/ReplayPacks/3.16.1-Pack_1-fix.zip",
+        "iagreetotheeula",
+    ),
+    "blizzard-3.16-pack2": (
+        "3.16.1-Pack_2.zip",
+        "https://blzdistsc2-a.akamaihd.net/ReplayPacks/3.16.1-Pack_2.zip",
+        "iagreetotheeula",
+    ),
+}
 
 
 def _http_get_json(url: str, timeout: float = 20.0) -> dict[str, Any]:
@@ -170,17 +184,29 @@ def build_manifest_from_dir(
     min_mmr: int = 4000,
     min_duration_sec: int = 180,
     max_replays: int | None = None,
+    shuffle_seed: int | None = None,
 ) -> dict[str, Any]:
     replays = sorted(replay_dir.rglob("*.SC2Replay"))
+    if shuffle_seed is not None and len(replays) > 1:
+        rng = random.Random(shuffle_seed)
+        rng.shuffle(replays)
+
+    # Parallel MPQ header scan when directory is large (60k replays -> ~4s on 32 cores)
+    if len(replays) > 200:
+        workers = min(32, os.cpu_count() or 4)
+        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+            infos = list(pool.map(_inspect_replay_header, replays, chunksize=64))
+    else:
+        infos = [_inspect_replay_header(rp) for rp in replays]
+
     kept: list[dict[str, Any]] = []
     skipped_mmr = 0
     skipped_short = 0
     version_counts: dict[str, int] = collections.Counter()
 
-    for rp in replays:
+    for info in infos:
         if max_replays is not None and len(kept) >= max_replays:
             break
-        info = _inspect_replay_header(rp)
         if info["mmr"] is not None and info["mmr"] < min_mmr:
             skipped_mmr += 1
             continue
@@ -242,9 +268,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Download verified StarCraft II .SC2Replay packs and build manifest.")
     parser.add_argument(
         "--source",
-        choices=["sc2reset-hf", "sc2reset-zenodo", "local", "custom"],
-        default="sc2reset-hf",
-        help="Replay source: HuggingFace SC2ReSet (default), Zenodo SC2ReSet, local dir, or custom URL",
+        choices=["blizzard-3.16-pack1", "blizzard-3.16-pack2", "sc2reset-hf", "sc2reset-zenodo", "local", "custom"],
+        default="blizzard-3.16-pack1",
+        help="Replay source: official zero-mod Blizzard 3.16.1 Pack 1 (2.6GB, ~60k games), Pack 2 (47GB), SC2ReSet, local, or custom",
     )
     parser.add_argument("--out-dir", type=Path, default=Path("data/raw_replays"), help="Directory for raw replays")
     parser.add_argument("--manifest", type=Path, default=Path("data/manifest.jsonl"), help="Output manifest JSONL")
@@ -260,7 +286,8 @@ def main() -> None:
     parser.add_argument("--local-dir", type=Path, default=None, help="Existing directory of .SC2Replay files")
     parser.add_argument("--min-mmr", type=int, default=4200)
     parser.add_argument("--min-duration-sec", type=int, default=180)
-    parser.add_argument("--max-replays", type=int, default=None)
+    parser.add_argument("--max-replays", type=int, default=None, help="Cap kept replays (0 or omit = all)")
+    parser.add_argument("--shuffle-seed", type=int, default=42, help="Shuffle replay scan order before --max-replays cap")
     parser.add_argument("--synthetic", action="store_true", help="Generate synthetic All-Race manifest for smoke tests")
     parser.add_argument("--synthetic-episodes", type=int, default=60)
     args = parser.parse_args()
@@ -273,8 +300,21 @@ def main() -> None:
     replay_root.mkdir(parents=True, exist_ok=True)
     years = [y.strip() for y in args.years.split(",") if y.strip()]
     max_packs = None if args.max_packs <= 0 else args.max_packs
+    max_replays = None if (args.max_replays is None or args.max_replays <= 0) else args.max_replays
 
-    if args.source == "custom":
+    scan_root = replay_root
+    if args.source in BLIZZARD_OFFICIAL_PACKS:
+        fname, url, pwd = BLIZZARD_OFFICIAL_PACKS[args.source]
+        zip_file = replay_root / "zips" / fname
+        extract_dir = replay_root / args.source.replace("-", "_")
+        if not extract_dir.exists() or not any(extract_dir.rglob("*.SC2Replay")):
+            _download_file(url, zip_file)
+            print(f"[download] Extracting {fname} -> {extract_dir} (this may take 1-2 min for 60k replays)...")
+            _extract_zip(zip_file, extract_dir, password=pwd)
+        else:
+            print(f"[download] Cached official pack: {extract_dir}")
+        scan_root = extract_dir
+    elif args.source == "custom":
         if not args.custom_url:
             raise ValueError("--custom-url is required when --source custom")
         archive = replay_root / "custom_replays.zip"
@@ -307,11 +347,12 @@ def main() -> None:
                 print(f"[download] Cached: {extract_dir}")
 
     stats = build_manifest_from_dir(
-        replay_dir=replay_root,
+        replay_dir=scan_root,
         manifest_path=args.manifest,
         min_mmr=args.min_mmr,
         min_duration_sec=args.min_duration_sec,
-        max_replays=args.max_replays,
+        max_replays=max_replays,
+        shuffle_seed=args.shuffle_seed if max_replays is not None else None,
     )
     if stats["kept"] == 0:
         print(

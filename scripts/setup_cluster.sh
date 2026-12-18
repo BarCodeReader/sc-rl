@@ -33,10 +33,14 @@ while [ $# -gt 0 ]; do
 done
 
 install_map_packs() {
-  echo "=== Installing Official Blizzard Melee & 2018-2019 Ladder Map Packs -> ${SC2_ROOT}/Maps ==="
+  echo "=== Installing Official Blizzard Melee & 2017-2019 Ladder Map Packs -> ${SC2_ROOT}/Maps ==="
   mkdir -p "${SC2_ROOT}/Maps"
   local PACKS=(
     "Melee.zip"
+    "Ladder2017Season1.zip"
+    "Ladder2017Season2.zip"
+    "Ladder2017Season3_Updated.zip"
+    "Ladder2017Season4.zip"
     "Ladder2018Season1.zip"
     "Ladder2018Season2_Updated.zip"
     "Ladder2018Season3.zip"

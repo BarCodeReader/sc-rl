@@ -148,6 +148,106 @@ def _compute_sl_breakdown(
     return per_race, per_head_nll, policy_stats
 
 
+def _move_chunk_to_device(chunk: Any, device: torch.device) -> tuple[Any, Any]:
+    nb = device.type == "cuda"
+    seq = chunk.seq
+    act = chunk.actions
+    seq.scalar = seq.scalar.to(device, non_blocking=nb)
+    seq.spatial = seq.spatial.to(device, non_blocking=nb)
+    seq.entities = seq.entities.to(device, non_blocking=nb)
+    seq.entity_xy = seq.entity_xy.to(device, non_blocking=nb)
+    seq.entity_mask = seq.entity_mask.to(device, non_blocking=nb)
+    seq.self_race = seq.self_race.to(device, non_blocking=nb)
+    seq.opp_race = seq.opp_race.to(device, non_blocking=nb)
+    seq.masks.action_type = seq.masks.action_type.to(device, non_blocking=nb)
+    seq.masks.selected_units = seq.masks.selected_units.to(device, non_blocking=nb)
+    seq.masks.target_unit = seq.masks.target_unit.to(device, non_blocking=nb)
+    if seq.masks.target_xy_coarse is not None:
+        seq.masks.target_xy_coarse = seq.masks.target_xy_coarse.to(device, non_blocking=nb)
+    if seq.privileged_state is not None:
+        seq.privileged_state = seq.privileged_state.to(device, non_blocking=nb)
+
+    act.action_type = act.action_type.to(device, non_blocking=nb)
+    act.delay = act.delay.to(device, non_blocking=nb)
+    act.queued = act.queued.to(device, non_blocking=nb)
+    act.selected_units = act.selected_units.to(device, non_blocking=nb)
+    act.target_unit = act.target_unit.to(device, non_blocking=nb)
+    act.target_xy_coarse = act.target_xy_coarse.to(device, non_blocking=nb)
+    act.target_xy_fine = act.target_xy_fine.to(device, non_blocking=nb)
+    return seq, act
+
+
+@torch.no_grad()
+def _run_validation(
+    raw_model: SCMoEFormer,
+    val_loader: DataLoader,
+    device: torch.device,
+    use_bf16: bool,
+    max_batches: int = 16,
+) -> dict[str, Any]:
+    """Evaluates held-out episode validation loss, per-race NLL, and policy entropy on rank 0."""
+    was_training = raw_model.training
+    raw_model.eval()
+    total_nll_sum = 0.0
+    total_act_prob_sum = 0.0
+    total_ent_sum = 0.0
+    total_frames = 0
+    race_nll = {r: 0.0 for r in RACE_NAMES.values()}
+    race_cnt = {r: 0 for r in RACE_NAMES.values()}
+    head_nll_sum: dict[str, float] = {}
+
+    amp_dev = device.type if device.type in ("cuda", "cpu") else "cpu"
+    for b_idx, chunk in enumerate(val_loader):
+        if b_idx >= max_batches:
+            break
+        seq, act = _move_chunk_to_device(chunk, device)
+        with torch.amp.autocast(device_type=amp_dev, dtype=torch.bfloat16, enabled=use_bf16):
+            out = raw_model(seq, given_actions=act, compute_values=False)
+
+        nll = (-out.policy.total_log_prob.float()).view(-1)
+        act_lp = out.policy.head_log_probs["action_type"].float().view(-1)
+        ent = out.policy.entropy.float().view(-1)
+        n = int(nll.numel())
+        total_nll_sum += float(nll.sum().item())
+        total_act_prob_sum += float(torch.exp(act_lp).sum().item())
+        total_ent_sum += float(ent.sum().item())
+        total_frames += n
+
+        for h_name, h_lp in out.policy.head_log_probs.items():
+            head_nll_sum[h_name] = head_nll_sum.get(h_name, 0.0) + float((-h_lp.float()).sum().item())
+
+        races = seq.self_race.view(-1)
+        for rid, rname in RACE_NAMES.items():
+            m = races == rid
+            c = int(m.sum().item())
+            if c > 0:
+                race_nll[rname] += float(nll[m].sum().item())
+                race_cnt[rname] += c
+
+    if was_training:
+        raw_model.train()
+
+    denom = max(1, total_frames)
+    val_loss = total_nll_sum / denom
+    val_acc = total_act_prob_sum / denom
+    val_ent = total_ent_sum / denom
+    val_per_race = {
+        r: ({"count": race_cnt[r], "loss": round(race_nll[r] / race_cnt[r], 4)} if race_cnt[r] > 0 else {"count": 0})
+        for r in RACE_NAMES.values()
+    }
+    val_per_head = {k: round(v / denom, 4) for k, v in head_nll_sum.items()}
+    val_ppl = float(math.exp(min(20.0, val_per_head.get("action_type", 0.0))))
+    return {
+        "val_loss": round(val_loss, 4),
+        "val_acc_action_type": round(val_acc, 4),
+        "val_entropy": round(val_ent, 4),
+        "val_perplexity": round(val_ppl, 2),
+        "val_frames": total_frames,
+        "val_per_race": val_per_race,
+        "val_per_head_nll": val_per_head,
+    }
+
+
 def _cosine_lr(step: int, warmup_steps: int, total_steps: int, base_lr: float, min_lr: float) -> float:
     if step < warmup_steps:
         return base_lr * float(step + 1) / float(max(1, warmup_steps))
@@ -175,6 +275,10 @@ def main() -> None:
     parser.add_argument("--grad-clip", type=float, default=1.0)
     parser.add_argument("--log-interval", type=int, default=20)
     parser.add_argument("--save-interval", type=int, default=1000)
+    parser.add_argument("--val-ratio", type=float, default=0.1, help="Held-out episode fraction for validation (0=disable)")
+    parser.add_argument("--eval-interval", type=int, default=500, help="Run held-out validation every N steps")
+    parser.add_argument("--eval-batches", type=int, default=16, help="Max validation batches per eval")
+    parser.add_argument("--early-stop-patience", type=int, default=6, help="Stop after N evals without Val Loss gain (0=disable)")
     parser.add_argument("--lark-interval-sec", type=float, default=300.0)
     parser.add_argument("--num-workers", type=int, default=2)
     parser.add_argument("--compile", action="store_true", help="Enable torch.compile on H100")
@@ -198,13 +302,36 @@ def main() -> None:
     else:
         cfg = SCMoEFormerConfig.from_yaml(args.config)
 
+    use_val = args.val_ratio > 0.0
     dataset = InRAMShardDataset(
         shard_dir=args.data_dir,
         unroll_length=args.unroll_length,
         preload_in_ram=True,
         rank=rank,
         world_size=world_size,
+        split="train" if use_val else "all",
+        val_ratio=args.val_ratio,
     )
+    val_loader: DataLoader | None = None
+    if use_val and is_rank0:
+        val_dataset = InRAMShardDataset(
+            shard_dir=args.data_dir,
+            unroll_length=args.unroll_length,
+            preload_in_ram=True,
+            rank=0,
+            world_size=1,
+            split="val",
+            val_ratio=args.val_ratio,
+        )
+        val_loader = DataLoader(
+            val_dataset,
+            batch_size=args.batch_size,
+            shuffle=False,
+            num_workers=0,
+            pin_memory=(device.type == "cuda"),
+            drop_last=False,
+            collate_fn=_collate_cpu,
+        )
     loader_kwargs: dict[str, Any] = {
         "batch_size": args.batch_size,
         "shuffle": True,
@@ -248,6 +375,10 @@ def main() -> None:
 
     start_step = 0
     best_loss = float("inf")
+    best_val_loss = float("inf")
+    last_val_loss: float | None = None
+    no_improve_evals = 0
+    early_stopped = False
     if args.resume is not None and args.resume.exists():
         ckpt = torch.load(args.resume, map_location=device, weights_only=False)
         raw_model.load_state_dict(ckpt["model"])
@@ -297,6 +428,9 @@ def main() -> None:
                 "compile": bool(args.compile),
                 "world_size": world_size,
                 "seed": args.seed,
+                "val_ratio": args.val_ratio,
+                "eval_interval": args.eval_interval,
+                "early_stop_patience": args.early_stop_patience,
             },
             model_params=counts,
             dataset_summary=dataset_summary,
@@ -317,37 +451,12 @@ def main() -> None:
     args.checkpoints_dir.mkdir(parents=True, exist_ok=True)
 
     try:
-        while step < args.max_steps:
+        while step < args.max_steps and not early_stopped:
             for chunk in loader:
-                if step >= args.max_steps:
+                if step >= args.max_steps or early_stopped:
                     break
 
-                # Move chunk tensors onto device (non_blocking only safe with pinned CUDA memory)
-                nb = device.type == "cuda"
-                seq = chunk.seq
-                act = chunk.actions
-                seq.scalar = seq.scalar.to(device, non_blocking=nb)
-                seq.spatial = seq.spatial.to(device, non_blocking=nb)
-                seq.entities = seq.entities.to(device, non_blocking=nb)
-                seq.entity_xy = seq.entity_xy.to(device, non_blocking=nb)
-                seq.entity_mask = seq.entity_mask.to(device, non_blocking=nb)
-                seq.self_race = seq.self_race.to(device, non_blocking=nb)
-                seq.opp_race = seq.opp_race.to(device, non_blocking=nb)
-                seq.masks.action_type = seq.masks.action_type.to(device, non_blocking=nb)
-                seq.masks.selected_units = seq.masks.selected_units.to(device, non_blocking=nb)
-                seq.masks.target_unit = seq.masks.target_unit.to(device, non_blocking=nb)
-                if seq.masks.target_xy_coarse is not None:
-                    seq.masks.target_xy_coarse = seq.masks.target_xy_coarse.to(device, non_blocking=nb)
-                if seq.privileged_state is not None:
-                    seq.privileged_state = seq.privileged_state.to(device, non_blocking=nb)
-
-                act.action_type = act.action_type.to(device, non_blocking=nb)
-                act.delay = act.delay.to(device, non_blocking=nb)
-                act.queued = act.queued.to(device, non_blocking=nb)
-                act.selected_units = act.selected_units.to(device, non_blocking=nb)
-                act.target_unit = act.target_unit.to(device, non_blocking=nb)
-                act.target_xy_coarse = act.target_xy_coarse.to(device, non_blocking=nb)
-                act.target_xy_fine = act.target_xy_fine.to(device, non_blocking=nb)
+                seq, act = _move_chunk_to_device(chunk, device)
 
                 # Mask out pointer/spatial argument losses on NO-OP frames (act_type == 0)
                 has_cmd = act.action_type != 0
@@ -401,6 +510,8 @@ def main() -> None:
                         "per_head_nll": per_head_nll,
                         "policy_stats": policy_stats,
                     }
+                    if last_val_loss is not None:
+                        metrics["val_loss"] = round(last_val_loss, 4)
                     r_str = " ".join(
                         f"{lbl}={per_race[rk]['loss']:.2f}"
                         for rk, lbl in (("zerg", "Z"), ("terran", "T"), ("protoss", "P"))
@@ -415,17 +526,70 @@ def main() -> None:
                     t_window = time.perf_counter()
                     agent_steps_window = 0
 
-                if is_rank0 and (step % args.save_interval == 0 or step == args.max_steps):
+                # Held-out episode validation & Val-Loss early stopping (synchronized across DDP ranks)
+                if use_val and args.eval_interval > 0 and (step % args.eval_interval == 0 or step == args.max_steps):
+                    stop_signal = torch.zeros(1, dtype=torch.int32, device=device)
+                    if is_rank0 and val_loader is not None:
+                        val_res = _run_validation(raw_model, val_loader, device, use_bf16, max_batches=args.eval_batches)
+                        last_val_loss = float(val_res["val_loss"])
+                        telemetry.log_eval(step=step, eval_name="sl_val_eval", metrics=val_res)
+                        vr_str = " ".join(
+                            f"{lbl}={val_res['val_per_race'][rk]['loss']:.2f}"
+                            for rk, lbl in (("zerg", "Z"), ("terran", "T"), ("protoss", "P"))
+                            if val_res["val_per_race"].get(rk, {}).get("count", 0) > 0
+                        )
+                        print(
+                            f"[VAL {step:>6d}/{args.max_steps}] val_loss={last_val_loss:.4f} ({vr_str}) "
+                            f"val_acc={val_res['val_acc_action_type'] * 100:.1f}% "
+                            f"val_ppl={val_res['val_perplexity']:.2f} val_ent={val_res['val_entropy']:.2f}"
+                        )
+                        if last_val_loss < best_val_loss - 1e-4:
+                            best_val_loss = last_val_loss
+                            no_improve_evals = 0
+                            ckpt_best = {
+                                "step": step,
+                                "best_loss": round(best_val_loss, 4),
+                                "best_val_loss": round(best_val_loss, 4),
+                                "config": cfg.__dict__,
+                                "model": raw_model.state_dict(),
+                                "optimizer": optimizer.state_dict(),
+                            }
+                            torch.save(ckpt_best, args.checkpoints_dir / "best.pt")
+                            telemetry.log_event(
+                                "best_val_checkpoint",
+                                f"New best Val Loss at step {step}: {best_val_loss:.4f}",
+                                {"step": step, "best_val_loss": round(best_val_loss, 4)},
+                            )
+                        else:
+                            no_improve_evals += 1
+                            if args.early_stop_patience > 0 and no_improve_evals >= args.early_stop_patience:
+                                stop_signal.fill_(1)
+                                telemetry.log_event(
+                                    "early_stopped",
+                                    f"Early stopping at step {step}: val_loss did not improve for {no_improve_evals} evals (best={best_val_loss:.4f})",
+                                    {"step": step, "best_val_loss": round(best_val_loss, 4), "last_val_loss": round(last_val_loss, 4)},
+                                )
+                                print(
+                                    f"[VAL] Early stopping triggered at step {step} "
+                                    f"(no improvement for {no_improve_evals} evals; best_val_loss={best_val_loss:.4f})"
+                                )
+                    if dist.is_available() and dist.is_initialized():
+                        dist.broadcast(stop_signal, src=0)
+                    if int(stop_signal.item()) == 1:
+                        early_stopped = True
+
+                if is_rank0 and (step % args.save_interval == 0 or step == args.max_steps or early_stopped):
                     ckpt_data = {
                         "step": step,
                         "best_loss": min(best_loss, float(loss.item())),
+                        "best_val_loss": round(best_val_loss, 4) if best_val_loss < float("inf") else None,
                         "config": cfg.__dict__,
                         "model": raw_model.state_dict(),
                         "optimizer": optimizer.state_dict(),
                     }
                     torch.save(ckpt_data, args.checkpoints_dir / "latest.pt")
                     telemetry.log_event("checkpoint_saved", f"Saved latest.pt at step {step}", {"step": step, "loss": round(float(loss.item()), 4)})
-                    if float(loss.item()) < best_loss:
+                    if not use_val and float(loss.item()) < best_loss:
                         best_loss = float(loss.item())
                         torch.save(ckpt_data, args.checkpoints_dir / "best.pt")
                         telemetry.log_event("best_checkpoint", f"New best.pt at step {step} (loss={best_loss:.4f})", {"step": step, "best_loss": round(best_loss, 4)})
@@ -440,15 +604,19 @@ def main() -> None:
                             },
                         )
 
-                if step >= args.max_steps:
+                if step >= args.max_steps or early_stopped:
                     break
 
         if is_rank0:
-            telemetry.log(
-                {"step": step, "total_steps": args.max_steps, "loss": round(best_loss, 4), "steps_per_sec": 0.0},
-                status="completed",
-                force_lark=True,
-            )
+            done_metrics: dict[str, Any] = {
+                "step": step,
+                "total_steps": args.max_steps,
+                "loss": round(best_val_loss if (use_val and best_val_loss < float("inf")) else best_loss, 4),
+                "steps_per_sec": 0.0,
+            }
+            if last_val_loss is not None:
+                done_metrics["val_loss"] = round(best_val_loss, 4)
+            telemetry.log(done_metrics, status="completed", force_lark=True)
         # Synchronize all ranks cleanly before NCCL teardown so torchrun exits promptly
         if device.type == "cuda":
             torch.cuda.synchronize()
