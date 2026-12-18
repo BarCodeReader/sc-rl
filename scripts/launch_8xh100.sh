@@ -58,9 +58,11 @@ case "${MODE}" in
     ;;
 
   download)
-    echo "=== [download] Downloading Blizzard SC2.4.10 Replay Pack & Building Manifest ==="
+    echo "=== [download] Downloading Verified SC2ReSet Pro Tournament Replay Packs & Building Manifest ==="
     python scripts/download_replays.py \
-      --packs "${REPLAY_PACKS:-4.10.0}" \
+      --source "${REPLAY_SOURCE:-sc2reset-hf}" \
+      --years "${REPLAY_YEARS:-2019,2020}" \
+      --max-packs "${MAX_PACKS:-10}" \
       --out-dir "${RAW_REPLAY_DIR:-data/raw_replays}" \
       --manifest "${MANIFEST_PATH:-data/manifest.jsonl}" \
       --min-mmr "${MIN_MMR:-4200}"

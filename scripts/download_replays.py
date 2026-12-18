@@ -1,10 +1,13 @@
 """Data download & replay manifest builder for sc-rl (All-Race SC-MoE-Former).
 
-Supports:
-1. Downloading Blizzard official Linux SC2.4.10 replay packs (4.8.2 ~ 4.10.0) or custom URLs.
-2. Scanning local .SC2Replay directories and building a filtered All-Race manifest.jsonl
-   (filtering by MMR, race Z/T/P, game duration, and balanced per-race caps).
-3. Generating a synthetic manifest (--synthetic) for zero-wait end-to-end pipeline smoke tests.
+Verified public replay sources:
+1. `sc2reset-hf` (DEFAULT): Kaszanas/SC2ReSet on Hugging Face (71 pro tournament .SC2Replay packs:
+   IEM Katowice, WCS, DreamHack, GSL, HomeStory Cup — 6500+ MMR All-Race pro replays, zero password).
+   Respects `HF_ENDPOINT` env var for fast mirrors.
+2. `sc2reset-zenodo`: Official Zenodo archive of SC2ReSet (DOI 10.5281/zenodo.5575797, 57 packs).
+3. `local`: Scan an existing directory of .SC2Replay files (e.g. Blizzard Battle.net Replay API dumps
+   or AI Arena public replay packs).
+4. `synthetic`: Generate a balanced All-Race synthetic manifest for instant end-to-end smoke tests.
 """
 
 from __future__ import annotations
@@ -17,63 +20,75 @@ import shutil
 import subprocess
 import sys
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Any
 
-# Official Blizzard s2client-proto replay pack catalog (password: iagreetotheeula).
-# Note: URLs can be overridden via --custom-url or --local-dir if using an internal mirror / TOS bucket.
-BLIZZARD_REPLAY_PACKS: dict[str, dict[str, str]] = {
-    "4.10.0": {
-        "url": "http://blzdistsc2-a.akamaihd.net/ReplayPacks/4.10.0.zip",
-        "desc": "Blizzard Ladder Replay Pack 4.10.0 (recommended primary match for SC2.4.10)",
-    },
-    "4.9.3": {
-        "url": "http://blzdistsc2-a.akamaihd.net/ReplayPacks/4.9.3.zip",
-        "desc": "Blizzard Ladder Replay Pack 4.9.3",
-    },
-    "4.9.2": {
-        "url": "http://blzdistsc2-a.akamaihd.net/ReplayPacks/4.9.2.zip",
-        "desc": "Blizzard Ladder Replay Pack 4.9.2 (AlphaStar Unplugged era)",
-    },
-    "4.9.0": {
-        "url": "http://blzdistsc2-a.akamaihd.net/ReplayPacks/4.9.0.zip",
-        "desc": "Blizzard Ladder Replay Pack 4.9.0",
-    },
-}
+ZENODO_RECORD_API = "https://zenodo.org/api/records/5575797"
+HF_DATASET_ID = "Kaszanas/SC2ReSet"
+
+
+def _http_get_json(url: str, timeout: float = 20.0) -> dict[str, Any]:
+    req = urllib.request.Request(url, headers={"User-Agent": "sc-rl-downloader/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
 
 def _download_file(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if shutil.which("wget"):
         cmd = ["wget", "-c", "--tries=3", "--timeout=30", "-O", str(dest), url]
-        print(f"[download] {' '.join(cmd)}")
+        print(f"[download] {dest.name} <- {url}")
         subprocess.run(cmd, check=True)
         return
     if shutil.which("curl"):
-        cmd = ["curl", "-L", "-C", "-", "--retry", "3", "-o", str(dest), url]
-        print(f"[download] {' '.join(cmd)}")
+        cmd = ["curl", "-fL", "-C", "-", "--retry", "3", "-o", str(dest), url]
+        print(f"[download] {dest.name} <- {url}")
         subprocess.run(cmd, check=True)
         return
-    print(f"[download] urllib -> {dest}")
+    print(f"[download] urllib {dest.name} <- {url}")
     urllib.request.urlretrieve(url, str(dest))
 
 
-def _extract_zip(zip_path: Path, out_dir: Path, password: str = "iagreetotheeula") -> None:
+def _extract_zip(zip_path: Path, out_dir: Path, password: str | None = None) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    if shutil.which("unzip"):
-        cmd = ["unzip", "-P", password, "-o", "-q", str(zip_path), "-d", str(out_dir)]
-        print(f"[extract] {zip_path.name} -> {out_dir}")
-        subprocess.run(cmd, check=True)
+    if password and shutil.which("unzip"):
+        subprocess.run(["unzip", "-P", password, "-o", "-q", str(zip_path), "-d", str(out_dir)], check=True)
         return
-    raise RuntimeError("`unzip` binary is required to extract password-protected Blizzard replay packs.")
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            zf.extractall(out_dir)
+    except Exception:
+        if shutil.which("unzip"):
+            subprocess.run(["unzip", "-o", "-q", str(zip_path), "-d", str(out_dir)], check=True)
+        else:
+            raise
+
+
+def _list_sc2reset_hf(year_prefixes: list[str], max_packs: int | None) -> list[tuple[str, str]]:
+    hf_base = os.environ.get("HF_ENDPOINT", "https://huggingface.co").rstrip("/")
+    meta = _http_get_json(f"{hf_base}/api/datasets/{HF_DATASET_ID}")
+    files = [s["rfilename"] for s in meta.get("siblings", []) if s.get("rfilename", "").endswith(".zip")]
+    if year_prefixes:
+        files = [f for f in files if any(f.startswith(y) for y in year_prefixes)]
+    files.sort(reverse=True)  # Prefer newer tournaments first
+    if max_packs is not None:
+        files = files[:max_packs]
+    return [(f, f"{hf_base}/datasets/{HF_DATASET_ID}/resolve/main/{f}") for f in files]
+
+
+def _list_sc2reset_zenodo(year_prefixes: list[str], max_packs: int | None) -> list[tuple[str, str]]:
+    meta = _http_get_json(ZENODO_RECORD_API)
+    items = [(f["key"], f["links"]["self"]) for f in meta.get("files", []) if f.get("key", "").endswith(".zip")]
+    if year_prefixes:
+        items = [(k, u) for k, u in items if any(k.startswith(y) for y in year_prefixes)]
+    items.sort(key=lambda x: x[0], reverse=True)
+    if max_packs is not None:
+        items = items[:max_packs]
+    return items
 
 
 def _inspect_replay_header(replay_path: Path) -> dict[str, Any]:
-    """Best-effort lightweight replay metadata extraction without launching SC2.
-
-    Uses `sc2reader` or `s2protocol` if installed; otherwise returns basic file metadata
-    so the downstream SC2 decoder can perform authoritative MMR/race filtering.
-    """
     meta: dict[str, Any] = {
         "path": str(replay_path.resolve()),
         "replay_id": hashlib.sha1(str(replay_path).encode("utf-8")).hexdigest()[:16],
@@ -106,7 +121,6 @@ def build_manifest_from_dir(
     min_duration_sec: int = 180,
     max_replays: int | None = None,
 ) -> dict[str, Any]:
-    """Scans a directory recursively for .SC2Replay files and writes a filtered manifest.jsonl."""
     replays = sorted(replay_dir.rglob("*.SC2Replay"))
     kept: list[dict[str, Any]] = []
     skipped_mmr = 0
@@ -122,7 +136,6 @@ def build_manifest_from_dir(
         if info["duration_sec"] is not None and info["duration_sec"] < min_duration_sec:
             skipped_short += 1
             continue
-        # Basic sanity filter: corrupt/instant-quit replays are typically < 15 KB
         if info["size_bytes"] < 15_000:
             skipped_short += 1
             continue
@@ -145,7 +158,6 @@ def build_manifest_from_dir(
 
 
 def build_synthetic_manifest(manifest_path: Path, num_episodes: int = 60, maps: list[str] | None = None) -> dict[str, Any]:
-    """Creates a balanced All-Race synthetic manifest for instant pipeline & GPU smoke testing."""
     races = ["Zerg", "Terran", "Protoss"]
     map_pool = maps or ["Simple64", "CyberForest", "Acropolis"]
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
@@ -172,21 +184,29 @@ def build_synthetic_manifest(manifest_path: Path, num_episodes: int = 60, maps: 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Download StarCraft II replay packs and build All-Race manifest.")
+    parser = argparse.ArgumentParser(description="Download verified StarCraft II .SC2Replay packs and build manifest.")
+    parser.add_argument(
+        "--source",
+        choices=["sc2reset-hf", "sc2reset-zenodo", "local", "custom"],
+        default="sc2reset-hf",
+        help="Replay source: HuggingFace SC2ReSet (default), Zenodo SC2ReSet, local dir, or custom URL",
+    )
     parser.add_argument("--out-dir", type=Path, default=Path("data/raw_replays"), help="Directory for raw replays")
     parser.add_argument("--manifest", type=Path, default=Path("data/manifest.jsonl"), help="Output manifest JSONL")
     parser.add_argument(
-        "--packs",
+        "--years",
         type=str,
-        default="",
-        help=f"Comma-separated Blizzard pack versions to download ({','.join(BLIZZARD_REPLAY_PACKS.keys())})",
+        default="2019,2020",
+        help="Comma-separated tournament years to fetch from SC2ReSet (2019,2020 match SC2 4.8-4.10 era; empty=all)",
     )
-    parser.add_argument("--custom-url", type=str, default="", help="Optional custom archive URL (e.g. internal TOS/mirror)")
-    parser.add_argument("--local-dir", type=Path, default=None, help="Scan an existing directory of .SC2Replay files")
+    parser.add_argument("--max-packs", type=int, default=10, help="Max tournament zip packs to download (0=all)")
+    parser.add_argument("--custom-url", type=str, default="", help="Custom zip URL when --source custom")
+    parser.add_argument("--zip-password", type=str, default="", help="Optional zip password (e.g. iagreetotheeula)")
+    parser.add_argument("--local-dir", type=Path, default=None, help="Existing directory of .SC2Replay files")
     parser.add_argument("--min-mmr", type=int, default=4200)
     parser.add_argument("--min-duration-sec", type=int, default=180)
     parser.add_argument("--max-replays", type=int, default=None)
-    parser.add_argument("--synthetic", action="store_true", help="Generate synthetic All-Race manifest for smoke testing")
+    parser.add_argument("--synthetic", action="store_true", help="Generate synthetic All-Race manifest for smoke tests")
     parser.add_argument("--synthetic-episodes", type=int, default=60)
     args = parser.parse_args()
 
@@ -196,20 +216,40 @@ def main() -> None:
 
     replay_root = args.local_dir if args.local_dir is not None else args.out_dir
     replay_root.mkdir(parents=True, exist_ok=True)
+    years = [y.strip() for y in args.years.split(",") if y.strip()]
+    max_packs = None if args.max_packs <= 0 else args.max_packs
 
-    if args.custom_url:
+    if args.source == "custom":
+        if not args.custom_url:
+            raise ValueError("--custom-url is required when --source custom")
         archive = replay_root / "custom_replays.zip"
         _download_file(args.custom_url, archive)
-        _extract_zip(archive, replay_root / "custom")
+        _extract_zip(archive, replay_root / "custom", password=args.zip_password or None)
+    elif args.source in ("sc2reset-hf", "sc2reset-zenodo"):
+        try:
+            packs = (
+                _list_sc2reset_hf(years, max_packs)
+                if args.source == "sc2reset-hf"
+                else _list_sc2reset_zenodo(years, max_packs)
+            )
+        except Exception as exc:
+            fallback = "sc2reset-zenodo" if args.source == "sc2reset-hf" else "sc2reset-hf"
+            print(f"[download] Primary source {args.source} failed ({exc}); falling back to {fallback}...")
+            packs = (
+                _list_sc2reset_zenodo(years, max_packs)
+                if fallback == "sc2reset-zenodo"
+                else _list_sc2reset_hf(years, max_packs)
+            )
 
-    if args.packs:
-        for ver in [v.strip() for v in args.packs.split(",") if v.strip()]:
-            if ver not in BLIZZARD_REPLAY_PACKS:
-                raise ValueError(f"Unknown pack '{ver}'. Available: {list(BLIZZARD_REPLAY_PACKS.keys())}")
-            info = BLIZZARD_REPLAY_PACKS[ver]
-            zip_file = replay_root / f"ReplayPack_{ver}.zip"
-            _download_file(info["url"], zip_file)
-            _extract_zip(zip_file, replay_root / f"pack_{ver}")
+        print(f"[download] Selected {len(packs)} pro tournament replay pack(s) (years={years or 'all'})")
+        for fname, url in packs:
+            zip_file = replay_root / "zips" / fname
+            extract_dir = replay_root / Path(fname).stem
+            if not extract_dir.exists() or not any(extract_dir.rglob("*.SC2Replay")):
+                _download_file(url, zip_file)
+                _extract_zip(zip_file, extract_dir)
+            else:
+                print(f"[download] Cached: {extract_dir}")
 
     stats = build_manifest_from_dir(
         replay_dir=replay_root,
@@ -220,8 +260,8 @@ def main() -> None:
     )
     if stats["kept"] == 0:
         print(
-            "Warning: 0 replays found. Pass --packs 4.10.0, --custom-url <mirror>, "
-            "--local-dir <path>, or --synthetic for smoke testing.",
+            "Warning: 0 replays found. Try --source sc2reset-zenodo, --years '' (all years), "
+            "--local-dir <path>, or --synthetic.",
             file=sys.stderr,
         )
 
