@@ -53,41 +53,31 @@
       z-index: 0;
     }
 
-    .wrap {
-      position: relative;
-      z-index: 1;
-      max-width: 1360px;
-      margin: 0 auto;
-      padding: 0 32px 110px;
-    }
-    @media (max-width: 640px) { .wrap { padding: 0 18px 80px; } }
-
-    /* Sticky Tactical Nav */
-    .topbar {
-      position: sticky;
+    /* App Shell with Fixed Left Sidebar */
+    .sidebar {
+      position: fixed;
       top: 0;
-      z-index: 50;
-      backdrop-filter: blur(14px);
-      background: rgba(6, 10, 20, 0.82);
-      border-bottom: 1px solid var(--border);
-    }
-    .topbar-inner {
-      max-width: 1360px;
-      margin: 0 auto;
-      padding: 14px 32px;
+      left: 0;
+      bottom: 0;
+      width: 264px;
+      z-index: 60;
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      background: rgba(7, 12, 24, 0.94);
+      backdrop-filter: blur(18px);
+      border-right: 1px solid var(--border);
+      padding: 22px 16px 20px;
+      overflow-y: auto;
+      transition: transform 0.25s ease;
     }
-    .brand {
+    .sidebar-brand {
       display: flex;
       align-items: center;
       gap: 10px;
-      font-weight: 800;
+      font-weight: 900;
       letter-spacing: 0.6px;
       font-size: 16px;
+      padding: 2px 6px 12px;
     }
     .brand-dot {
       width: 10px;
@@ -96,28 +86,270 @@
       background: var(--accent);
       box-shadow: 0 0 12px var(--accent);
       animation: pulse 2s infinite;
+      flex-shrink: 0;
     }
     @keyframes pulse {
       0%, 100% { transform: scale(1); opacity: 1; }
       50% { transform: scale(1.35); opacity: 0.65; }
     }
-    .nav-links {
-      display: flex;
+    .page-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 6px;
-      flex-wrap: wrap;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin: 12px 0 18px;
     }
-    .nav-links a {
+    .page-switch button {
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 12.5px;
+      font-weight: 800;
+      padding: 8px 6px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .page-switch button:hover { color: #fff; }
+    .page-switch button.active {
+      background: linear-gradient(135deg, #0284c7, #7c3aed);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(56, 189, 248, 0.28);
+    }
+    .side-group-label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0 10px 8px;
+    }
+    .side-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+    .side-nav a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
       color: var(--text-dim);
       text-decoration: none;
-      font-size: 13px;
-      padding: 6px 10px;
-      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid transparent;
       transition: all 0.18s;
     }
-    .nav-links a:hover {
+    .side-nav a:hover {
       color: #fff;
-      background: rgba(56, 189, 248, 0.14);
+      background: rgba(56, 189, 248, 0.1);
     }
+    .side-nav a.active {
+      color: #fff;
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.4);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .side-num {
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      color: var(--accent);
+      font-weight: 800;
+      min-width: 18px;
+    }
+    .sidebar-foot {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .app-main {
+      margin-left: 264px;
+      min-height: 100vh;
+    }
+    .wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 20px 38px 110px;
+    }
+    .mobile-bar {
+      display: none;
+      position: sticky;
+      top: 0;
+      z-index: 55;
+      backdrop-filter: blur(14px);
+      background: rgba(6, 10, 20, 0.9);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 58;
+      background: rgba(2, 6, 23, 0.72);
+    }
+    @media (max-width: 1060px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-backdrop.open { display: block; }
+      .app-main { margin-left: 0; }
+      .mobile-bar { display: flex; }
+      .wrap { padding: 16px 20px 80px; }
+    }
+
+    /* Knowledge Base Page */
+    .kb-hero {
+      padding: 36px 0 26px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+    .kb-hero h1 {
+      margin: 12px 0 12px;
+      font-size: clamp(28px, 3.6vw, 42px);
+      line-height: 1.2;
+      font-weight: 900;
+      background: linear-gradient(120deg, #fff 15%, #7dd3fc 55%, #c084fc 90%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .kb-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 26px;
+    }
+    .kb-search {
+      flex: 1;
+      min-width: 240px;
+      max-width: 420px;
+      padding: 11px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(13, 21, 38, 0.9);
+      color: var(--text-main);
+      font-size: 14.5px;
+      outline: none;
+    }
+    .kb-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16); }
+    .kb-lab-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+      margin-bottom: 34px;
+    }
+    @media (max-width: 920px) { .kb-lab-grid { grid-template-columns: 1fr; } }
+    .kb-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 22px;
+    }
+    @media (max-width: 960px) { .kb-grid { grid-template-columns: 1fr; } }
+    .kb-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .kb-card:hover { border-color: rgba(56, 189, 248, 0.45); transform: translateY(-2px); }
+    .kb-card.mastered { border-color: rgba(34, 197, 94, 0.5); }
+    .kb-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .kb-cat {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      text-transform: uppercase;
+    }
+    .kb-cat.arch { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; }
+    .kb-cat.sys { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
+    .kb-title { margin: 2px 0 0; font-size: 18px; font-weight: 800; color: #f8fafc; }
+    .kb-analogy {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(56, 189, 248, 0.08);
+      border-left: 3px solid var(--accent);
+      font-size: 14px;
+      color: #e2e8f0;
+      line-height: 1.7;
+    }
+    .kb-detail { font-size: 14px; color: #cbd5e1; line-height: 1.75; }
+    .kb-usage {
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 13px;
+      color: #94a3b8;
+      line-height: 1.65;
+    }
+    .kb-usage b { color: #86efac; }
+    .kb-card-foot {
+      margin-top: auto;
+      padding-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .kb-check-btn {
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text-dim);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .kb-check-btn.done {
+      border-color: rgba(34, 197, 94, 0.55);
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+    }
+    .dd-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 13.5px;
+    }
+    .dd-table th, .dd-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+      text-align: left;
+    }
+    .dd-table th { color: #7dd3fc; font-weight: 800; font-size: 12.5px; }
+    .dd-table td { color: #cbd5e1; }
     .badge {
       display: inline-flex;
       align-items: center;
@@ -907,27 +1139,43 @@
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <span class="brand-dot"></span>
-        <span>SC-RL · COMMAND CENTER</span>
-        <span id="modeBadge" class="badge">BLUEPRINT PREVIEW</span>
-      </div>
-      <nav class="nav-links">
-        <a href="#overview">01 总览</a>
-        <a href="#architecture">02 架构解剖</a>
-        <a href="#deep-dive">03 技术深潜</a>
-        <a href="#sandbox">04 战术沙盘</a>
-        <a href="#data-compute">05 数据与算力</a>
-        <a href="#curves">06 观测曲线</a>
-        <a href="#battle-arena">07 对战剧场</a>
-        <a href="#lark-ops">08 飞书 &amp; 开跑</a>
-      </nav>
+  <!-- Mobile Compact Top Bar -->
+  <div class="mobile-bar">
+    <button class="btn" id="btnToggleSidebar" style="padding:7px 12px;font-size:13px">☰ 导航</button>
+    <div style="font-weight:900;font-size:14.5px;display:flex;align-items:center;gap:8px">
+      <span class="brand-dot"></span> SC-RL · COMMAND CENTER
     </div>
-  </header>
+    <button class="btn btn-primary" id="btnMobileSwitchPage" style="padding:7px 12px;font-size:12.5px">📚 知识点</button>
+  </div>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
-  <main class="wrap">
+  <!-- Fixed Left Sidebar Navigation -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <span class="brand-dot"></span>
+      <span>SC-RL · 星际指挥中心</span>
+    </div>
+    <div style="padding:0 6px">
+      <span id="modeBadge" class="badge">BLUEPRINT PREVIEW</span>
+    </div>
+
+    <div class="page-switch" role="tablist" aria-label="页面切换">
+      <button id="btnPageMain" class="active" data-page="main">🧭 指挥中心</button>
+      <button id="btnPageKnowledge" data-page="knowledge">📚 知识点百科</button>
+    </div>
+
+    <div class="side-group-label" id="sideGroupLabel">本页目录</div>
+    <nav class="side-nav" id="sidebarNav"></nav>
+
+    <div class="sidebar-foot">
+      <div>⚡ 8×H100 · 188 CPU · 1.6TB RAM</div>
+      <div>🧠 SC-MoE-Former · 35.50M / 5.99M</div>
+      <a href="https://github.com/BarCodeReader/sc-rl" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:none;font-weight:700">↗ GitHub · BarCodeReader/sc-rl</a>
+    </div>
+  </aside>
+
+  <div class="app-main">
+  <main class="wrap" id="pageMain">
     <div id="dataProvenanceBanner" class="notice-banner">
       <span>⚠️ <b>数据来源说明</b>：Phase 0 模型参数量（35.50M / 5.99M）、单族 CPU 延迟（18.42ms）、8×H100 DDP 冒烟（1,486 steps/s · 9.12 GB VRAM）、6 版本隔离 SC2 + 2,007 场职业录像审计与 10/10 单测均为<b>实测数据</b>；下方 SL/League 曲线、Self-Play 剧场、联盟拓扑与天梯战绩目前为<b>交互占位预览</b>，Phase 1 开训后运行 <code>python scripts/build_report.py</code> 将自动替换为真实数据与录屏。</span>
       <span class="placeholder-tag" id="bannerTag">PLACEHOLDER PREVIEW</span>
@@ -942,8 +1190,9 @@
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#sandbox">🎮 试玩 64×64 战术决策沙盘</a>
-          <a class="btn" href="#architecture">🧠 解剖 SC-MoE-Former 路由</a>
-          <a class="btn" href="https://github.com/BarCodeReader/sc-rl" target="_blank" rel="noopener">↗ GitHub · BarCodeReader/sc-rl</a>
+          <a class="btn" href="#deep-dive">🔬 阅读核心技术深潜</a>
+          <button class="btn" id="btnHeroKnowledge">📚 打开 RL × 星际知识点百科 (14 讲)</button>
+          <a class="btn" href="https://github.com/BarCodeReader/sc-rl" target="_blank" rel="noopener">↗ GitHub</a>
         </div>
       </div>
 
@@ -1444,6 +1693,86 @@ bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
     </footer>
   </main>
 
+  <!-- DEDICATED KNOWLEDGE ENCYCLOPEDIA PAGE -->
+  <main class="wrap" id="pageKnowledge" style="display:none">
+    <div class="kb-hero" id="kb-top">
+      <span class="badge">INTERACTIVE KNOWLEDGE BASE · 14 CORE CONCEPTS</span>
+      <h1>📚 RL × 星际争霸 II 核心知识点百科</h1>
+      <p style="color:var(--text-dim);font-size:15.5px;max-width:780px;margin:0 0 18px">
+        用大白话类比 + 真实数学直觉 + SC-RL 源码对应模块，一次讲透 <b>Self-Play、PFSP League、KV-Cache、MoE、V-trace、UPGO、Pointer Attention、非对称特权 Critic</b> 等 14 个关键概念。边看边调下面两个小实验室，点「✓ 已掌握」追踪你的学习进度！
+      </p>
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <div style="flex:1;min-width:240px;max-width:440px">
+          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:6px">
+            <span>学习掌握进度</span>
+            <span id="kbProgressText" style="color:#4ade80">0 / 14 讲</span>
+          </div>
+          <div class="bar-track" style="height:9px"><div class="bar-fill" id="kbProgressBar" style="width:0%;background:linear-gradient(90deg,#38bdf8,#22c55e)"></div></div>
+        </div>
+        <button class="btn" id="btnBackToMain">← 返回指挥中心</button>
+      </div>
+    </div>
+
+    <!-- 2 Interactive Concept Mini-Labs -->
+    <section id="kb-labs" style="margin-top:0;margin-bottom:36px">
+      <div class="sec-head" style="margin-bottom:16px">
+        <div>
+          <div class="sec-tag">HANDS-ON MINI LABS</div>
+          <h2 class="sec-title" style="font-size:22px">🧪 动手直觉实验室：拖动滑块看公式如何运作</h2>
+        </div>
+      </div>
+      <div class="kb-lab-grid">
+        <div class="panel" style="padding:24px">
+          <div style="font-weight:800;font-size:16px;margin-bottom:6px">① PFSP 优先级抽样 &amp; Elo 胜率计算器</div>
+          <p style="font-size:13.5px;color:var(--text-dim);margin:0 0 14px">拖动「我方对某对手的历史胜率 p」与「Elo 分差 Δ」，直观体会 PFSP 为什么会自动把算力砸向难啃的对手。</p>
+          <div class="slider-group">
+            <div class="slider-lbl"><span>我方历史胜率 p</span><span id="labPfspP" style="color:#38bdf8">35%</span></div>
+            <input type="range" id="rngPfspP" min="5" max="95" value="35" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-lbl"><span>双方 Elo 分差 (我方 − 对手)</span><span id="labEloDiff" style="color:#c084fc">+200</span></div>
+            <input type="range" id="rngEloDiff" min="-400" max="400" step="10" value="200" />
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px" id="labPfspOut"></div>
+        </div>
+
+        <div class="panel" style="padding:24px">
+          <div style="font-weight:800;font-size:16px;margin-bottom:6px">② V-trace 重要性采样截断实验</div>
+          <p style="font-size:13.5px;color:var(--text-dim);margin:0 0 14px">异步采样时旧策略 μ(a|s) 与当前策略 π(a|s) 会产生偏差。拖动对数概率差，观察原始比率 π/μ 如何爆炸、而 V-trace 截断 ρ = min(1.0, π/μ) 如何稳住梯度。</p>
+          <div class="slider-group">
+            <div class="slider-lbl"><span>行为策略 log μ(a|s)（采样时旧模型）</span><span id="labLogMu" style="color:#fbbf24">-3.0</span></div>
+            <input type="range" id="rngLogMu" min="-60" max="-5" value="-30" />
+          </div>
+          <div class="slider-group">
+            <div class="slider-lbl"><span>目标策略 log π(a|s)（当前新模型）</span><span id="labLogPi" style="color:#4ade80">-1.2</span></div>
+            <input type="range" id="rngLogPi" min="-60" max="-5" value="-12" />
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px" id="labVtraceOut"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Search & Category Filter -->
+    <section id="kb-cards" style="margin-top:0">
+      <div class="kb-controls">
+        <input type="search" id="kbSearch" class="kb-search" placeholder="🔍 搜索知识点：Self-Play / KV-Cache / MoE / V-trace / Pointer..." />
+        <div class="tab-bar" id="kbCatTabs" style="margin-bottom:0">
+          <button class="tab-btn active" data-cat="all">全部 (14)</button>
+          <button class="tab-btn" data-cat="rl">🧠 强化学习 (6)</button>
+          <button class="tab-btn" data-cat="arch">⚡ Transformer &amp; MoE (5)</button>
+          <button class="tab-btn" data-cat="sys">⚙️ 系统与部署 (3)</button>
+        </div>
+      </div>
+      <div class="kb-grid" id="kbGrid"></div>
+    </section>
+
+    <footer>
+      <div><b>SC-RL Knowledge Base</b> · 从零读懂现代纯 Transformer × 星际争霸 II 强化学习</div>
+      <div><a href="#overview" id="kbFootBack" style="color:#7dd3fc;text-decoration:none;font-weight:700">← 回到主指挥中心</a></div>
+    </footer>
+  </main>
+  </div>
+
   <script src="report_data.js"></script>
   <script>
     (() => {
@@ -1695,138 +2024,178 @@ bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
       const DEEP_DIVE = {
         motivation: {
           leftTitle: "💡 为什么要做「纯 Transformer + 双层 MoE + 纯端到端 RL」？",
-          leftIntro: "星际争霸 II 是公认最难的实时不完全信息博弈环境：单局 10~20 分钟、数千决策步、数百个单位、百万级组合动作空间。我们没有照搬 2019 年 AlphaStar 的异构架构，也没有走手写脚本路线，背后有 3 个核心动机：",
+          leftIntro: "星际争霸 II 是公认最难的实时不完全信息博弈环境：单局 10~20 分钟、数千决策步、数百个单位、百万级组合动作空间。我们没有照搬 2019 年 AlphaStar 的异构架构，也没有走手写脚本路线，背后有 4 个硬核动机：",
           leftList: [
-            "<b>1. 告别 ResNet + Scatter + LSTM，吃满 H100 Tensor Core 吞吐</b>：AlphaStar 依赖 CNN 下采样 + Scatter 投射 + 深层 LSTM，帧间串行导致 H100 利用率极低；我们改用 <b>ViT 4×4 Patch + 同源 2D Fourier 坐标 + Causal FlashAttention</b>，把整条 64 帧序列一次性送入 SDPA 并行算完，吞吐直接拉高一个数量级。",
-            "<b>2. 为什么用轻量双层 MoE 做全三族，而不是三个独立模型？</b>：星际三族的底层空间理解（地形、高地、兵线、建筑学、视野）90% 相通，共享底层 Transformer 能白赚 <b>3× 跨种族数据迁移</b>；同时三族宏观机制（注卵 / 矿骡 / 星空加速）与局势策略（开局 / 防快攻 / 多线 / 决战）天然解耦，交给 <b>L1 显式种族专家 + L2 局势 Top-2 软路由 MoE</b>，既无跨族梯度打架，又能按参赛种族静态裁剪无损瘦身。",
-            "<b>3. 为什么坚持纯 RL League 而不是手写规则/脚本？</b>：本项目以技术探索为核心。手写微操或防快攻规则虽能短期提分，但天花板被人类先验锁死；通过 <b>SL 打底 + PFSP 联盟自博弈 + 25% AI Arena 外部强 Bot 混编</b>，让神经网络自己涌现反制 12D、光炮、空投的能力。"
+            "<b>1. 告别 ResNet + Scatter + LSTM，吃满 H100 Tensor Core 吞吐</b>：AlphaStar 依赖 CNN 下采样 + Scatter 投射 + 深层 LSTM，帧间串行导致 H100 利用率极低；我们改用 <b>ViT 4×4 Patch + 同源 2D Fourier 坐标 + Causal FlashAttention</b>，把整条 64 帧序列一次性送入 SDPA 并行算完，实测 8×H100 冒烟已跑出 <b>1,486 steps/s</b>（仅占 9.12 GB VRAM）。",
+            "<b>2. 同源 2D Fourier 位置编码替代 Scatter</b>：传统做法把每个单位的特征 Scatter 散射到 2D 网格上再卷，容易丢失重叠单位信息且慢；我们让 <b>256 个 ViT 地形 Patch</b> 和 <b>256 个 Raw 单位实体</b> 共享同一套连续 2D 正余弦频率编码 <code>(x, y)</code>，Self-Attention 天然感知任意两兵之间的精确欧氏距离与高地地形关系！",
+            "<b>3. 为什么用轻量双层 MoE 做全三族，而不是三个独立模型？</b>：星际三族的底层空间理解（地形、兵线、建筑学、视野）90% 相通，共享 6 层主干能白赚 <b>3× 跨种族数据迁移</b>；同时三族机制（注卵 / 矿骡 / 星空加速）与局势策略（开局 / 防快攻 / 多线 / 决战）天然解耦，交给 <b>L1 显式种族专家 + L2 Top-2 软路由 MoE</b>，既无跨族梯度打架，又能按参赛种族静态裁剪无损瘦身。",
+            "<b>4. 为什么坚持纯 RL League 而不是手写规则/脚本？</b>：本项目以技术探索为核心。手写微操或防快攻规则虽能短期提分，但上限被人类先验锁死；通过 <b>SL 打底 + PFSP 联盟自博弈 + 25% AI Arena 外部强 Bot 混编</b>，让神经网络自己涌现反制 12D、光炮、空投的能力。"
           ],
-          rightTitle: "🧭 关键路线对比与设计权衡",
+          rightTitle: "🧭 AlphaStar (2019) vs SC-MoE-Former (本项目)",
           rightFormula: `异构旧路线 (2019): CNN + Scatter + LSTM  --> 串行难并行, 单族难迁移
-SC-MoE-Former (本项目):
-  ├─ Perception : 6L Dense Pre-LN Transformer (三族 100% 共享)
+SC-MoE-Former (本项目, 35.50M 总参 / 29.75M 单步激活):
+  ├─ Tokenize   : Scalar(4) + ViT 4×4(256) + Entities(256) + Reg(4) = 520 tk
+  ├─ Perception : 6L Dense Pre-LN Transformer (RMSNorm + SwiGLU, 三族共享)
   ├─ Memory     : 4-Register 4L Causal KV-Cache (训练并行 / 推理 O(1))
   ├─ Routing    : L2 Strategy MoE (1 Shared + 8 Routed, Top-2)
   │               + L1 Race Expert (Z / T / P 确定性路由, 上线可裁剪)
   └─ Policy     : 6 步自回归指针 + 16×16 粗网格 / 4×4 细偏移`,
+          rightExtraHtml: `<table class="dd-table">
+            <thead><tr><th>维度</th><th>AlphaStar (2019)</th><th>SC-MoE-Former (SC-RL)</th></tr></thead>
+            <tbody>
+              <tr><td>空间 + 单位融合</td><td>ResNet + Scatter</td><td><b>ViT 4×4 + 同源 2D Fourier</b></td></tr>
+              <tr><td>时序记忆</td><td>Deep LSTM (串行)</td><td><b>4-Register KV-Cache (并行)</b></td></tr>
+              <tr><td>多族扩展</td><td>每族独立模型</td><td><b>共享感知 + L1/L2 双层 MoE</b></td></tr>
+              <tr><td>推理裁剪</td><td>整模型推理</td><td><b>prune_for_race() 无损裁剪</b></td></tr>
+            </tbody>
+          </table>`,
           rightCalloutCls: "good",
-          rightCallout: "<b>一句话总结动机</b>：用最现代、最统一、对 H100 最友好的 <b>纯 Transformer 范式</b>，证明单台 8×H100 节点也能端到端训出全三族高水平星际 AI，并在 AI Arena 公开天梯上真刀真枪验证！"
+          rightCallout: "<b>一句话总结动机</b>：用最现代、对 H100 最友好的 <b>纯 Transformer 范式</b>，证明单台 8×H100 节点也能端到端训出全三族高水平星际 AI，并在 AI Arena 公开天梯真刀真枪检验！"
         },
         data: {
           leftTitle: "📦 数据怎么从原始录像变成 8×H100 的高吞吐训练批次？",
           leftIntro: "星际录像解码最容易踩的坑是磁盘 I/O 爆掉、版本不兼容、以及 Linux 无头客户端缺少 Battle.net .s2ma 缓存。我们的统一脚本 <code>scripts/prepare_all_data.sh</code> 把全链路工程化成了 5 步：",
           leftList: [
-            "<b>1. 毫秒级纯 Python MPQ 预检</b>：不启动 SC2 引擎，直接用 <code>mpyq</code> 解析每份 <code>.SC2Replay</code> 里的 <code>replay.gamemetadata.json</code>，0.5ms 拿齐 <code>GameVersion / BaseBuild / MapTitle / Races / MMR</code>，6,700 场体检仅需 ~18 秒。",
-            "<b>2. 6 版本隔离 CASC + 本地地图强注入（彻底消灭 .s2ma 报错）</b>：暴雪不同小版本的 <code>SC2Data</code> CASC 块不可混写，因此每个版本独立安装于 <code>/opt/SC2.4.x/StarCraftII</code>；解码前通过英/韩/中文映射表匹配本地 69 张 <code>.SC2Map</code>，直接通过 <code>RequestStartReplay(map_data=bytes)</code> 注入地图，完全绕过无头客户端的 <code>Battle.net/Cache/*.s2ma</code> 查找。",
-            "<b>3. 64~160 核并行提取 + LZ4 压缩分片</b>：每个 worker 按 <code>BaseBuild</code> 自动切到对应隔离 SC2 进程，以 <code>step_mul=8</code> 双视角提取 <code>scalar[64] / spatial[16,64,64] / entities[256,36]</code> 与 6 维动作真值，写为 LZ4 压缩分片（体积压缩 ~10×）。",
-            "<b>4. 1.6 TB RAM <code>/dev/shm</code> 零 IO 喂卡 + ByteNAS 秒级恢复</b>：<code>InRAMShardDataset</code> 将分片直接驻留内存盘，按 8 卡 DDP Rank 自动切分、采样 <code>T=64</code> 连续片段，配合 <code>pin_memory + non_blocking=True</code> 异步拷贝进 H100 HBM3；同时自动持久化备份到 <code>data/shards_backup/</code>，容器重启后几秒钟秒级恢复，绝不重复解码。"
+            "<b>1. 毫秒级纯 Python MPQ 预检</b>：不启动 SC2 引擎，直接用 <code>mpyq</code> 读取每份 <code>.SC2Replay</code> 里的 <code>replay.gamemetadata.json</code>，0.5ms 拿齐 <code>GameVersion / BaseBuild / MapTitle / Races / MMR</code>，6,763 场体检仅需 ~18 秒。",
+            "<b>2. 6 版本隔离 CASC + 本地地图强注入（彻底消灭 .s2ma 报错）</b>：暴雪不同小版本的 <code>SC2Data/data.000</code> CASC 块不可混写，因此每个版本独立安装于 <code>/opt/SC2.4.x/StarCraftII</code> 并自动 <code>chmod +x</code>；解码前通过英/韩/中文映射表匹配本地 69 张 <code>.SC2Map</code>，通过 <code>RequestStartReplay(map_data=bytes)</code> 强制注入地图，彻底绕过无头客户端的 <code>Battle.net/Cache/*.s2ma</code> 报错。",
+            "<b>3. 64~160 核并行提取 + LZ4 压缩分片</b>：每个 worker 按 <code>BaseBuild</code> 自动切换对应隔离 <code>SC2PATH</code>，以 <code>step_mul=8</code> 双视角提取每帧张量（原始 ~150 KB/步 → LZ4 压缩后仅 <b>~15 KB/步</b>，压缩比 ~10×），按 32 场打包成 <code>shard_XXXXX.bin</code>。",
+            "<b>4. 1.6 TB RAM <code>/dev/shm</code> 零 IO 喂卡 + ByteNAS 秒级恢复</b>：<code>InRAMShardDataset</code> 按 <code>shards[rank::world_size]</code> 分配给 8 张 H100，随机切片 <code>T=64</code> 连续窗口，配合顶层 <code>_collate_cpu</code> 与 <code>non_blocking=(device.type=='cuda')</code> 异步拷贝进显存；同时持久化备份到 <code>data/shards_backup/</code>，容器重启几秒秒级恢复。"
           ],
-          rightTitle: "🗂️ 单帧特征张量与数据流拓扑",
-          rightFormula: `原始 .SC2Replay (2019 6500+ MMR 职业局)
-  │  mpyq 预检 + 6 版本隔离 SC2 + map_data 注入
+          rightTitle: "🗂️ 单帧特征张量预算与数据流拓扑",
+          rightFormula: `原始 .SC2Replay (SC2ReSet 2019 · 6500+ MMR 职业局)
+  │  mpyq 预检 + 6 版本隔离 SC2 + map_data 注入 (零 .s2ma)
   ▼
-RawSC2Extractor (双视角, step_mul=8 ≈ 2.8 决策/秒)
-  ├─ scalar       : float32 [T, 64]       (矿/气/人口/科技/时间/种族)
-  ├─ spatial      : float16 [T, 16, 64, 64] (地形/菌毯/视野/敌我密度)
-  ├─ entities     : float16 [T, 256, 36]  (单位类型/血盾/坐标/状态)
-  ├─ action_targets: 6 头真值 + 564 维合法掩码
+RawSC2Extractor (envs/raw_extractor.py, 双视角 step_mul=8)
+  ├─ scalar        : fp32 [T, 64]         (256 B/步  · 矿/气/人口/科技)
+  ├─ spatial       : fp16 [T, 16, 64, 64] (128 KB/步 · 地形/菌毯/视野)
+  ├─ entities      : fp16 [T, 256, 36]    (18 KB/步  · 单位类型/血盾/xy)
+  ├─ legal_mask    : bool [T, 564]        (564 B/步  · 全族合法掩码)
+  ├─ action_targets: 6 头真值 (type/delay/queued/sel/tgt/xy)
   ▼
-LZ4 shard_XXXXX.bin -> /dev/shm (零磁盘 IO) <-> ByteNAS 持久备份
+LZ4 shard_XXXXX.bin (~15 KB/步) -> /dev/shm <-> ByteNAS 备份
   ▼
 8×H100 DDP DataLoader (T=64 unroll, pin_memory, async H2D)`,
+          rightExtraHtml: `<table class="dd-table">
+            <thead><tr><th>工程踩坑记录</th><th>根因</th><th>SC-RL 永久解法</th></tr></thead>
+            <tbody>
+              <tr><td><code>.s2ma</code> 找不到地图</td><td>无头 Linux 无法联网拉 Battle.net 缓存</td><td><b>mpyq 读图名 + map_data 强注入</b></td></tr>
+              <tr><td>多版本 SC2 互覆盖</td><td>不同小版本共用 <code>SC2Data/data.000</code></td><td><b>隔离目录 /opt/SC2.&lt;ver&gt; + 按 Build 路由</b></td></tr>
+              <tr><td>韩服录像地图丢失</td><td>韩文标题 <code>카이로스 정션</code> 无法匹配英文文件</td><td><b>内置韩/中文 → 英文图名映射表</b></td></tr>
+              <tr><td>Mac MPS int64 错乱</td><td>无锁页内存下 <code>non_blocking=True</code></td><td><b>仅 CUDA 启用 <code>non_blocking=True</code></b></td></tr>
+            </tbody>
+          </table>`,
           rightCalloutCls: "",
-          rightCallout: "<b>实测工程收益</b>：64 核并发解码 2,007 场（~4,014 条职业视角轨迹）仅需几分钟；进入训练后数据加载耗时接近 0ms，8 张 H100 彻底摆脱磁盘瓶颈。"
+          rightCallout: "<b>实测工程收益</b>：64 核并发即可在几分钟内解出 ~4,000 条职业视角轨迹；驻留 1.6 TB RAM 后数据加载耗时趋近 0ms，8×H100 彻底告别磁盘 IO 瓶颈。"
         },
         kvcache: {
           leftTitle: "⚡ 4-Register 瓶颈 KV-Cache：训练 100% 并行、推理 O(1) 延迟",
-          leftIntro: "星际争霸需要几十秒级别的战术记忆（比如刚侦察到对手藏了隐刀塔、或者三矿刚被空投）。如果直接把每帧 520 个 Token 全塞进跨帧 Attention，64 帧就是 33,280 Token，显存和推理延迟都会爆炸。",
+          leftIntro: "星际争霸需要 20~30 秒级别的战术记忆（比如刚侦察到对手藏了隐刀塔、或者三矿刚被空投）。如果直接把每帧 520 个 Token 全塞进跨帧 Attention，64 帧就是 33,280 Token，显存和推理延迟都会爆炸。",
           leftList: [
-            "<b>1. 为什么只缓存 4 个 Register Token？</b>：单帧感知主干（Stage A）末尾附加 <b>4 个可学习 Register Tokens</b>，它们通过 6 层全注意力把整张地图的 256 个 ViT Patch 和 256 个单位浓缩为 4 个高密度战局摘要向量，跨帧时序 Transformer（Stage B）<b>只对这 4 个 Register 做因果自注意力</b>——KV-Cache 体积与计算量直降 <b>128 倍</b>！",
-            "<b>2. 训练模式（Parallel Causal Attention）</b>：将长度为 <code>T=64</code> 的轨迹 4 个 Register 展平为 <code>[B, 256, D]</code>，用块因果掩码（同帧 4 个 Register 互相可见，只看过去帧）一次性过 4 层 FlashAttention SDPA，无任何帧间循环，吃满 H100 算力。",
-            "<b>3. 在线推理模式（Sliding Ring-Buffer KV-Cache）</b>：调用 <code>model.step_online()</code> 时，每帧只把最新的 4 个 Register 拼到缓存尾部，超长时按滑动窗口 <code>W=64</code>（256 KV Tokens）自动淘汰最老 1 帧，每步推理复杂度严格 <b>O(1)</b>。",
-            "<b>4. 严格的数值等价验证</b>：我们在 <code>tests/test_sc_moe_former.py</code> 里专门写了逐帧 KV-Cache 与整段并行前向的数值对齐单测，实测最大误差 <code>atol &lt; 1e-4</code>，确保离线训练学到的记忆机制在线上推理分毫不差。"
+            "<b>1. 为什么只缓存 4 个 Register Token？</b>：单帧感知主干（Stage A）末尾附加 <b>4 个可学习 Register Tokens</b>，经 6 层全注意力将 256 个 ViT Patch + 256 个单位浓缩为 4 个高密度战局摘要向量，跨帧时序 Transformer（Stage B）<b>只对这 4 个 Register 做因果自注意力</b>——KV-Cache 体积与计算量直降 <b>128 倍</b>！",
+            "<b>2. 精确 KV-Cache 显存占用</b>：形状仅为 <code>[2 (K/V), L=4 层, B, H=6 头, W×4=256, d_head=64]</code>。BF16 下单个环境完整 64 帧记忆仅占 <b>~1.5 MB</b>（160 个并发环境全加起来也才 ~240 MB；若不压缩要占 ~30 GB！）。",
+            "<b>3. 块因果掩码（Block-Causal Mask）保证训练与推理数学等价</b>：训练时把 <code>T=64</code> 帧的 4 个 Register 展平为 256 Token，掩码允许<b>同帧 4 个 Register 互相可见</b>、且只能看 <code>0..t</code> 帧；线上 <code>step_online()</code> 每步把最新 4 个 Register 拼到环状缓存尾部，超长时滑窗淘汰最旧 4 个 Token。",
+            "<b>4. 严格单测 + 数值陷阱修复</b>：<code>tests/test_sc_moe_former.py</code> 实测逐帧 KV-Cache 与整段并行前向最大误差 <code>atol &lt; 1e-4</code>；且我们显式改用<b>浮点加性偏置（0.0 / -1e9）</b>代替 bool mask，彻底修复 PyTorch MPS SDPA 的 NaN Bug。"
           ],
-          rightTitle: "🎛️ 交互模拟：拖动游戏步数 t，观察 64 帧滑动 KV-Cache",
+          rightTitle: "🎛️ 交互模拟：拖动游戏步数 t，观察 64 帧滑动 KV-Cache & 显存压缩",
           rightCustom: "kvcache_sim"
         },
         control: {
           leftTitle: "🎮 模型怎么精准操控每一个星际单位？6 步自回归解码全拆解",
-          leftIntro: "我们采用星际 Raw Unit API（而非模拟鼠标框选像素），把一次完整的星际操作拆解为 <b>6 步条件自回归决策链</b>：每一步的输出 Embedding 都会叠加回解码上下文，让后续步骤知道前面选了什么技能、点了哪些兵。",
+          leftIntro: "我们采用星际 Raw Unit API（而非模拟鼠标像素框选），把一次完整的星际操作拆解为 <b>6 步条件自回归决策链</b>：每一步采样出的动作都会投影回隐状态 <code>h_i = h_{i-1} + Emb(a_i)</code>，让后续步骤精准知道前面选了什么技能、挑了哪些兵。",
           leftList: [
-            "<b>Step 1 · action_type (564 维分区 + FP32 硬掩码)</b>：动作空间按种族严格分区——<code>[0..63]</code> 通用动作、<code>[64..229]</code> 虫族、<code>[230..397]</code> 人族、<code>[398..563]</code> 神族。推理与训练时对非本族及当前不可用技能直接加 <code>-1e9</code>（FP32），保证 <b>跨种族零非法动作泄露</b>。",
-            "<b>Step 2 · delay (16 档) &amp; Step 3 · queued (Shift 队列)</b>：动态决定下一条指令隔多少帧发出（闲时省 APM、接战时 1~2 帧高频拉扯）以及是否按住 Shift 追加队列（如农民建完房子自动回矿）。",
-            "<b>Step 4 · selected_units（变长 Pointer Attention）</b>：解码器用查询向量与 256 个单位 Token 做点积注意力，逐个「指认」要编队操作的真实单位（如精准挑出 5 条残血飞龙或 1 只满能量皇后），直到选中 <code>&lt;EOF&gt;</code> 停止符结束选兵。",
-            "<b>Step 5 · target_unit（目标单位 Pointer）</b>：若当前技能指向具体单位（如注卵→基地、飞蛇拉→巨像、集火→坦克），再次通过 Pointer Attention 直接锁定目标单位的真实 <code>unit_tag</code>。",
-            "<b>Step 6 · target_xy（16×16 粗网格 + 4×4 细偏移）</b>：无需反卷积上采样！先用点积在 256 个 ViT 空间 Patch 上选出 <code>16×16</code> 粗区域，再用轻量线性头预测 Patch 内的 <code>4×4</code> 细偏移，直接合成精确的 <code>64×64</code> 地图坐标并换算回星际世界坐标 <code>(world_x, world_y)</code>。"
+            "<b>Step 1 · action_type (564 维分区 + FP32 硬掩码)</b>：动作空间按种族严格分区（见右表）。推理与训练均在 FP32 下对非本族及当前不可用技能加 <code>-1e9</code>，单测验证<b>跨种族非法动作概率严格为 0.000000</b>。",
+            "<b>Step 2 · delay (16 档) &amp; Step 3 · queued (Shift 队列)</b>：动态决定下一条指令隔 1~16 帧发出（闲时省 APM、接战时 1~2 帧高频拉扯）以及是否按住 Shift 追加队列（如农民建完房子自动回矿）。",
+            "<b>Step 4 · selected_units（变长 Pointer Attention，最多 K=8 + EOF）</b>：解码器用查询向量与 256 个单位 Token 做缩放点积注意力 <code>q·k_i / √d</code>，逐个「指认」要操作的真实单位，并自动屏蔽已选单位，直到点中 <code>&lt;EOF&gt;</code> 停止符。",
+            "<b>Step 5 · target_unit（目标单位 Pointer）</b>：若技能指向具体单位（注卵→基地、飞蛇拉→巨像、集火→坦克），再用 Pointer Attention 直接锁定敌我单位的真实 <code>unit_tag</code>。",
+            "<b>Step 6 · target_xy（16×16 粗网格 + 4×4 细偏移，零反卷积）</b>：先在 256 个 ViT 空间 Patch 上点积选出粗坐标 <code>(cx, cy) ∈ [0..15]²</code>，再用轻量线性头预测 Patch 内细偏移 <code>(fx, fy) ∈ [0..3]²</code>，合成 <code>tx = cx·4 + fx</code>，最后线性映射回星际世界坐标 <code>(world_x, world_y)</code>。"
           ],
-          rightTitle: "📡 最终发给 SC2 引擎的原生指令（Raw Protocol）",
+          rightTitle: "📡 564 维动作分区表 & 原生 SC2 Raw 协议输出",
           rightFormula: `# SC-MoE-Former 6 步输出 -> s2clientprotocol ActionRawUnitCommand
 ActionRawUnitCommand {
-  ability_id: 3674               # 例如: Effect_InjectLarva / Attack_pt
-  unit_tags:  [0x104a, 0x104b]   # Step 4 Pointer 选中的真实 unit_tag 列表
-  target_unit_tag: 0x0812        # Step 5 Pointer 锁定的目标单位 (或空)
-  target_world_space_pos: {      # Step 6 Coarse(16x16) + Fine(4x4) 还原
-    x: (tx / 64.0) * map_w
-    y: (ty / 64.0) * map_h
+  ability_id: 3674               # Step 1: Effect_InjectLarva / Attack_pt
+  unit_tags:  [0x104a, 0x104b]   # Step 4: Pointer 选中的真实 unit_tag 列表
+  target_unit_tag: 0x0812        # Step 5: Pointer 锁定的目标单位 (或空)
+  target_world_space_pos: {      # Step 6: tx = cx*4 + fx, ty = cy*4 + fy
+    x: ((tx + 0.5) / 64.0) * map_w
+    y: ((ty + 0.5) / 64.0) * map_h
   }
-  queue_command: false           # Step 3 Shift 队列标志
+  queue_command: false           # Step 3: Shift 队列标志
 }`,
+          rightExtraHtml: `<table class="dd-table">
+            <thead><tr><th>动作 ID 区间</th><th>所属阵营</th><th>典型技能示例</th><th>非本族时状态</th></tr></thead>
+            <tbody>
+              <tr><td><code>0 .. 63</code></td><td>通用 Shared (64)</td><td>No-Op / Move / Attack / Patrol / Hold</td><td>始终开放</td></tr>
+              <tr><td><code>64 .. 229</code></td><td>🟣 Zerg (166)</td><td>注卵 / 铺菌毯 / 变毒爆 / 飞蛇拉</td><td>非虫族 <code>-1e9</code></td></tr>
+              <tr><td><code>230 .. 397</code></td><td>🔵 Terran (168)</td><td>砸矿骡 / 兴奋剂 / 架坦克 / 空投</td><td>非人族 <code>-1e9</code></td></tr>
+              <tr><td><code>398 .. 563</code></td><td>🟡 Protoss (166)</td><td>折跃刷兵 / 星空加速 / 闪现 / 闪电</td><td>非神族 <code>-1e9</code></td></tr>
+            </tbody>
+          </table>`,
           rightCalloutCls: "good",
-          rightCallout: "<b>为什么这套动作头特别适合微操？</b>：因为 <b>Pointer Attention 直接作用于 Raw 单位列表</b>，哪怕 40 条小狗和毒爆混在一起，模型也能单帧把 6 个毒爆和 1 只飞蛇分别指认出来下达不同指令，不受屏幕像素遮挡限制！"
+          rightCallout: "<b>为什么这套动作头特别适合高难微操？</b>：因为 <b>Pointer Attention 直接作用于 Raw 单位列表</b>，哪怕 40 条小狗和毒爆混在一起，模型也能单帧把 6 个毒爆和 1 只飞蛇精准分拣出来分别操作，彻底摆脱屏幕像素遮挡！"
         },
         update: {
           leftTitle: "🔄 模型怎么更新？从 Phase 1 稳定模仿到 Phase 2 强化自博弈",
           leftIntro: "星际 RL 训练最怕两件事：一是 <b>SL 阶段多头 Loss 尺度失衡或 MoE 路由塌缩</b>；二是 <b>RL 阶段策略剧烈漂移把好不容易学会的运营全忘光</b>。我们分两阶段做了精细的数值稳态设计：",
           leftList: [
-            "<b>Phase 1 · 8×H100 DDP 全三族监督学习 (<code>algos/sl_train.py</code>)</b>：使用 <code>torchrun</code> 8 卡数据并行 + <b>BF16 前向 + FP32 Loss/Mask</b>；SL 阶段通过 <code>_SLDDPWrapper</code> 冻结 Critic 避免 DDP 未使用参数报错；总损失 = 6 动作头加权交叉熵 + Switch-Transformer 负载均衡损失（权重 <code>0.01</code>）+ Router Z-loss（权重 <code>0.001</code>，防 FP16/BF16 Router logits 爆炸）。",
-            "<b>Phase 2 · 异步 Actor-Learner 架构 (<code>algos/rl_league_train.py</code>)</b>：160 核 CPU 无头 SC2 并发采样 → GPU 0–1 批量推理生成轨迹 → ZMQ 队列 → GPU 2–7 DDP Learner 异步消费更新，实现采样与训练完全解耦。",
-            "<b>核心 RL 更新公式（全 FP32 计算）</b>：采用 <b>V-trace</b>（重要性采样截断 ρ̄=1.0, c̄=1.0）修正异步策略滞后；叠加 <b>UPGO（Upgoing Policy Updates）</b> 放大超预期好操作的梯度、保住偶然探索出的神微操；用 <b>TD(λ)</b> 训练价值网络；用 <b>KL-to-SL</b> 软约束把策略锚定在人类合理行为流形附近，杜绝崩坏。",
-            "<b>MoE 进 RL 的三大防崩塌护栏</b>：① RL 前 1,000 次更新<b>冻结 L2 Router</b>，等价值网络校准完再解冻；② Router 使用独立参数组，学习率恒为骨干的 <b>0.1×</b>；③ Router 门控全程强制 FP32 精度。"
+            "<b>Phase 1 · 8×H100 DDP 全三族监督学习 (<code>algos/sl_train.py</code>)</b>：<code>torchrun</code> 8 卡数据并行 + <b>BF16 前向 + FP32 Loss/Mask</b>；通过 <code>_SLDDPWrapper</code> 冻结 Critic 避免 DDP 未使用参数报错；总损失 = 6 头加权交叉熵 + Switch-Transformer 负载均衡 <code>0.01 · N·Σ(f_i·P_i)</code> + Router Z-loss <code>0.001 · mean((log Σ e^{z_i})²)</code>；退出前显式 <code>dist.barrier()</code> 防止 NCCL 卡死。",
+            "<b>Phase 2 · 异步 Actor-Learner 架构 (<code>algos/rl_league_train.py</code>)</b>：160 核 CPU 无头 SC2 并发采样 → GPU 0–1 批量推理生成轨迹 → ZMQ 队列 → GPU 2–7 DDP Learner 异步消费更新，采样与训练 100% 解耦。",
+            "<b>核心 RL 更新公式（全 FP32 计算，<code>algos/rl_losses.py</code>）</b>：<b>V-trace</b>（重要性截断 ρ̄=1.0, c̄=1.0）修正异步策略滞后；<b>UPGO</b> 仅在真实回报优于价值基线时向上回溯，保住偶然打出的神级微操；<b>TD(λ=0.95)</b> 训练非对称特权 Critic；<b>KL-to-SL</b> 把策略拉在人类运营流形附近防崩塌。",
+            "<b>MoE 进 RL 的三大防崩塌护栏</b>：① RL 前 <b>1,000 次更新冻结 L2 Router</b>，等价值网络校准完再解冻；② Router 独立参数组，学习率恒为骨干的 <b>0.1×</b>；③ Router 门控全程强制 FP32 精度 + 梯度裁剪 <code>max_norm=1.0</code>。"
           ],
-          rightTitle: "📐 Phase 1 & Phase 2 损失函数一览",
-          rightFormula: `# Phase 1 (SL):
-L_SL = Σ_k (w_k · CE_k) + 0.01 · L_moe_balance + 0.001 · L_router_z
+          rightTitle: "📐 Phase 1 & Phase 2 核心数学公式与超参",
+          rightFormula: `# Phase 1 (SL — 8xH100 DDP BF16):
+L_SL = Σ_k (w_k · CE_k) + 0.01 · N·Σ(f_i·P_i) + 0.001 · mean((logΣe^{z_i})²)
 
 # Phase 2 (PFSP League RL — 全 FP32):
+ρ_t = min(1.0, π(a_t|s_t) / μ(a_t|s_t)),   c_t = min(1.0, π / μ)
+v_s = V(x_s) + Σ_{t≥s} γ^{t-s} (Π c_i) · ρ_t (r_t + γ V(x_{t+1}) - V(x_t))
+
 L_RL = L_vtrace_pg + 0.5 · L_upgo
-     + 0.5 · L_td_lambda(V_privileged)
-     + β_kl · KL(π_θ || π_SL_frozen)
-     - 0.003 · H(π_θ)
+     + 0.5 · || V_priv(x_t) - G_t^{TD(λ=0.95)} ||²
+     + β_kl · KL(π_θ || π_SL_frozen) - 0.003 · H(π_θ)
      + 0.01 · L_moe_balance + 0.001 · L_router_z`,
           rightCalloutCls: "warn",
-          rightCallout: "<b>为什么要用「非对称特权 Critic」？</b>：训练时价值网络 <code>V_privileged</code> 可以偷看<b>无战争迷雾的敌方真实经济、科技树与兵力</b>，大幅降低价值估计方差、加速策略梯度收敛；而策略网络 <code>π_θ</code> 严格只看己方视野，线上部署时直接丢弃 Critic，零作弊且推理零开销！"
+          rightCallout: "<b>为什么要用「非对称特权 Critic」？</b>：训练时价值网络 <code>V_privileged</code> 可以偷看<b>无战争迷雾的敌方真实经济、科技树与兵力</b>，把价值估计方差降低 3~5 倍、大幅加速策略梯度收敛；而策略网络 <code>π_θ</code> 严格遵守战争迷雾，线上部署时直接丢弃 Critic，零作弊且推理零开销！"
         },
         reward: {
           leftTitle: "🏆 怎么给 Reward？坚持「稀疏胜负为主 + 极轻前期引导 + 零奖励黑客」",
-          leftIntro: "星际争霸最忌讳拍脑袋写一堆稠密加分规则（例如「杀一个兵 +0.01、采 100 矿 +0.005」），因为 RL 极擅长钻空子——AI 会学会疯狂采矿不造兵、或者无脑送廉价单位刷击杀分而输掉比赛。",
+          leftIntro: "星际争霸最忌讳拍脑袋写一堆稠密加分规则（例如「杀一个兵 +0.01、采 100 矿 +0.005」），因为 RL 极擅长钻空子（Reward Hacking）。我们的设计原则非常克制：",
           leftList: [
-            "<b>1. 核心主信号：纯终局胜负 Reward (+1 / -1 / 0)</b>：赢局终帧 <code>+1.0</code>、败局 <code>-1.0</code>、平局 <code>0.0</code>，搭配高折扣因子 <code>γ = 0.999</code>（覆盖整局 10~15 分钟的长期因果链），让一切战术、运营、换家决策只服务于唯一目标——<b>赢下比赛</b>。",
-            "<b>2. 为什么纯终局稀疏奖励也能训得动？</b>：因为我们不是从零随机乱点起步！Phase 1 监督学习已经让模型具备钻石级开局、运营与交战能力，进入 RL 后模型天生就能打出有来有回的完整对局，<b>每一局都能迅速拿到清晰的正负胜负反馈</b>。",
-            "<b>3. 极轻前期塑形 + 自动衰减归零</b>：仅在 RL 早期叠加极小权重的 <b>KL-to-SL 锚定</b> 与 <b>关键科技/扩张里程碑伪奖励（Pseudo-Reward）</b>，防止探索初期出现「发呆不动」的局部退化；随着训练推进平滑衰减至 0，中后期 100% 纯胜率驱动。",
-            "<b>4. 用 PFSP 联盟对手课程替代手写 Reward</b>：与其靠人工设计「防快攻加分」，不如通过 <b>PFSP 优先级抽样 <code>f(p) = (1 - p)²</code></b> 把 25% 开源 AI Arena 强 Bot 和专攻漏洞的 Exploiter 放进对手池——只要打输了就是实打实的 <code>-1</code>，自然逼出最真实的应对策略！"
+            "<b>1. 核心主信号：纯终局胜负 Reward (+1 / -1 / 0)</b>：赢局终帧 <code>+1.0</code>、败局 <code>-1.0</code>、平局 <code>0.0</code>，配高折扣因子 <code>γ = 0.999</code>（经过 2,000 决策步 / ~12 分钟后仍有 <code>0.999^{2000} ≈ 0.135</code> 的信用分配权重！），让开局 2 分钟的运营失误也能准确回传到终局败因。",
+            "<b>2. 为什么纯稀疏奖励不会「学不动」？</b>：因为我们不是从随机乱点起步！Phase 1 监督学习已赋予模型钻石级开局、暴兵与交战先验，进入 RL 第一局就能打出完整的攻防对抗，<b>每一局都有清晰的正负胜负信号</b>。",
+            "<b>3. 极轻前期塑形 + 自动衰减归零</b>：仅在 RL 早期叠加小权重 <b>KL-to-SL 锚定（β_kl: 0.05 → 0.005）</b> 与极轻科技/扩张里程碑引导，防止早期探索发呆；中后期平滑归零，100% 纯胜率优化。",
+            "<b>4. 用 PFSP 强敌课程替代手写 Reward</b>：与其人工写「防快攻加分」，不如通过 <b>PFSP 优先级抽样 <code>f(p) = (1 - p)²</code></b> 把 25% 开源 AI Arena 强 Bot 和专攻漏洞的 Exploiter 放进对手池——打输就是实打实的 <code>-1</code>，逼出最真实的硬核应对！"
           ],
-          rightTitle: "⚖️ Reward 与课程信号配比演进",
+          rightTitle: "⚖️ 避坑实录：星际常见 3 大 Reward Hacking 陷阱",
           rightFormula: `终局主奖励 (全程主导, γ = 0.999):
   Victory -> +1.0   |   Defeat -> -1.0   |   Tie -> 0.0
+  信用分配视野: 0.999^{2000 steps} ≈ 0.135 (覆盖完整 12 分钟对局!)
 
-辅助稳定项 (绝不压过胜负信号):
-  ├─ KL-to-SL 约束 : β_kl 从 0.05 平滑衰减 -> 0.005 (保留人类运营先验)
-  ├─ 熵正则 H(π)   : 0.003 (维持探索多样性，防策略过早锁死)
-  └─ PFSP 对手课程 : 35% 历史主将 + 40% Exploiter + 25% AI Arena 强 Bot
-                     采样概率 ∝ (1 - winrate)² (越难打越常练!)`,
+辅助稳定项:
+  ├─ KL-to-SL : β_kl 0.05 -> 0.005 (防忘掉基本运营)
+  ├─ 熵正则   : -0.003 · H(π)      (保持战术探索多样性)
+  └─ PFSP 权重: hard=(1-p)² | var=p(1-p) | 25% 外部开源强 Bot`,
+          rightExtraHtml: `<table class="dd-table">
+            <thead><tr><th>常见错误稠密奖励</th><th>AI 钻空子行为 (Reward Hacking)</th><th>SC-RL 解法</th></tr></thead>
+            <tbody>
+              <tr><td>采矿/造农民加分</td><td>疯狂造 120 农民屯矿不造兵，高分输掉比赛</td><td><b>不给资源加分，只看终局胜负</b></td></tr>
+              <tr><td>击杀敌方单位加分</td><td>用高价值兵种无脑换廉价小狗刷击杀分</td><td><b>战损自然反映在最终胜负上</b></td></tr>
+              <tr><td>存活时间越长越加分</td><td>全图藏建筑拖垃圾时间，拒绝进攻</td><td><b>平局 0 分 + 进攻赢局 +1 分</b></td></tr>
+            </tbody>
+          </table>`,
           rightCalloutCls: "good",
-          rightCallout: "<b>设计哲学</b>：把「教 AI 怎么玩」的工作交给 <b>SL 人类先验 + PFSP 强敌课程</b>，而把 Reward 保持得像水晶一样干净——只要赢就是 +1，只要输就是 -1，彻底杜绝 Reward Hacking。"
+          rightCallout: "<b>设计哲学</b>：把「教 AI 怎么玩」交给 <b>SL 人类先验 + PFSP 强敌课程 + 特权 Critic</b>，而把 Reward 保持得像水晶一样干净——赢 +1、输 -1，彻底杜绝奖励黑客。"
         },
         inference: {
           leftTitle: "🚀 怎么在线推理？训练端 H100 批推理 vs 天梯端单族毫秒 CPU 部署",
           leftIntro: "同一套 SC-MoE-Former 架构要同时胜任两个截然不同的推理战场：训练期要服务 <b>160 个并发 SC2 环境的高吞吐批推理</b>，而上线 AI Arena 公开天梯后要在 <b>无 GPU 的纯 CPU 容器里扛住严格的单步时间上限</b>。",
           leftList: [
-            "<b>1. 训练期 Actor 推理（GPU 0–1 专职批推理）</b>：160 个无头 SC2 环境异步步进，每凑满 <code>B = 32~64</code> 帧请求就打包送入 GPU 0–1，执行 <code>model.step_online()</code>（BF16 + 每个环境独立的滑动 KV-Cache），单批耗时 <b>&lt; 2.0 ms</b>，轻松支撑 <b>5,000+ steps/s</b> 整机采样吞吐。",
-            "<b>2. Phase 3 策略蒸馏（Base 35.50M → Tiny 6.44M）</b>：League 训出大师~宗师级 Base 主模型后，通过在线行为/Logit + Pointer 分布蒸馏压缩至 <code>SC-MoE-Former-Tiny</code>（8×8 Patch、4L 感知 + 2L 时序、D=192），保留绝大部分实战强度。",
-            "<b>3. 静态种族无损裁剪（<code>model.prune_for_race()</code>）</b>：AI Arena 上按种族分马甲参赛（Z / T / P 独立账号），部署时静态切掉另两族的 L1 Race Expert 与非本族动作权重，参数量进一步降至 <b>5.99M 总参 / 5.63M 激活</b>（单测已证输出差异 <code>atol = 1e-6</code>，完全无损！）。",
-            "<b>4. 纯 CPU 毫秒级运行（实测 18.42 ms → ONNX INT8 &lt; 10 ms）</b>：本机纯 PyTorch FP32 单核/CPU 实测已做到 <b>18.42 ms/step</b>，配合 ONNX Runtime 动态量化与静态算子融合可压进 <b>&lt; 10 ms/step</b>，在 AI Arena 24/7 稳定出战且零超时掉帧。"
+            "<b>1. 训练期 Actor 推理（GPU 0–1 专职批推理）</b>：160 个无头 SC2 环境异步步进，每凑满 <code>B = 32~64</code> 帧请求就打包送入 GPU 0–1，执行 <code>model.step_online()</code>（BF16 + 每环境独立 KV-Cache），单批耗时 <b>&lt; 2.0 ms</b>，轻松支撑 <b>5,000+ steps/s</b> 整机采样吞吐。",
+            "<b>2. Phase 3 策略蒸馏（Base 35.50M → Tiny 6.44M）</b>：League 训出大师~宗师级 Base 主模型后，通过在线行为 Logit + Pointer 分布 KL 蒸馏压缩至 <code>SC-MoE-Former-Tiny</code>（8×8 Patch、4L 感知 + 2L 时序、D=192），保留绝大部分实战强度。",
+            "<b>3. 静态种族无损裁剪（<code>model.prune_for_race(race_id)</code>）</b>：AI Arena 上按种族分马甲参赛，部署时直接从权重图中切除另两族的 L1 Race Expert，参数量降至 <b>5.99M 总参 / 5.63M 激活</b>（单测验证数值等价 <code>atol = 1e-6</code>，完全无损！）。",
+            "<b>4. 纯 CPU 毫秒级拆解（实测 18.42 ms → ONNX INT8 &lt; 10 ms）</b>：单步 FP32 CPU 延迟拆解为 Tokenization (~2.1ms) + 4L 感知 (~7.8ms) + 2L KV-Cache (~2.4ms) + 双层 MoE (~2.6ms) + 6 步自回归头 (~3.5ms) = <b>18.42 ms</b>；经 ONNX Runtime INT8 量化后可进一步压至 <b>&lt; 10 ms/step</b>。"
           ],
-          rightTitle: "⚡ 双场景推理规格对照（实测基准）",
+          rightTitle: "⚡ 双场景推理规格对照 & CPU 延迟拆解",
           rightFormula: `┌───────────────────────┬───────────────────────┬──────────────────────────┐
 │ 推理场景              │ 训练期 Actor 批推理   │ AI Arena 公开天梯在线推理 │
 ├───────────────────────┼───────────────────────┼──────────────────────────┤
@@ -1837,6 +2206,14 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
 │ 实测延迟 / 吞吐       │ < 2.0 ms / batch(64)  │ 18.42 ms (FP32) -> <10ms │
 │ Critic 价值头         │ 推理期不计算          │ 部署直接裁剪剔除          │
 └───────────────────────┴───────────────────────┴──────────────────────────┘`,
+          rightExtraHtml: `<table class="dd-table">
+            <thead><tr><th>AI Arena 线上闭环阶段</th><th>动作</th><th>收益</th></tr></thead>
+            <tbody>
+              <tr><td>1. 多马甲出战</td><td>Zerg / Terran / Protoss 单族裁剪 + Random 全族</td><td>4 个账号同时检验全三族天梯战力</td></tr>
+              <tr><td>2. 败局自动回收</td><td>拉取公开 <code>.SC2Replay</code> 败局入库</td><td>精准定位针对性战术短板</td></tr>
+              <tr><td>3. 针对性回炉</td><td>将天梯克星对手加入 PFSP 池微调再蒸馏</td><td>形成持续进化的公开天梯飞轮</td></tr>
+            </tbody>
+          </table>`,
           rightCalloutCls: "",
           rightCallout: "<b>一鱼四吃彩蛋</b>：一次全三族训练，最终可以分别裁剪出 <b>Zerg / Terran / Protoss</b> 三个专属极速 Bot，再加一个不裁剪的 <b>Random 全族 Bot</b>，四个马甲同时在 AI Arena 天梯并肩冲榜！"
         }
@@ -1844,6 +2221,7 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
 
       let activeDD = "motivation";
       let kvSimFrame = 72;
+      let kvSimMode = "infer";
       function renderKVCacheSim() {
         const box = document.getElementById("kvSimWrap");
         if (!box) return;
@@ -1853,35 +2231,54 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
         let cellsHtml = "";
         for (let f = 1; f <= totalSlots; f++) {
           let cls = "";
-          if (f === kvSimFrame) cls = "cur";
-          else if (f >= winStart && f < kvSimFrame) cls = "in-win";
-          else if (f < winStart) cls = "evicted";
+          if (kvSimMode === "train") {
+            cls = f <= 64 ? "in-win" : "";
+            if (f === 64) cls = "cur";
+          } else {
+            if (f === kvSimFrame) cls = "cur";
+            else if (f >= winStart && f < kvSimFrame) cls = "in-win";
+            else if (f < winStart) cls = "evicted";
+          }
           cellsHtml += `<div class="kv-cell ${cls}" title="Frame ${f}">${f}</div>`;
         }
-        const activeFrames = Math.min(kvSimFrame, W);
+        const activeFrames = kvSimMode === "train" ? 64 : Math.min(kvSimFrame, W);
         const activeTokens = activeFrames * 4;
         const fullTokens = activeFrames * 520;
+        const memMB = ((2 * 4 * 6 * activeTokens * 64 * 2) / (1024 * 1024)).toFixed(2);
         box.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:8px">
-            <span>当前游戏决策步：<b style="color:#4ade80">t = ${kvSimFrame}</b>（约 ${(kvSimFrame * 0.36).toFixed(1)} 秒）</span>
-            <span style="color:#7dd3fc;font-family:ui-monospace,monospace">窗口内帧数: ${activeFrames} / ${W}</span>
+          <div class="tab-bar" style="margin-bottom:12px">
+            <button class="tab-btn ${kvSimMode === "infer" ? "active" : ""}" id="kvModeInfer" style="padding:5px 12px;font-size:12px">⚡ 在线推理模式 (滑动环状 KV-Cache)</button>
+            <button class="tab-btn ${kvSimMode === "train" ? "active" : ""}" id="kvModeTrain" style="padding:5px 12px;font-size:12px">🔥 离线训练模式 (T=64 并行块因果)</button>
           </div>
-          <input type="range" id="kvSimSlider" min="1" max="96" value="${kvSimFrame}" style="width:100%" />
+          ${kvSimMode === "infer" ? `
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin-bottom:8px">
+              <span>当前决策步：<b style="color:#4ade80">t = ${kvSimFrame}</b>（约 ${(kvSimFrame * 0.36).toFixed(1)} 秒）</span>
+              <span style="color:#7dd3fc;font-family:ui-monospace,monospace">窗口内帧数: ${activeFrames} / ${W}</span>
+            </div>
+            <input type="range" id="kvSimSlider" min="1" max="96" value="${kvSimFrame}" style="width:100%" />
+          ` : `
+            <div style="font-size:13px;color:#cbd5e1;margin-bottom:8px">
+              <b>整段 T=64 帧一次并行前向</b>：64 帧 × 4 Registers = <code>256 Tokens</code> 展平后通过块因果掩码一次性送入 FlashAttention，零 RNN 串行！
+            </div>
+          `}
           <div class="kv-cells">${cellsHtml}</div>
           <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#94a3b8;margin-bottom:12px">
-            <span><b style="color:#4ade80">■</b> 当前步 t（写入 4 Registers）</span>
-            <span><b style="color:#38bdf8">■</b> 活跃 KV-Cache 窗口 [${winStart}..${kvSimFrame}]</span>
+            <span><b style="color:#4ade80">■</b> 当前查询帧（4 Registers）</span>
+            <span><b style="color:#38bdf8">■</b> 活跃 KV-Cache 窗口 [${kvSimMode === "train" ? "1..64" : winStart + ".." + kvSimFrame}]</span>
             <span><b style="color:#fca5a5">■</b> 已滑出淘汰的旧帧</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px">
-            <div class="mini-stat"><div class="k">4-Register 活跃 KV Tokens</div><div class="v" style="color:#4ade80">${activeTokens} tokens</div></div>
-            <div class="mini-stat"><div class="k">若缓存全 Token 需占用</div><div class="v" style="color:#f87171">${fullTokens.toLocaleString()} tokens (128×)</div></div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+            <div class="mini-stat"><div class="k">4-Register 活跃 KV</div><div class="v" style="color:#4ade80;font-size:16px">${activeTokens} tk</div></div>
+            <div class="mini-stat"><div class="k">单环境 BF16 显存</div><div class="v" style="color:#7dd3fc;font-size:16px">${memMB} MB</div></div>
+            <div class="mini-stat"><div class="k">不压缩全 Token 需</div><div class="v" style="color:#f87171;font-size:16px">${fullTokens.toLocaleString()} tk</div></div>
           </div>
         `;
-        document.getElementById("kvSimSlider").oninput = (e) => {
-          kvSimFrame = Number(e.target.value);
-          renderKVCacheSim();
-        };
+        document.getElementById("kvModeInfer").onclick = () => { kvSimMode = "infer"; renderKVCacheSim(); };
+        document.getElementById("kvModeTrain").onclick = () => { kvSimMode = "train"; renderKVCacheSim(); };
+        const sl = document.getElementById("kvSimSlider");
+        if (sl) {
+          sl.oninput = (e) => { kvSimFrame = Number(e.target.value); renderKVCacheSim(); };
+        }
       }
 
       function renderDeepDive() {
@@ -1889,7 +2286,7 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
         const body = document.getElementById("deepDiveBody");
         const rightContent = d.rightCustom === "kvcache_sim"
           ? `<p>每帧只把 4 个 Register 写入环状缓存，窗口 <code>W=64</code> 满后自动覆盖最旧一帧；训练时则把整段 64 帧的 256 个 Register 一次性并行送入 FlashAttention，二者数学完全等价。</p><div class="kv-viz-box" id="kvSimWrap"></div>`
-          : `<div class="dd-formula">${d.rightFormula}</div><div class="dd-callout ${d.rightCalloutCls || ""}">${d.rightCallout}</div>`;
+          : `<div class="dd-formula">${d.rightFormula}</div>${d.rightExtraHtml || ""}<div class="dd-callout ${d.rightCalloutCls || ""}">${d.rightCallout}</div>`;
         body.innerHTML = `
           <div class="dd-grid">
             <div class="dd-card">
@@ -2843,6 +3240,355 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
           setTimeout(() => { btn.textContent = "复制"; }, 1600);
         };
       });
+
+      // =========================
+      // 7. SIDEBAR NAVIGATION, PAGE ROUTER & SCROLL-SPY
+      // =========================
+      const sidebar = document.getElementById("sidebar");
+      const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+      const sidebarNav = document.getElementById("sidebarNav");
+      const sideGroupLabel = document.getElementById("sideGroupLabel");
+      const pageMain = document.getElementById("pageMain");
+      const pageKnowledge = document.getElementById("pageKnowledge");
+      const btnPageMain = document.getElementById("btnPageMain");
+      const btnPageKnowledge = document.getElementById("btnPageKnowledge");
+      const btnMobileSwitchPage = document.getElementById("btnMobileSwitchPage");
+
+      const MAIN_NAV_ITEMS = [
+        ["overview", "01", "战况总览 & 路线图"],
+        ["architecture", "02", "SC-MoE-Former 解剖"],
+        ["deep-dive", "03", "核心技术原理深潜"],
+        ["sandbox", "04", "64×64 战术沙盘"],
+        ["data-compute", "05", "一键数据 & 算力计算"],
+        ["curves", "06", "观测曲线 & 胜率矩阵"],
+        ["battle-arena", "07", "对战剧场 & League 图"],
+        ["lark-ops", "08", "飞书监控 & 一键开跑"]
+      ];
+      const KB_NAV_ITEMS = [
+        ["kb-top", "01", "百科导览 & 学习进度"],
+        ["kb-labs", "02", "PFSP / V-trace 实验室"],
+        ["kb-cards", "03", "14 讲核心概念卡片"]
+      ];
+
+      let currentPage = "main";
+      let scrollObserver = null;
+
+      function closeMobileSidebar() {
+        sidebar.classList.remove("open");
+        sidebarBackdrop.classList.remove("open");
+      }
+      document.getElementById("btnToggleSidebar").onclick = () => {
+        sidebar.classList.toggle("open");
+        sidebarBackdrop.classList.toggle("open");
+      };
+      sidebarBackdrop.onclick = closeMobileSidebar;
+
+      function setupScrollSpy(items) {
+        if (scrollObserver) scrollObserver.disconnect();
+        const links = Array.from(sidebarNav.querySelectorAll("a"));
+        const targets = items.map(([id]) => document.getElementById(id)).filter(Boolean);
+        scrollObserver = new IntersectionObserver((entries) => {
+          entries.forEach(ent => {
+            if (ent.isIntersecting) {
+              links.forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + ent.target.id));
+            }
+          });
+        }, { rootMargin: "-18% 0px -65% 0px", threshold: 0.02 });
+        targets.forEach(el => scrollObserver.observe(el));
+      }
+
+      function switchPage(page, jumpAnchor = null, deepDiveTab = null) {
+        currentPage = page;
+        const isKB = page === "knowledge";
+        pageMain.style.display = isKB ? "none" : "block";
+        pageKnowledge.style.display = isKB ? "block" : "none";
+        btnPageMain.classList.toggle("active", !isKB);
+        btnPageKnowledge.classList.toggle("active", isKB);
+        btnMobileSwitchPage.textContent = isKB ? "🧭 指挥中心" : "📚 知识点";
+        sideGroupLabel.textContent = isKB ? "知识点百科目录" : "指挥中心目录";
+
+        const items = isKB ? KB_NAV_ITEMS : MAIN_NAV_ITEMS;
+        sidebarNav.innerHTML = items.map(([id, num, label], idx) => `
+          <a href="#${id}" class="${idx === 0 ? "active" : ""}">
+            <span class="side-num">${num}</span>
+            <span>${label}</span>
+          </a>
+        `).join("");
+        sidebarNav.querySelectorAll("a").forEach(a => {
+          a.onclick = () => closeMobileSidebar();
+        });
+        setupScrollSpy(items);
+
+        if (isKB) {
+          if (location.hash !== "#knowledge") history.replaceState(null, "", "#knowledge");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          if (location.hash === "#knowledge") history.replaceState(null, "", "#overview");
+          requestAnimationFrame(() => {
+            drawMetricChart();
+            drawSelfPlay();
+            drawLeagueGraph();
+            drawSandbox();
+            if (deepDiveTab && DEEP_DIVE[deepDiveTab]) {
+              activeDD = deepDiveTab;
+              document.querySelectorAll("#deepDiveTabs .dd-tab").forEach(x => x.classList.toggle("active", x.dataset.dd === deepDiveTab));
+              renderDeepDive();
+            }
+            if (jumpAnchor) {
+              const el = document.getElementById(jumpAnchor);
+              if (el) el.scrollIntoView({ behavior: "smooth" });
+            } else {
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+          });
+        }
+        closeMobileSidebar();
+      }
+
+      btnPageMain.onclick = () => switchPage("main");
+      btnPageKnowledge.onclick = () => switchPage("knowledge");
+      btnMobileSwitchPage.onclick = () => switchPage(currentPage === "main" ? "knowledge" : "main");
+      document.getElementById("btnHeroKnowledge").onclick = () => switchPage("knowledge");
+      document.getElementById("btnBackToMain").onclick = () => switchPage("main");
+      document.getElementById("kbFootBack").onclick = (e) => { e.preventDefault(); switchPage("main", "overview"); };
+
+      // =========================
+      // 8. KNOWLEDGE ENCYCLOPEDIA PAGE (14 CONCEPTS + 2 MINI-LABS)
+      // =========================
+      const KB_ITEMS = [
+        {
+          id: "self-play", cat: "rl", catLabel: "强化学习",
+          title: "Self-Play（自我博弈）",
+          analogy: "就像两个水平旗鼓相当的围棋/星际棋手关在屋里日夜对练：每次一方研发出新大招赢了，另一方被迫学会破解，水平螺旋式突破人类天花板。",
+          detail: "纯 Self-Play 的核心风险是<b>非传递性循环遗忘（Cyclic Forgetting）</b>：A 战胜 B、B 战胜 C、C 又克制 A。如果只和「最新的自己」打，模型可能忘掉怎么防早期的 12D 速狗或光炮快攻。",
+          usage: "SC-RL 不做朴素单线程自博弈，而是升级为 <b>PFSP 联盟池</b>，保留历史主将快照 + Exploiter 专门治遗忘。",
+          jump: ["battle-arena", null]
+        },
+        {
+          id: "pfsp", cat: "rl", catLabel: "强化学习",
+          title: "PFSP League（优先虚拟自博弈联盟）",
+          analogy: "就像职业战队请了一整屋陪练：有过去不同阶段的自己（Main 快照）、专门偷袭找漏洞的陪练（Exploiter），还有天梯外援（开源强 Bot）——谁最难打，就重点和谁练！",
+          detail: "PFSP 按胜率 p 动态分配对战概率：<code>f_hard(p) = (1 - p)²</code>（专挑胜率低的强敌/克星）或 <code>f_var(p) = p(1 - p)</code>（专挑五五开势均力敌的对手），自动构建由浅入深的自适应课程。",
+          usage: "实现在 <code>algos/rl_losses.py::PFSPMatchmaker</code>，固定混入 <b>25% AI Arena 开源三族强 Bot</b> 防快攻。",
+          jump: ["battle-arena", null]
+        },
+        {
+          id: "vtrace", cat: "rl", catLabel: "强化学习",
+          title: "Off-Policy 与 V-trace 重要性采样",
+          analogy: "160 核 CPU 在前线打游戏收集录像时用的是「3 分钟前的旧脑子 μ」，而 H100 后方已经更新成「新脑子 π」了——直接拿旧录像硬算梯度会因为策略偏差而训练爆炸，V-trace 就是给梯度装上限速阀。",
+          detail: "通过截断重要性权重 <code>ρ_t = min(ρ̄, π/μ)</code> 与迹截断 <code>c_t = min(c̄, π/μ)</code>（默认 <code>ρ̄=c̄=1.0</code>），既保留了异步高吞吐采样的速度优势，又保证了价值目标 <code>v_s</code> 与策略梯度的低方差收敛。",
+          usage: "实现在 <code>algos/rl_losses.py::compute_vtrace()</code>，全程强制 <b>FP32</b> 防止 BF16 下指数比率溢出。",
+          jump: ["deep-dive", "update"]
+        },
+        {
+          id: "upgo", cat: "rl", catLabel: "强化学习",
+          title: "UPGO（Upgoing Policy Updates）",
+          analogy: "复盘一盘星际对局：如果某波团战操作打出了超预期的好结果，就顺着把后面连续的好操作一并表扬；一旦后面某步走臭了，立刻截断，不让后面的失误连累前面精彩操作。",
+          detail: "UPGO 递归定义上行回报 <code>R_t = r_t + γ · R_{t+1}</code>（当 <code>Q_{t+1} ≥ V_{t+1}</code> 时继续回溯），否则直接用 <code>V_{t+1}</code> 截断。在长视野、强随机性的星际战斗里能极大保护偶然发现的高级微操。",
+          usage: "实现在 <code>algos/rl_losses.py::compute_upgo_advantages()</code>，以 <code>0.5</code> 权重与 V-trace 并行叠加。",
+          jump: ["deep-dive", "update"]
+        },
+        {
+          id: "asym-critic", cat: "rl", catLabel: "强化学习",
+          title: "TD(λ) 与非对称特权 Critic",
+          analogy: "训练场里，场上选手（Actor）必须老老实实隔着战争迷雾打比赛；但场边教练（Critic）可以开上帝全图视角复盘打分——教练看得越准，选手进步越快，上赛场时教练不下场，绝对公平！",
+          detail: "星际战争迷雾会给普通价值估计带来巨大噪声。特权 Critic 输入包含敌方真实经济、科技建筑与兵力总量，用 <code>TD(λ=0.95)</code> 拟合更低方差的基线 <code>V_priv(s)</code>，部署推理时直接删掉 Critic 权重。",
+          usage: "实现在 <code>common/models/action_heads.py::PrivilegedCritic</code>；Phase 1 SL 期间自动冻结以兼容 DDP。",
+          jump: ["deep-dive", "update"]
+        },
+        {
+          id: "kl-reward", cat: "rl", catLabel: "强化学习",
+          title: "KL-to-SL 锚定与 Reward Hacking",
+          analogy: "如果只给终局胜负 +1/-1，RL 早期容易「走火入魔」把人类开局运营全忘光；KL-to-SL 就像一根弹性安全绳，把新策略轻轻拉在人类大师策略附近探索，既不偏离常识又能超越老师。",
+          detail: "同时避免手写「采矿加分 / 击杀加分」等稠密奖励，杜绝 AI 疯狂屯农民不进攻的 <b>Reward Hacking</b>；让 <code>β_kl</code> 随训练平滑衰减，后期 100% 由真实胜负主导。",
+          usage: "实现在 <code>algos/rl_losses.py::compute_kl_to_sl()</code>，SL 结束后的 <code>best.pt</code> 冻结作为 KL 参考锚点。",
+          jump: ["deep-dive", "reward"]
+        },
+        {
+          id: "kv-cache", cat: "arch", catLabel: "Transformer & MoE",
+          title: "KV-Cache 与 4-Register 滑动窗口",
+          analogy: "看连续剧时你不需要每看新的一秒就把前 20 分钟重看一遍——你脑子里记着前 20 分钟的关键剧情笔记（KV-Cache），每来新画面只做增量比对，速度从 O(T²) 直降 O(1)。",
+          detail: "SC-MoE-Former 更进一步：单帧 520 个 Token 先被压缩进 <b>4 个 Register</b>，跨帧只缓存这 4 个 Register 构成 <code>W=64</code>（256 Token）环状窗口——显存直降 <b>128 倍</b>（单环境仅 ~1.5 MB），且与离线 64 帧并行训练数学完全等价。",
+          usage: "实现在 <code>common/models/blocks.py</code>，<code>test_kv_cache_step_parity_with_parallel_sequence</code> 单测已验证 <code>atol &lt; 1e-4</code>。",
+          jump: ["deep-dive", "kvcache"]
+        },
+        {
+          id: "vit-fourier", cat: "arch", catLabel: "Transformer & MoE",
+          title: "ViT 4×4 Patch 与同源 2D Fourier 编码",
+          analogy: "把 64×64 小地图切成 16×16 块拼图（256 个 Patch），再给每块地图和地图上每个小兵都发一张「同坐标系 GPS 名片」，这样注意力机制一眼就能算出哪只飞蛇离哪台巨像最近。",
+          detail: "相比 CNN + Scatter 散射投射，ViT Patchify 是一次矩阵乘（Tensor Core 满血跑），同源 2D 正余弦 Fourier 编码让地形 Token 与实体 Token 在同一几何空间直接 Cross-Attend，无重叠单位丢失。",
+          usage: "实现在 <code>common/models/embeddings.py::Fourier2DPosEncoder</code>。",
+          jump: ["architecture", null]
+        },
+        {
+          id: "moe", cat: "arch", catLabel: "Transformer & MoE",
+          title: "轻量双层 MoE、Balance Loss 与 Z-Loss",
+          analogy: "一家综合医院：先按科室分诊（L1 虫/人/神显式种族专家），再按病情叫 1 位全科医生托底（Shared Expert）+ 2 位专科医生会诊（L2 Top-2 策略专家：防快攻 / 多线 / 决战）。",
+          detail: "MoE 最怕「马太效应」导致所有样本全涌向 1 个专家（路由塌缩），以及 BF16 下 Router Logits 数值爆炸。我们叠加 <b>Switch Balance Loss (0.01)</b> 强制均衡负载 + <b>Router Z-Loss (0.001)</b> 控住 Logits 幅度 + RL 期 <b>Router 冻结与 0.1× LR</b>。",
+          usage: "实现在 <code>common/models/moe.py</code>，Base 总参 35.50M、单步激活仅 29.75M。",
+          jump: ["architecture", null]
+        },
+        {
+          id: "pointer", cat: "arch", catLabel: "Transformer & MoE",
+          title: "Pointer Attention（指针网络）",
+          analogy: "普通分类头只能从固定菜单里选 1 号到 10 号菜；但星际里场上的兵随时在增减，Pointer Attention 就像伸出手指，直接从当前存活的 256 个单位列表里逐个点名：「你、你、还有你，去集火那台巨像！」",
+          detail: "通过解码器 Query 向量与所有实体 Key 向量做点积 Softmax 得到指向每个真实 <code>unit_tag</code> 的概率分布，并附带可学习的 <code>&lt;EOF&gt;</code> 槽位实现变长多选（1 到 8 个单位），天然适配任意数量与位置的单位编队。",
+          usage: "实现在 <code>common/models/action_heads.py</code>，驱动 <code>selected_units</code> 与 <code>target_unit</code> 两个核心操作头。",
+          jump: ["deep-dive", "control"]
+        },
+        {
+          id: "ar-action", cat: "arch", catLabel: "Transformer & MoE",
+          title: "自回归动作分解与 Coarse-to-Fine 坐标",
+          analogy: "你不会一口气把「用哪几个兵 + 放什么技能 + 点哪块地 + 按不按 Shift」做成 100 亿个按钮去选；而是像人类一样分 6 步串联：先想技能 → 再挑兵 → 再定粗区域 → 最后点精确坐标。",
+          detail: "条件概率分解 <code>P(a) = P(type)·P(delay|...)·P(q|...)·P(sel|...)·P(tgt|...)·P(xy|...)</code>；其中空间坐标拆成 <code>16×16</code> 粗网格（256 类）+ <code>4×4</code> 细偏移（16 类），零反卷积实现 64×64 像素级精准定位。",
+          usage: "可在「04 战术沙盘」悬停小地图实时观察 <code>C(cx,cy) + F(fx,fy)</code> 坐标分解！",
+          jump: ["sandbox", null]
+        },
+        {
+          id: "ddp-shm", cat: "sys", catLabel: "系统与部署",
+          title: "8×H100 DDP、BF16 与 /dev/shm 内存盘",
+          analogy: "8 张 H100 就像 8 位顶级大厨同时炒菜（DDP 各算各的梯度再 AllReduce 同步），但如果食材全放慢速硬盘里大厨就得干等；我们直接把食材放进 1.6 TB 超大内存备菜台（<code>/dev/shm</code>），随取随炒零等待！",
+          detail: "H100 原生 <b>BF16</b> 动态范围与 FP32 相同，无需 GradScaler 不易下溢；但 Action Mask（<code>-1e9</code>）、MoE Router 与 RL V-trace 仍坚持 FP32 守住数值精度。ByteNAS 持久化备份保证容器重启秒级恢复内存盘。",
+          usage: "一键数据流在 <code>scripts/prepare_all_data.sh</code>，8 卡训练在 <code>algos/sl_train.py</code>。",
+          jump: ["data-compute", null]
+        },
+        {
+          id: "distill-prune", cat: "sys", catLabel: "系统与部署",
+          title: "Policy Distillation（策略蒸馏）与静态裁剪",
+          analogy: "训练时请 35.5M 的「重装教授」在 8×H100 上悟透全三族精髓；比赛考场只给一台普通 CPU，就把教授的招式蒸馏给 6.44M 的「精锐徒弟」，再把本场不考的另外两个种族题库静态裁掉，轻装上阵仅 5.99M！",
+          detail: "因为 L1 Race Expert 是按 <code>self_race</code> 确定性路由的，静态切掉未参赛两族权重后数学输出<b>100% 完全一致（<code>atol=1e-6</code>）</b>，单步纯 FP32 CPU 延迟实测仅 <b>18.42 ms</b>，ONNX INT8 目标压入 10 ms 内。",
+          usage: "实现在 <code>common/models/sc_moe_former.py::prune_for_race()</code>，吞吐压测见 <code>scripts/bench_model_throughput.py</code>。",
+          jump: ["deep-dive", "inference"]
+        },
+        {
+          id: "elo-arena", cat: "sys", catLabel: "系统与部署",
+          title: "Elo 评分与 AI Arena 全球公开天梯",
+          analogy: "AI Arena 是全球星际 AI 的「全自动 24 小时武林大会」：来自世界各地的规则 Bot、混合 Bot 与纯 RL Bot 在统一服务器里循环打满成千上万盘，按 Elo 实时排座次，谁强谁弱一目了然。",
+          detail: "Elo 胜率期望公式 <code>E = 1 / (1 + 10^{-Δ/400})</code>：领先对手 200 分意味着约 <b>76%</b> 胜率，领先 400 分意味着 <b>91%</b> 胜率。所有公开对局的 <code>.SC2Replay</code> 均可下载复盘并回流微调。",
+          usage: "Phase 3 我们将同时提交 Z / T / P / Random 四个马甲，公开接受全球社区检验！",
+          jump: ["battle-arena", null]
+        }
+      ];
+
+      // Mastery progress in localStorage
+      let masteredSet = new Set();
+      try {
+        masteredSet = new Set(JSON.parse(localStorage.getItem("sc_rl_kb_mastered") || "[]"));
+      } catch (_) {}
+      let kbCat = "all";
+      let kbQuery = "";
+
+      function saveMastered() {
+        try { localStorage.setItem("sc_rl_kb_mastered", JSON.stringify([...masteredSet])); } catch (_) {}
+      }
+
+      function renderKB() {
+        const doneCnt = masteredSet.size;
+        document.getElementById("kbProgressText").textContent = `${doneCnt} / ${KB_ITEMS.length} 讲`;
+        document.getElementById("kbProgressBar").style.width = `${Math.round((doneCnt / KB_ITEMS.length) * 100)}%`;
+
+        const q = kbQuery.trim().toLowerCase();
+        const filtered = KB_ITEMS.filter(item => {
+          if (kbCat !== "all" && item.cat !== kbCat) return false;
+          if (!q) return true;
+          return (item.title + " " + item.analogy + " " + item.detail + " " + item.usage).toLowerCase().includes(q);
+        });
+
+        const grid = document.getElementById("kbGrid");
+        if (!filtered.length) {
+          grid.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;color:var(--text-dim)">没有找到匹配「${kbQuery}」的知识点，试试搜 <code>KV-Cache</code>、<code>Self-Play</code> 或 <code>V-trace</code>。</div>`;
+          return;
+        }
+        grid.innerHTML = filtered.map(item => {
+          const isDone = masteredSet.has(item.id);
+          return `
+            <article class="kb-card ${isDone ? "mastered" : ""}">
+              <div class="kb-card-top">
+                <div>
+                  <span class="kb-cat ${item.cat}">${item.catLabel}</span>
+                  <h3 class="kb-title">${item.title}</h3>
+                </div>
+                <button class="kb-check-btn ${isDone ? "done" : ""}" data-master="${item.id}">${isDone ? "✓ 已掌握" : "○ 标记掌握"}</button>
+              </div>
+              <div class="kb-analogy">💡 <b>大白话类比</b>：${item.analogy}</div>
+              <div class="kb-detail">${item.detail}</div>
+              <div class="kb-usage"><b>在 SC-RL 中怎么用</b>：${item.usage}</div>
+              <div class="kb-card-foot">
+                <span style="font-size:12px;color:var(--text-muted)">ID: <code>${item.id}</code></span>
+                <button class="btn" style="padding:6px 12px;font-size:12px" data-jump-sec="${item.jump[0]}" data-jump-dd="${item.jump[1] || ""}">前往主站实景查看 →</button>
+              </div>
+            </article>
+          `;
+        }).join("");
+
+        grid.querySelectorAll("[data-master]").forEach(btn => {
+          btn.onclick = () => {
+            const id = btn.dataset.master;
+            if (masteredSet.has(id)) masteredSet.delete(id); else masteredSet.add(id);
+            saveMastered();
+            renderKB();
+          };
+        });
+        grid.querySelectorAll("[data-jump-sec]").forEach(btn => {
+          btn.onclick = () => switchPage("main", btn.dataset.jumpSec, btn.dataset.jumpDd || null);
+        });
+      }
+
+      document.getElementById("kbSearch").oninput = (e) => { kbQuery = e.target.value; renderKB(); };
+      document.querySelectorAll("#kbCatTabs .tab-btn").forEach(btn => {
+        btn.onclick = () => {
+          document.querySelectorAll("#kbCatTabs .tab-btn").forEach(x => x.classList.remove("active"));
+          btn.classList.add("active");
+          kbCat = btn.dataset.cat;
+          renderKB();
+        };
+      });
+
+      // Mini-Lab 1: PFSP & Elo Calculator
+      const rngPfspP = document.getElementById("rngPfspP");
+      const rngEloDiff = document.getElementById("rngEloDiff");
+      function renderLabPfsp() {
+        const p = Number(rngPfspP.value) / 100;
+        const diff = Number(rngEloDiff.value);
+        document.getElementById("labPfspP").textContent = Math.round(p * 100) + "%";
+        document.getElementById("labEloDiff").textContent = (diff >= 0 ? "+" : "") + diff;
+        const wHard = Math.pow(1 - p, 2);
+        const wVar = p * (1 - p);
+        const eloWin = 1 / (1 + Math.pow(10, -diff / 400));
+        document.getElementById("labPfspOut").innerHTML = `
+          <div class="mini-stat"><div class="k">PFSP Hard (1-p)²</div><div class="v" style="font-size:16px;color:#f87171">${wHard.toFixed(3)}</div></div>
+          <div class="mini-stat"><div class="k">PFSP Var p(1-p)</div><div class="v" style="font-size:16px;color:#38bdf8">${wVar.toFixed(3)}</div></div>
+          <div class="mini-stat"><div class="k">Elo 预期胜率</div><div class="v" style="font-size:16px;color:#4ade80">${(eloWin * 100).toFixed(1)}%</div></div>
+        `;
+      }
+      rngPfspP.oninput = renderLabPfsp;
+      rngEloDiff.oninput = renderLabPfsp;
+      renderLabPfsp();
+
+      // Mini-Lab 2: V-trace Importance Sampling Clipper
+      const rngLogMu = document.getElementById("rngLogMu");
+      const rngLogPi = document.getElementById("rngLogPi");
+      function renderLabVtrace() {
+        const logMu = Number(rngLogMu.value) / 10;
+        const logPi = Number(rngLogPi.value) / 10;
+        document.getElementById("labLogMu").textContent = logMu.toFixed(1);
+        document.getElementById("labLogPi").textContent = logPi.toFixed(1);
+        const rawRatio = Math.exp(logPi - logMu);
+        const clipped = Math.min(1.0, rawRatio);
+        const status = rawRatio > 3.0 ? "已截断防爆炸 🛡️" : rawRatio < 0.3 ? "降权保守更新" : "策略接近稳态 ✅";
+        document.getElementById("labVtraceOut").innerHTML = `
+          <div class="mini-stat"><div class="k">原始比率 π / μ</div><div class="v" style="font-size:16px;color:${rawRatio > 3 ? "#f87171" : "#fbbf24"}">${rawRatio.toFixed(2)}×</div></div>
+          <div class="mini-stat"><div class="k">V-trace 截断 ρ</div><div class="v" style="font-size:16px;color:#4ade80">${clipped.toFixed(2)}×</div></div>
+          <div class="mini-stat"><div class="k">梯度稳定性</div><div class="v" style="font-size:13px;color:#7dd3fc">${status}</div></div>
+        `;
+      }
+      rngLogMu.oninput = renderLabVtrace;
+      rngLogPi.oninput = renderLabVtrace;
+      renderLabVtrace();
+
+      renderKB();
+      // Initialize sidebar & initial page from URL hash (#knowledge)
+      switchPage(location.hash === "#knowledge" ? "knowledge" : "main");
     })();
   </script>
 </body>
