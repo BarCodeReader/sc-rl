@@ -41,44 +41,50 @@ sc-rl/
 
 ---
 
-## Lumios 8×H100 机器一键开跑流程
+## Lumios 8×H100 机器一键开跑流程（统一入口：`scripts/launch_8xh100.sh`）
 
-### 1. 拉取代码并配置飞书实时感知（推荐）
-在飞书建一个训练监控群 → 添加「自定义机器人」→ 复制 Webhook URL（可选加签 Secret）：
+所有大文件（SC2 客户端、Maps、`.s2ma` 缓存、原始录像、解码分片备份）默认统一持久化在 **`SC_RL_STORAGE=<repo>/data`**（即你的 ByteNAS 目录，**零 `/opt` 依赖**，换机器重启不丢数据）。
+
+### 1. 首次一次性配置 `.env.local`（持久化在 NAS，换容器免重配）
 
 ```bash
-git clone <your-repo-url> sc-rl && cd sc-rl
+git clone https://github.com/BarCodeReader/sc-rl.git && cd sc-rl
 
-# 配置飞书监控（训练进度、Loss、MoE 负载、GPU 显存与 NaN/OOM 告警实时推送到群）
-export LARK_WEBHOOK_URL="https://open.feishu.cn/open-apis/bot/v2/hook/xxxx"
-# 可选：export LARK_WEBHOOK_SECRET="xxxx"
+cat > .env.local <<'EOF'
+export LARK_WEBHOOK_URL="https://open.larkoffice.com/open-apis/bot/v2/hook/xxxx"
+# 可选：自定义独立 NAS 持久化目录（默认 <repo>/data）
+# export SC_RL_STORAGE="/mnt/bn/bytenas-yunyike/sc_rl_storage"
+EOF
 
-# 测试飞书卡片连通性（收到卡片后，本机 Agent 即可通过 lark-cli 读取群消息实时感知 GPU 训练！）
-python scripts/lark_watch.py test-webhook
+# 测试飞书卡片连通性
+source .env.local && python3 scripts/lark_watch.py test-webhook
 ```
 
-### 2. 初始化集群环境 & 2 分钟全链路冒烟测试
+### 2. 一条命令后台无人值守跑完「数据准备 → 8×H100 SL 训练」（推荐）
 
 ```bash
-# 安装 SC2.4.10 + 地图 + 跑单测与模型吞吐压测
-bash scripts/setup_cluster.sh
-
-# 跑 2 分钟 8xH100 DDP + 飞书播报端到端冒烟验证
-bash scripts/launch_8xh100.sh smoke
+# 自动在 tmux 会话 "scrl" 中执行：NAS 数据准备/秒恢复 -> 8×H100 全三族 SL (90/10 Val 早停 + 飞书播报)
+bash scripts/launch_8xh100.sh tmux auto sl_allrace_v3_blizz316
 ```
 
-### 3. 一键数据准备（暴雪官方 3.16.1 无 Mod 大包 + `.s2ma` CDN 自动缓存 + ByteNAS 备份）→ 8×H100 SL（90/10 Val 早停）→ PFSP League RL
+### 3. 常用运维与分步命令（全收口在 `launch_8xh100.sh`）
 
 ```bash
-# Step A: 统一一键数据准备（默认 DATA_PRESET=blizzard-3.16 ~60k 官方天梯局；自动从暴雪 Classic Depot 拉取 .s2ma 缓存并软链 7 个隔离版本）
-DECODE_WORKERS=128 bash scripts/prepare_all_data.sh
-# （切回 2019 职业录像：DATA_PRESET=sc2reset DECODE_WORKERS=128 bash scripts/prepare_all_data.sh）
+# 查看实时进度（分片数、SC2 进程、训练进程、8 卡 GPU 显存与利用率）
+bash scripts/launch_8xh100.sh status
 
-# Step B: Phase 1 · 8xH100 DDP 全三族监督学习（实测峰值 13,932 steps/s · 51.67 GB VRAM ×8；内置 90/10 Episode Val Loss 驱动 best.pt & DDP 早停）
-BATCH_SIZE=16 MAX_STEPS=30000 bash scripts/launch_8xh100.sh sl sl_allrace_v3_blizz316
+# 进入 / 退出 tmux 实时日志
+tmux attach -t scrl   # 断开不中断：Ctrl+B 然后按 D
 
-# Step C: Phase 2 · 全三族 PFSP League 自博弈（从最佳 Val Loss SL 权重热启动并做 KL 锚定）
+# 单独重解数据 / 单独跑 Phase 1 SL / 单独跑 Phase 2 PFSP League RL
+FORCE_REDECODE=1 MAX_REPLAYS=3000 bash scripts/launch_8xh100.sh data
+bash scripts/launch_8xh100.sh sl sl_allrace_v3_blizz316
 bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt
+
+# 2 分钟冒烟测试 / 一键停止全部任务 / 刷新网页实训数据
+bash scripts/launch_8xh100.sh smoke
+bash scripts/launch_8xh100.sh stop
+bash scripts/launch_8xh100.sh report
 ```
 
 ## 本地验证（Mac / 无 GPU 亦可运行）

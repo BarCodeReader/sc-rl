@@ -11,6 +11,9 @@ build/
 # OS
 .DS_Store
 
+# Local persistent env (Lark webhook / custom NAS path)
+.env.local
+
 # Experiment outputs (keep lightweight JSON/JSONL logs in results/, ignore large binaries)
 checkpoints/**/*.pt
 checkpoints/**/*.pth

@@ -1,36 +1,49 @@
 #!/usr/bin/env bash
-# Unified launcher for Lumios / Merlin 8xH100 + 188 CPU + 1600GB RAM training jobs.
+# ==============================================================================
+# sc-rl Unified Launcher (8xH100 + 188 CPU + 1600GB RAM + Persistent ByteNAS)
+# ==============================================================================
+# Optional persistent config (survives container restarts on ByteNAS):
+#   Create `.env.local` in repo root (gitignored):
+#     export SC_RL_STORAGE="/mnt/bn/bytenas-yunyike/sc-rl-main/data"
+#     export LARK_WEBHOOK_URL="https://open.larkoffice.com/open-apis/bot/v2/hook/xxxx"
 #
-# Usage:
-#   export LARK_WEBHOOK_URL="https://open.feishu.cn/open-apis/bot/v2/hook/xxxx"
-#   export LARK_WEBHOOK_SECRET="optional_secret"
-#
-#   bash scripts/launch_8xh100.sh smoke                     # 2-min end-to-end GPU + Lark verification
-#   bash scripts/launch_8xh100.sh data                      # All-in-one: maps + SC2 builds + download + decode + backup
-#   bash scripts/launch_8xh100.sh download                  # Download 2019 pro replay packs + manifest only
-#   bash scripts/launch_8xh100.sh inspect                   # Fast MPQ audit vs installed SC2 builds & maps
-#   bash scripts/launch_8xh100.sh prepare                   # Parallel SC2 decode -> /dev/shm shards
-#   bash scripts/launch_8xh100.sh sl [run_id]               # 8xH100 DDP All-Race SL training
-#   bash scripts/launch_8xh100.sh rl [run_id] [sl_ckpt]     # Phase 2 PFSP League RL training
+# Commands:
+#   bash scripts/launch_8xh100.sh tmux auto [run_id]   # ★ Recommended: run data -> SL unattended in tmux
+#   bash scripts/launch_8xh100.sh auto [run_id]        # Run data prep (or NAS fast-restore) -> Phase 1 SL
+#   bash scripts/launch_8xh100.sh data                 # Prepare / restore dataset on persistent NAS + /dev/shm
+#   bash scripts/launch_8xh100.sh sl [run_id]          # Phase 1: 8xH100 DDP All-Race SL (90/10 Val + Early Stop)
+#   bash scripts/launch_8xh100.sh rl [run_id] [ckpt]   # Phase 2: All-Race PFSP League RL (from SL best.pt)
+#   bash scripts/launch_8xh100.sh smoke                # 2-min 8xH100 + Lark end-to-end smoke check
+#   bash scripts/launch_8xh100.sh status               # Check shards, processes, GPU usage & latest run
+#   bash scripts/launch_8xh100.sh stop                 # Cleanly stop running decode / train / SC2 processes
+#   bash scripts/launch_8xh100.sh report               # Rebuild web/report_data.js from results/
+#   bash scripts/launch_8xh100.sh inspect              # Fast MPQ audit of replays vs installed SC2 builds
+# ==============================================================================
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
-MODE="${1:-smoke}"
+# Auto-load optional persistent local env (LARK_WEBHOOK_URL, SC_RL_STORAGE, etc.)
+if [ -f "${ROOT_DIR}/.env.local" ]; then
+  # shellcheck disable=SC1091
+  source "${ROOT_DIR}/.env.local"
+fi
+
+MODE="${1:-help}"
 RUN_ID="${2:-sc_rl_${MODE}_$(date +%Y%m%d_%H%M)}"
 SL_CKPT="${3:-checkpoints/sl/best.pt}"
 
 export SC_RL_STORAGE="${SC_RL_STORAGE:-${ROOT_DIR}/data}"
+export SC2PATH="${SC2PATH:-${SC_RL_STORAGE}/sc2/StarCraftII}"
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export NCCL_DEBUG="${NCCL_DEBUG:-WARN}"
 export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
 export PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION="${PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION:-python}"
-export SC2PATH="${SC2PATH:-${SC_RL_STORAGE}/sc2/StarCraftII}"
 
-NGPUS="${NGPUS:-$(nvidia-smi --list-gpus 2>/dev/null | wc -l | tr -d ' ')}"
+NGPUS="${NGPUS:-$( (nvidia-smi --list-gpus 2>/dev/null || true) | wc -l | tr -d ' ')}"
 NGPUS="${NGPUS:-1}"
 if [ "${NGPUS}" -lt 1 ]; then NGPUS=1; fi
 
@@ -39,14 +52,122 @@ if [ ! -d "/dev/shm" ] || [ ! -w "/dev/shm" ]; then
   SHARD_DIR="${SC_RL_STORAGE}/shards"
 fi
 
+_restore_shards_if_needed() {
+  if [ -f "${SHARD_DIR}/index.json" ]; then
+    return 0
+  fi
+  for CAND_BK in "${BACKUP_DIR:-}" "${SC_RL_STORAGE}/shards_backup_316" "${SC_RL_STORAGE}/shards_backup"; do
+    if [ -n "${CAND_BK}" ] && [ -f "${CAND_BK}/index.json" ] && [ "${SHARD_DIR}" != "${CAND_BK}" ]; then
+      echo "=== [fast-restore] Syncing decoded shards from NAS (${CAND_BK}) -> ${SHARD_DIR} ==="
+      mkdir -p "${SHARD_DIR}"
+      if command -v rsync >/dev/null 2>&1; then
+        rsync -a --info=progress2 "${CAND_BK}/" "${SHARD_DIR}/"
+      else
+        cp -a "${CAND_BK}/." "${SHARD_DIR}/"
+      fi
+      return 0
+    fi
+  done
+}
+
+_print_help() {
+  cat <<'EOF'
+sc-rl Unified 8xH100 Launcher
+=============================
+Persistent Root : SC_RL_STORAGE (default: <repo>/data on ByteNAS)
+Optional Config : .env.local (auto-loaded; put LARK_WEBHOOK_URL / SC_RL_STORAGE here once)
+
+Usage:
+  bash scripts/launch_8xh100.sh tmux auto [run_id]    ★ Unattended data -> Phase 1 SL in tmux session "scrl"
+  bash scripts/launch_8xh100.sh auto [run_id]         Run data prep (or NAS fast-restore) -> Phase 1 SL
+  bash scripts/launch_8xh100.sh data                  Prepare / decode / restore shards (NAS persistent)
+  bash scripts/launch_8xh100.sh sl [run_id]           Phase 1: 8xH100 DDP All-Race SL (90/10 Val + Early Stop)
+  bash scripts/launch_8xh100.sh rl [run_id] [ckpt]    Phase 2: PFSP League RL (warmstart from SL best.pt)
+  bash scripts/launch_8xh100.sh smoke                 2-min 8xH100 + Lark end-to-end smoke check
+  bash scripts/launch_8xh100.sh status                Inspect shards, GPUs, running jobs & latest run
+  bash scripts/launch_8xh100.sh stop                  Cleanly stop decode / train / SC2 worker processes
+  bash scripts/launch_8xh100.sh report                Refresh web/report_data.js from results/
+
+Common overrides:
+  MAX_REPLAYS=3000 DECODE_WORKERS=128 EPISODES_PER_SHARD=16 FORCE_REDECODE=1
+  BATCH_SIZE=16 MAX_STEPS=30000 EVAL_INTERVAL=500 EARLY_STOP_PATIENCE=6
+EOF
+}
+
 case "${MODE}" in
+  help|-h|--help)
+    _print_help
+    ;;
+
+  tmux)
+    SUB_MODE="${2:-auto}"
+    SUB_RUN_ID="${3:-sl_allrace_v3_blizz316}"
+    SUB_EXTRA="${4:-}"
+    SESSION="${TMUX_SESSION:-scrl}"
+    if ! command -v tmux >/dev/null 2>&1; then
+      echo "Error: tmux is not installed. Run directly: bash scripts/launch_8xh100.sh ${SUB_MODE} ${SUB_RUN_ID}" >&2
+      exit 1
+    fi
+    mkdir -p "${ROOT_DIR}/results"
+    LOG_FILE="${ROOT_DIR}/results/tmux_${SUB_MODE}_${SUB_RUN_ID}.log"
+    if tmux has-session -t "${SESSION}" 2>/dev/null; then
+      echo "tmux session '${SESSION}' already exists! Attach with: tmux attach -t ${SESSION}"
+      echo "Or stop it first: bash scripts/launch_8xh100.sh stop && tmux kill-session -t ${SESSION}"
+      exit 1
+    fi
+    CMD="cd '${ROOT_DIR}' && bash scripts/launch_8xh100.sh '${SUB_MODE}' '${SUB_RUN_ID}' '${SUB_EXTRA}' 2>&1 | tee -a '${LOG_FILE}'"
+    tmux new-session -d -s "${SESSION}" "${CMD}"
+    echo "=== [tmux] Launched '${SUB_MODE}' (${SUB_RUN_ID}) in background tmux session '${SESSION}' ==="
+    echo "  Attach live : tmux attach -t ${SESSION}   (detach: Ctrl+B then D)"
+    echo "  Tail log    : tail -f ${LOG_FILE}"
+    echo "  Quick status: bash scripts/launch_8xh100.sh status"
+    ;;
+
+  status)
+    echo "=== sc-rl Node Status ==="
+    echo "Storage Root : ${SC_RL_STORAGE}"
+    echo "SC2PATH      : ${SC2PATH}"
+    echo "Shard Dir    : ${SHARD_DIR}"
+    echo "Lark Webhook : ${LARK_WEBHOOK_URL:+configured}${LARK_WEBHOOK_URL:-NOT SET (put in .env.local)}"
+    echo ""
+    echo "--- /dev/shm Shards ---"
+    SHARD_CNT=$( (find "${SHARD_DIR}" -maxdepth 1 -name "shard_*.bin" 2>/dev/null || true) | wc -l | tr -d ' ')
+    echo "Shards: ${SHARD_CNT} | Size: $(du -sh "${SHARD_DIR}" 2>/dev/null | awk '{print $1}' || echo 0)"
+    if [ -f "${SHARD_DIR}/index.json" ]; then
+      python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(f"Index: episodes={d.get(\"total_episodes\")} steps={d.get(\"total_steps\")} size={d.get(\"total_size_mb\")}MB races={d.get(\"race_totals\")}")' "${SHARD_DIR}/index.json" 2>/dev/null || true
+    fi
+    echo ""
+    echo "--- Active Processes ---"
+    echo "SC2_x64 workers  : $(pgrep -fc SC2_x64 2>/dev/null || echo 0)"
+    echo "prepare_dataset  : $(pgrep -fc prepare_dataset.py 2>/dev/null || echo 0)"
+    echo "sl_train / rl    : $(pgrep -fc 'algos/(sl_train|rl_league_train)\.py' 2>/dev/null || echo 0)"
+    tmux ls 2>/dev/null || echo "tmux sessions    : none"
+    echo ""
+    echo "--- GPUs ---"
+    nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader 2>/dev/null || echo "No NVIDIA GPU detected"
+    ;;
+
+  stop)
+    echo "=== [stop] Stopping sc-rl decode / train / SC2 processes ==="
+    pkill -f "prepare_all_data.sh|prepare_dataset.py|algos/sl_train.py|algos/rl_league_train.py|SC2_x64" 2>/dev/null || true
+    sleep 2
+    echo "Remaining processes: $(pgrep -fc 'prepare_dataset.py|sl_train.py|rl_league_train.py|SC2_x64' 2>/dev/null || echo 0)"
+    ;;
+
+  auto)
+    echo "=== [auto] Step 1/2: Persistent NAS Data Prep / Fast Restore ==="
+    bash scripts/prepare_all_data.sh
+    echo "=== [auto] Step 2/2: Launching Phase 1 8xH100 DDP SL (${RUN_ID}) ==="
+    bash scripts/launch_8xh100.sh sl "${RUN_ID}"
+    ;;
+
   smoke)
-    echo "=== [smoke] Running 8xH100 + Lark End-to-End Smoke Test (NGPUS=${NGPUS}) ==="
-    python scripts/check_env.py
-    python scripts/download_replays.py --synthetic --synthetic-episodes 48 --manifest data/smoke_manifest.jsonl
-    python scripts/prepare_dataset.py \
-      --manifest data/smoke_manifest.jsonl \
-      --out-dir data/smoke_shards \
+    echo "=== [smoke] Running ${NGPUS}xH100 + Lark End-to-End Smoke Test ==="
+    python3 scripts/check_env.py
+    python3 scripts/download_replays.py --synthetic --synthetic-episodes 48 --manifest "${SC_RL_STORAGE}/smoke_manifest.jsonl"
+    python3 scripts/prepare_dataset.py \
+      --manifest "${SC_RL_STORAGE}/smoke_manifest.jsonl" \
+      --out-dir "${SC_RL_STORAGE}/smoke_shards" \
       --arch base \
       --backend synthetic \
       --num-workers 8 \
@@ -54,7 +175,7 @@ case "${MODE}" in
       --synthetic-steps 64
     torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
       --config configs/base.yaml \
-      --data-dir data/smoke_shards \
+      --data-dir "${SC_RL_STORAGE}/smoke_shards" \
       --run-id "${RUN_ID}" \
       --batch-size 2 \
       --unroll-length 64 \
@@ -69,20 +190,21 @@ case "${MODE}" in
     ;;
 
   download)
-    echo "=== [download] Downloading Verified SC2ReSet Pro Tournament Replay Packs & Building Manifest ==="
-    python scripts/download_replays.py \
-      --source "${REPLAY_SOURCE:-sc2reset-hf}" \
+    echo "=== [download] Downloading Replay Packs (${REPLAY_SOURCE:-blizzard-3.16-pack1}) & Building Manifest ==="
+    python3 scripts/download_replays.py \
+      --source "${REPLAY_SOURCE:-blizzard-3.16-pack1}" \
       --years "${REPLAY_YEARS:-2019}" \
       --max-packs "${MAX_PACKS:-10}" \
-      --out-dir "${RAW_REPLAY_DIR:-data/raw_replays}" \
-      --manifest "${MANIFEST_PATH:-data/manifest.jsonl}" \
-      --min-mmr "${MIN_MMR:-4200}"
+      --out-dir "${RAW_REPLAY_DIR:-${SC_RL_STORAGE}/raw_replays}" \
+      --manifest "${MANIFEST_PATH:-${SC_RL_STORAGE}/manifest_blizzard-3.16.jsonl}" \
+      --min-mmr "${MIN_MMR:-4200}" \
+      --max-replays "${MAX_REPLAYS:-3000}"
     ;;
 
   inspect)
     echo "=== [inspect] Fast MPQ Audit of Replays vs Installed SC2 Versions & Maps ==="
-    python scripts/prepare_dataset.py \
-      --manifest "${MANIFEST_PATH:-data/manifest.jsonl}" \
+    python3 scripts/prepare_dataset.py \
+      --manifest "${MANIFEST_PATH:-${SC_RL_STORAGE}/manifest_blizzard-3.16.jsonl}" \
       --out-dir "${SHARD_DIR}" \
       --config configs/base.yaml \
       --backend pysc2 \
@@ -90,32 +212,18 @@ case "${MODE}" in
     ;;
 
   prepare)
-    echo "=== [prepare] Parallel SC2 Decode (map_data override) -> ${SHARD_DIR} ==="
-    python scripts/prepare_dataset.py \
-      --manifest "${MANIFEST_PATH:-data/manifest.jsonl}" \
+    echo "=== [prepare] Parallel SC2 Decode (.s2ma CDN cache) -> ${SHARD_DIR} ==="
+    python3 scripts/prepare_dataset.py \
+      --manifest "${MANIFEST_PATH:-${SC_RL_STORAGE}/manifest_blizzard-3.16.jsonl}" \
       --out-dir "${SHARD_DIR}" \
       --config configs/base.yaml \
       --backend pysc2 \
-      --num-workers "${DECODE_WORKERS:-160}" \
-      --episodes-per-shard 32
+      --num-workers "${DECODE_WORKERS:-128}" \
+      --episodes-per-shard "${EPISODES_PER_SHARD:-16}"
     ;;
 
   sl)
-    # On a fresh container where /dev/shm is empty, auto-restore decoded shards from persistent NAS backup
-    if [ ! -f "${SHARD_DIR}/index.json" ]; then
-      for CAND_BK in "${BACKUP_DIR:-}" "${SC_RL_STORAGE}/shards_backup_316" "${SC_RL_STORAGE}/shards_backup"; do
-        if [ -n "${CAND_BK}" ] && [ -f "${CAND_BK}/index.json" ] && [ "${SHARD_DIR}" != "${CAND_BK}" ]; then
-          echo "=== [sl] Auto-restoring decoded shards from NAS (${CAND_BK}) -> ${SHARD_DIR} ==="
-          mkdir -p "${SHARD_DIR}"
-          if command -v rsync >/dev/null 2>&1; then
-            rsync -a --info=progress2 "${CAND_BK}/" "${SHARD_DIR}/"
-          else
-            cp -a "${CAND_BK}/." "${SHARD_DIR}/"
-          fi
-          break
-        fi
-      done
-    fi
+    _restore_shards_if_needed
     echo "=== [sl] Launching ${NGPUS}xH100 DDP All-Race SL (${RUN_ID}) ==="
     torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
       --config configs/base.yaml \
@@ -125,7 +233,7 @@ case "${MODE}" in
       --strategy-tag "${STRATEGY_TAG:-pure-transformer-dual-moe-bc}" \
       --batch-size "${BATCH_SIZE:-16}" \
       --unroll-length "${UNROLL_LENGTH:-64}" \
-      --max-steps "${MAX_STEPS:-50000}" \
+      --max-steps "${MAX_STEPS:-30000}" \
       --lr "${LR:-4e-4}" \
       --num-workers "${DATALOADER_WORKERS:-6}" \
       --val-ratio "${VAL_RATIO:-0.1}" \
@@ -138,8 +246,14 @@ case "${MODE}" in
     ;;
 
   rl)
+    # Ensure SC2 4.10 exists on persistent NAS for Phase 2 live self-play
+    SC2_PARENT="$(dirname "${SC2PATH}")"
+    if [ "${RL_BACKEND:-pysc2}" = "pysc2" ] && [ -z "$(find "${SC2_PARENT}" -maxdepth 5 -path '*/Versions/Base75689/SC2_x64' -print -quit 2>/dev/null || true)" ]; then
+      echo "=== [rl] Installing SC2 4.10 on persistent NAS (${SC2_PARENT}) for live League self-play ==="
+      bash scripts/setup_cluster.sh --add-sc2 "4.10"
+    fi
     echo "=== [rl] Launching Phase 2 All-Race PFSP League (${RUN_ID}, sl_ckpt=${SL_CKPT}) ==="
-    python algos/rl_league_train.py \
+    python3 algos/rl_league_train.py \
       --config configs/base.yaml \
       --sl-checkpoint "${SL_CKPT}" \
       --backend "${RL_BACKEND:-pysc2}" \
@@ -154,8 +268,13 @@ case "${MODE}" in
       --lark-interval-sec 300
     ;;
 
+  report)
+    python3 scripts/build_report.py
+    ;;
+
   *)
-    echo "Unknown mode: ${MODE}. Use one of: smoke | data | download | inspect | prepare | sl | rl"
+    echo "Unknown mode: ${MODE}" >&2
+    _print_help
     exit 1
     ;;
 esac
