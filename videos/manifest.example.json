@@ -1,0 +1,13 @@
+[
+  {
+    "id": "sl_vs_elite_zvt",
+    "stage": "Phase 1 · SL",
+    "title": "SL 钻石基线首胜 Built-in Elite",
+    "matchup": "ZvT · CyberForest",
+    "result": "WIN (08:42)",
+    "video_url": "../videos/sl_vs_elite_zvt.mp4",
+    "replay_url": "../videos/sl_vs_elite_zvt.SC2Replay",
+    "summary": "示例配置：将真实录屏放到 videos/ 目录并重命名为 videos/manifest.json 后，执行 python scripts/build_report.py 即可自动上线到网页剧场。",
+    "is_placeholder": false
+  }
+]

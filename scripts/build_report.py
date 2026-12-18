@@ -1,9 +1,14 @@
-"""Aggregates live results/<run>/metrics.jsonl into web/report_data.js for the interactive HTML dashboard.
+"""Aggregates real H100 logs, MP4/SC2Replay videos, and League graph data into web/report_data.js.
 
-When real H100 training logs exist under `results/`, this script injects actual curves,
-MoE expert routing distributions, and latest status snapshots automatically.
-Before the first cluster run starts, it emits a clearly labeled blueprint preview dataset
-so the GitHub Pages interactive showcase works immediately out of the box.
+Auto-discovers:
+  1. `results/<run_id>/metrics.jsonl` & `status.json` -> switches charts to LIVE H100 DATA.
+  2. `results/league_graph.json` -> populates the interactive PFSP League topology graph.
+  3. `videos/manifest.json` (and any `videos/*.mp4`) -> populates the 3D MP4 Replay Theater.
+  4. `results/replays_2d/*.json` -> populates the 2D Dual-POV Self-Play Replay Player.
+  5. `results/ai_arena_matches.json` -> populates the AI Arena public ladder match feed.
+
+Before real runs exist, emits clearly labeled placeholder preview data so the interactive
+HTML command center and reserved visualization slots can be explored immediately.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS_DIR = ROOT / "results"
+VIDEOS_DIR = ROOT / "videos"
 OUT_JS = ROOT / "web" / "report_data.js"
 
 
@@ -52,11 +58,143 @@ def _load_real_runs() -> list[dict[str, Any]]:
     return runs
 
 
+def _load_video_slots() -> list[dict[str, Any]]:
+    manifest_file = VIDEOS_DIR / "manifest.json"
+    if manifest_file.exists():
+        try:
+            items = json.loads(manifest_file.read_text(encoding="utf-8"))
+            if isinstance(items, list) and items:
+                return items
+        except Exception:
+            pass
+
+    # Auto-discover any real .mp4 files in videos/
+    discovered: list[dict[str, Any]] = []
+    if VIDEOS_DIR.exists():
+        for mp4 in sorted(VIDEOS_DIR.glob("*.mp4")):
+            discovered.append(
+                {
+                    "id": mp4.stem,
+                    "stage": "recorded",
+                    "title": mp4.stem.replace("_", " "),
+                    "matchup": "All-Race",
+                    "result": "LIVE MP4",
+                    "video_url": f"../videos/{mp4.name}",
+                    "replay_url": "",
+                    "summary": "从 8×H100 节点导出的真实对局录屏。",
+                    "is_placeholder": False,
+                }
+            )
+    if discovered:
+        return discovered
+
+    # Reserved slots before real MP4 recordings land
+    return [
+        {
+            "id": "slot_sl_elite",
+            "stage": "Phase 1 · SL",
+            "title": "纯 SL 钻石基线首胜 Built-in Elite",
+            "matchup": "ZvT · CyberForest",
+            "result": "待录制 (Slot #1)",
+            "video_url": "",
+            "replay_url": "",
+            "summary": "预留槽位：放入 `videos/sl_vs_elite.mp4` 并在 `videos/manifest.json` 登记后自动变为可播放 3D 实机录像。",
+            "is_placeholder": True,
+        },
+        {
+            "id": "slot_selfplay_macro",
+            "stage": "Phase 2 · Self-Play",
+            "title": "全三族 Self-Play 200 人口大决战",
+            "matchup": "ZvP · Acropolis",
+            "result": "待录制 (Slot #2)",
+            "video_url": "",
+            "replay_url": "",
+            "summary": "预留槽位：展示双视角 SC-MoE-Former 后期飞蛇/电兵多线决战，自动叠加 MoE 路由轨迹。",
+            "is_placeholder": True,
+        },
+        {
+            "id": "slot_league_exploiter",
+            "stage": "Phase 2 · League",
+            "title": "Main Agent 反杀 Exploiter 极限快攻",
+            "matchup": "PvZ · Simple64",
+            "result": "待录制 (Slot #3)",
+            "video_url": "",
+            "replay_url": "",
+            "summary": "预留槽位：记录 E3 防快攻专家觉醒后，零手写规则硬扛 12D/光炮 Rush 并反推的经典战局。",
+            "is_placeholder": True,
+        },
+        {
+            "id": "slot_ai_arena",
+            "stage": "Phase 3 · AI Arena",
+            "title": "AI Arena 公开天梯实机冲榜战报",
+            "matchup": "Tiny 5.99M CPU vs Top Bot",
+            "result": "待录制 (Slot #4)",
+            "video_url": "",
+            "replay_url": "",
+            "summary": "预留槽位：单族静态裁剪 Tiny 模型上线 AI Arena 后，同步公开 .SC2Replay 渲染的实机对战大片。",
+            "is_placeholder": True,
+        },
+    ]
+
+
+def _load_league_graph() -> dict[str, Any]:
+    path = RESULTS_DIR / "league_graph.json"
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["is_placeholder"] = False
+            return data
+        except Exception:
+            pass
+
+    return {
+        "is_placeholder": True,
+        "nodes": [
+            {"id": "sl_anchor", "label": "SL Anchor\n(钻石起点)", "kind": "anchor", "race": "All", "elo": 1440, "wr": 0.89, "pfsp": 0.03, "x": 10, "y": 50, "desc": "Phase 1 全三族人类录像 SL 冻结锚点，用于 RL 阶段 KL 正则防遗忘。"},
+            {"id": "main_v1", "label": "Main v1\n(Day 3)", "kind": "main", "race": "All", "elo": 1590, "wr": 0.72, "pfsp": 0.09, "x": 30, "y": 50, "desc": "完成 Router Warmup 冻结后解冻，开始在 6 大对阵中超越 SL 基线。"},
+            {"id": "exp_12d", "label": "Exp-12D\n(速狗猎手)", "kind": "exploiter", "race": "Zerg", "elo": 1640, "wr": 0.44, "pfsp": 0.24, "x": 45, "y": 18, "desc": "放宽 KL 限制的虫族 Exploiter，专打前期 12D 速狗一波，逼出 Main 防快攻能力。"},
+            {"id": "exp_cannon", "label": "Exp-Cannon\n(光炮猎手)", "kind": "exploiter", "race": "Protoss", "elo": 1675, "wr": 0.41, "pfsp": 0.26, "x": 58, "y": 82, "desc": "神族 Exploiter，专练高地光炮与双兵营极限压制，精准打击大局观偏贪的弱点。"},
+            {"id": "main_v2", "label": "Main v2\n(Day 7)", "kind": "main", "race": "All", "elo": 1765, "wr": 0.58, "pfsp": 0.14, "x": 55, "y": 50, "desc": "消化两轮 Exploiter 快攻后跨入大师门槛，三族面对内置 Elite 胜率 > 95%。"},
+            {"id": "ext_bots", "label": "AI Arena\n开源强 Bot 池", "kind": "external", "race": "Z/T/P", "elo": 1840, "wr": 0.52, "pfsp": 0.19, "x": 76, "y": 20, "desc": "固定占 25% 采样配比的外部开源三族脚本强 Bot，彻底攻克人类录像到 AI 天梯的分布偏移。"},
+            {"id": "exp_drop", "label": "Exp-Drop\n(多线猎手)", "kind": "exploiter", "race": "Terran", "elo": 1820, "wr": 0.48, "pfsp": 0.21, "x": 78, "y": 80, "desc": "人族多线空投/机械化骚扰猎手，锤炼主将后期多线分兵与防空意识。"},
+            {"id": "main_now", "label": "Main Current\n(Day 14 冲榜)", "kind": "current", "race": "All", "elo": 1935, "wr": 0.50, "pfsp": 0.00, "x": 90, "y": 50, "desc": "最新主将模型：全三族大师~低宗师水准，蒸馏为 5.99M Tiny 版即可上线 AI Arena！"},
+        ],
+        "edges": [
+            {"from": "sl_anchor", "to": "main_v1", "type": "evolve"},
+            {"from": "main_v1", "to": "main_v2", "type": "evolve"},
+            {"from": "main_v2", "to": "main_now", "type": "evolve"},
+            {"from": "main_v1", "to": "exp_12d", "type": "exploit"},
+            {"from": "exp_12d", "to": "main_v2", "type": "harden"},
+            {"from": "main_v1", "to": "exp_cannon", "type": "exploit"},
+            {"from": "exp_cannon", "to": "main_v2", "type": "harden"},
+            {"from": "main_v2", "to": "exp_drop", "type": "exploit"},
+            {"from": "exp_drop", "to": "main_now", "type": "harden"},
+            {"from": "ext_bots", "to": "main_now", "type": "harden"},
+        ],
+    }
+
+
+def _load_arena_matches() -> list[dict[str, Any]]:
+    path = RESULTS_DIR / "ai_arena_matches.json"
+    if path.exists():
+        try:
+            items = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(items, list) and items:
+                return items
+        except Exception:
+            pass
+    return [
+        {"match_id": "PENDING-001", "opponent": "Built-in AI Elite (标尺)", "map": "CyberForest", "matchup": "ZvT", "result": "待开训", "elo_delta": "—", "step_ms": "18.4 ms", "is_placeholder": True},
+        {"match_id": "PENDING-002", "opponent": "DI-star sl_model (标尺)", "map": "Simple64", "matchup": "ZvZ", "result": "待开训", "elo_delta": "—", "step_ms": "18.4 ms", "is_placeholder": True},
+        {"match_id": "PENDING-003", "opponent": "AI Arena Ladder Match", "map": "Acropolis", "matchup": "TvP", "result": "待上线", "elo_delta": "—", "step_ms": "< 10 ms", "is_placeholder": True},
+        {"match_id": "PENDING-004", "opponent": "AI Arena Ladder Match", "map": "CyberForest", "matchup": "PvZ", "result": "待上线", "elo_delta": "—", "step_ms": "< 10 ms", "is_placeholder": True},
+    ]
+
+
 def _build_blueprint_preview() -> dict[str, Any]:
-    """Deterministic expected-trajectory preview for showcasing the dashboard pre-training."""
-    sl_steps = [i * 2500 for i in range(21)]  # 0 .. 50,000 updates (~4 days on 8xH100)
+    sl_steps = [i * 2500 for i in range(21)]
     sl_loss_z, sl_loss_t, sl_loss_p, sl_acc, sl_bal = [], [], [], [], []
-    for i, s in enumerate(sl_steps):
+    for i, _ in enumerate(sl_steps):
         p = i / 20.0
         base = 11.8 * math.exp(-3.4 * p) + 1.85
         sl_loss_z.append(round(base - 0.08 * p, 3))
@@ -65,11 +203,10 @@ def _build_blueprint_preview() -> dict[str, Any]:
         sl_acc.append(round(12.0 + 62.5 * (1.0 - math.exp(-3.1 * p)), 1))
         sl_bal.append(round(1.38 - 0.35 * (1.0 - math.exp(-4.0 * p)), 3))
 
-    rl_days = [round(i * 0.75, 2) for i in range(21)]  # 0 .. 15 days PFSP League
+    rl_days = [round(i * 0.75, 2) for i in range(21)]
     rl_elo, rl_vtrace, rl_kl, rl_elite_wr, rl_bot_wr = [], [], [], [], []
-    for i, d in enumerate(rl_days):
+    for i, _ in enumerate(rl_days):
         p = i / 20.0
-        # Elo climbs from 1420 (SL Diamond) -> ~1940 (AI Arena Top 10-15% / Master+)
         elo = 1420.0 + 530.0 * (1.0 - math.exp(-2.6 * p)) + 12.0 * math.sin(i * 0.9)
         rl_elo.append(round(elo, 1))
         rl_vtrace.append(round(0.45 * math.exp(-1.5 * p) + 0.06 + 0.02 * math.sin(i), 3))
@@ -102,33 +239,21 @@ def _build_blueprint_preview() -> dict[str, Any]:
         },
         "winrate_matrices": {
             "sl_end": {
-                "title": "Phase 1 · 全三族 SL 结束（第 4 天 · 钻石级基线）",
-                "note": "纯人类录像模仿学习：标准运营成型，稳赢 Built-in Elite，但面对极端 AI Arena 快攻尚有短板。",
-                "matrix": [
-                    [51.2, 49.4, 48.8],
-                    [50.6, 50.1, 47.9],
-                    [51.2, 52.1, 50.4],
-                ],
+                "title": "Phase 1 · 全三族 SL 结束（预期占位 · 钻石级基线）",
+                "note": "占位预览：开训后自动替换为真实评测胜率矩阵。",
+                "matrix": [[51.2, 49.4, 48.8], [50.6, 50.1, 47.9], [51.2, 52.1, 50.4]],
                 "vs_elite": [89.0, 86.5, 87.2],
             },
             "rl_day5": {
-                "title": "Phase 2 · PFSP League 第 5 天（防快攻 Exploiter 介入后）",
-                "note": "Exploiter 迫使三族学会防 12D / 光炮 / 死神快攻，共享主干让防骚扰直觉跨种族迁移。",
-                "matrix": [
-                    [53.4, 54.1, 52.6],
-                    [48.9, 51.8, 51.3],
-                    [50.2, 49.7, 52.1],
-                ],
+                "title": "Phase 2 · PFSP League 第 5 天（预期占位）",
+                "note": "占位预览：Exploiter 介入后防快攻胜率提升。",
+                "matrix": [[53.4, 54.1, 52.6], [48.9, 51.8, 51.3], [50.2, 49.7, 52.1]],
                 "vs_elite": [96.5, 95.2, 95.8],
             },
             "rl_day14": {
-                "title": "Phase 2 · PFSP League 第 14 天（全三族大师 · 冲击 AI Arena Top 10%）",
-                "note": "混编 25% 外部开源强 Bot 锤炼后，三族均衡度与极限微操大幅跃升，准备蒸馏至 5.99M Tiny 版上线。",
-                "matrix": [
-                    [55.8, 56.2, 54.9],
-                    [52.4, 54.1, 53.8],
-                    [53.1, 52.9, 54.6],
-                ],
+                "title": "Phase 2 · PFSP League 第 14 天（预期占位 · 大师级目标）",
+                "note": "占位预览：混编外部强 Bot 后冲刺 AI Arena Top 10%~15%。",
+                "matrix": [[55.8, 56.2, 54.9], [52.4, 54.1, 53.8], [53.1, 52.9, 54.6]],
                 "vs_elite": [99.1, 98.4, 98.8],
             },
         },
@@ -137,6 +262,10 @@ def _build_blueprint_preview() -> dict[str, Any]:
 
 def main() -> None:
     real_runs = _load_real_runs()
+    video_slots = _load_video_slots()
+    league_graph = _load_league_graph()
+    arena_matches = _load_arena_matches()
+
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
         "mode": "live" if real_runs else "blueprint_preview",
@@ -159,6 +288,9 @@ def main() -> None:
             "tiny_cpu_int8_target_ms": 9.5,
         },
         "real_runs": real_runs,
+        "video_slots": video_slots,
+        "league_graph": league_graph,
+        "arena_matches": arena_matches,
         "preview": _build_blueprint_preview(),
     }
     OUT_JS.parent.mkdir(parents=True, exist_ok=True)
@@ -168,7 +300,10 @@ def main() -> None:
         + ";\n",
         encoding="utf-8",
     )
-    print(f"[build_report] Wrote {OUT_JS} (mode={payload['mode']}, real_runs={len(real_runs)})")
+    print(
+        f"[build_report] Wrote {OUT_JS} (mode={payload['mode']}, real_runs={len(real_runs)}, "
+        f"videos={len(video_slots)}, league_placeholder={league_graph['is_placeholder']})"
+    )
 
 
 if __name__ == "__main__":
