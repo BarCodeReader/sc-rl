@@ -148,8 +148,33 @@ def match_local_map(map_title: str | None, map_index: dict[str, Path]) -> Path |
     return None
 
 
+def _find_sc2_roots_under(candidate: Path) -> list[Path]:
+    """Finds actual StarCraftII roots (dirs containing `Versions/`) up to 2 levels under `candidate`.
+
+    Handles both flat layouts (`.../StarCraftII/Versions/Base*`) and Blizzard's nested 4.8-4.9
+    zip layout (`.../StarCraftII_4.8.3/SC2.4.8.3/StarCraftII/Versions/Base*`).
+    """
+    found: list[Path] = []
+    if not candidate.exists() or not candidate.is_dir():
+        return found
+    if (candidate / "Versions").is_dir():
+        found.append(candidate)
+        return found
+    try:
+        for child in sorted(candidate.iterdir()):
+            if not child.is_dir():
+                continue
+            if (child / "Versions").is_dir():
+                found.append(child)
+            elif (child / "StarCraftII" / "Versions").is_dir():
+                found.append(child / "StarCraftII")
+    except PermissionError:
+        pass
+    return found
+
+
 def discover_installed_sc2_builds(sc2_path: Path) -> dict[int, Path]:
-    """Discovers all installed `BaseXXXXX` builds across `$SC2PATH`, `${SC2PATH}_*`, and `SC2_EXTRA_ROOTS`.
+    """Discovers all installed `BaseXXXXX` builds across `$SC2PATH`, `${SC2PATH}_*`, `SC2.*`, and `SC2_EXTRA_ROOTS`.
 
     Returns a mapping `base_build -> sc2_install_root` so each build launches against its own
     isolated CASC `SC2Data` directory without version conflicts.
@@ -160,7 +185,7 @@ def discover_installed_sc2_builds(sc2_path: Path) -> dict[int, Path]:
     if parent.exists():
         prefix = f"{sc2_path.name}_"
         for sib in sorted(parent.iterdir()):
-            if sib.is_dir() and sib.name.startswith(prefix):
+            if sib.is_dir() and (sib.name.startswith(prefix) or sib.name.startswith("SC2.")):
                 candidates.append(sib)
     extra_env = os.environ.get("SC2_EXTRA_ROOTS", "")
     for raw in extra_env.split(":"):
@@ -168,10 +193,17 @@ def discover_installed_sc2_builds(sc2_path: Path) -> dict[int, Path]:
         if raw:
             candidates.append(Path(raw))
 
-    for root in candidates:
+    sc2_roots: list[Path] = []
+    seen: set[Path] = set()
+    for cand in candidates:
+        for root in _find_sc2_roots_under(cand):
+            resolved = root.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                sc2_roots.append(root)
+
+    for root in sc2_roots:
         versions_dir = root / "Versions"
-        if not versions_dir.exists():
-            continue
         found_with_bin = False
         for child in sorted(versions_dir.iterdir()):
             if child.is_dir() and child.name.startswith("Base") and child.name[4:].isdigit():

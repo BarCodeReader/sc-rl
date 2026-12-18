@@ -101,12 +101,15 @@ class TestPhase1And2Pipeline(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             sc2_root = Path(tmp) / "StarCraftII"
             sc2_493 = Path(tmp) / "StarCraftII_4.9.3"
+            sc2_483_nested = Path(tmp) / "StarCraftII_4.8.3" / "SC2.4.8.3" / "StarCraftII"
             maps_dir = sc2_root / "Maps" / "Ladder2019Season3"
             maps_dir.mkdir(parents=True)
             (sc2_root / "Versions" / "Base75689").mkdir(parents=True)
             (sc2_root / "Versions" / "Base75689" / "SC2_x64").write_bytes(b"")
             (sc2_493 / "Versions" / "Base75025").mkdir(parents=True)
             (sc2_493 / "Versions" / "Base75025" / "SC2_x64").write_bytes(b"")
+            (sc2_483_nested / "Versions" / "Base72282").mkdir(parents=True)
+            (sc2_483_nested / "Versions" / "Base72282" / "SC2_x64").write_bytes(b"")
 
             sample_files = [
                 "AcropolisLE.SC2Map",
@@ -123,7 +126,7 @@ class TestPhase1And2Pipeline(unittest.TestCase):
                 (maps_dir / fn).write_bytes(b"dummy_map")
 
             builds = discover_installed_sc2_builds(sc2_root)
-            self.assertEqual(builds, {75689: sc2_root, 75025: sc2_493})
+            self.assertEqual(builds, {75689: sc2_root, 75025: sc2_493, 72282: sc2_483_nested})
 
             idx = build_local_map_index(sc2_root)
             self.assertEqual(match_local_map("Acropolis LE", idx).name, "AcropolisLE.SC2Map")

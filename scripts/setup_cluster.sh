@@ -85,9 +85,11 @@ install_sc2_version() {
   mkdir -p "${STAGE_DIR}" "$(dirname "${TARGET_DIR}")"
   echo "Extracting ${ZIP_NAME} (isolated CASC data)..."
   unzip -P iagreetotheeula -q "${DEST}" -d "${STAGE_DIR}"
-  if [ -d "${STAGE_DIR}/StarCraftII" ]; then
+  local FOUND_VERSIONS
+  FOUND_VERSIONS=$(find "${STAGE_DIR}" -maxdepth 4 -type d -name "Versions" -print -quit)
+  if [ -n "${FOUND_VERSIONS}" ]; then
     rm -rf "${TARGET_DIR}"
-    mv "${STAGE_DIR}/StarCraftII" "${TARGET_DIR}"
+    mv "$(dirname "${FOUND_VERSIONS}")" "${TARGET_DIR}"
   else
     rm -rf "${TARGET_DIR}"
     mv "${STAGE_DIR}" "${TARGET_DIR}"
