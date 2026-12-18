@@ -135,6 +135,8 @@ class TestPhase1And2Pipeline(unittest.TestCase):
             self.assertEqual(match_local_map("Winter's Gate LE", idx).name, "WintersGateLE.SC2Map")
             self.assertEqual(match_local_map("World of Sleepers LE", idx).name, "WorldofSleepersLE.SC2Map")
             self.assertEqual(match_local_map("Disco Bloodbath LE", idx).name, "DiscoBloodbathLE.SC2Map")
+            self.assertEqual(match_local_map("아크로폴리스 - 래더", idx).name, "AcropolisLE.SC2Map")
+            self.assertEqual(match_local_map("킹스 코브 - 래더", idx).name, "KingsCoveLE.SC2Map")
             self.assertIsNone(match_local_map("Eternal Empire LE", idx))
 
             self.assertEqual(race_from_str("Terr"), Race.TERRAN)

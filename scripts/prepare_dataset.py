@@ -75,6 +75,50 @@ BASE_BUILD_TO_PYSC2_VER: dict[int, str] = {
 
 _MAP_SUFFIX_RE = re.compile(r"(ladderedition|ladder|edition|aie|wcs|gsl|le|te|pro|tl)+$")
 
+# Localized (Korean / Chinese / European) Blizzard 2018-2019 Ladder map title aliases -> English stem
+LOCALIZED_MAP_ALIASES: dict[str, str] = {
+    "카이로스 정션": "kairosjunction",
+    "사이버 포레스트": "cyberforest",
+    "포트 알렉산더": "portaleksander",
+    "뉴 리퍼그넌시": "newrepugnancy",
+    "킹스 코브": "kingscove",
+    "오토메이턴": "automaton",
+    "아크로폴리스": "acropolis",
+    "썬더버드": "thunderbird",
+    "트라이튼": "triton",
+    "윈터스 게이트": "wintersgate",
+    "월드 오브 슬리퍼스": "worldofsleepers",
+    "디스코 블러드배스": "discobloodbath",
+    "에페메론": "ephemeron",
+    "터보 크루즈 '84": "turbocruise84",
+    "이어 제로": "yearzero",
+    "블루시프트": "blueshift",
+    "세룰리안 폴": "ceruleanfall",
+    "파라사이트": "parasite",
+    "스테이시스": "stasis",
+    "프랙처": "fracture",
+    "드림캐처": "dreamcatcher",
+    "로스트 앤 파운드": "lostandfound",
+    "카탈리스트": "catalyst",
+    "애시드 플랜트": "acidplant",
+    "다크니스 생츄어리": "darknesssanctuary",
+    "凯罗斯交界处": "kairosjunction",
+    "赛博森林": "cyberforest",
+    "亚历山大港": "portaleksander",
+    "新厌恶": "newrepugnancy",
+    "国王海湾": "kingscove",
+    "自动机": "automaton",
+    "卫城": "acropolis",
+    "雷鸟": "thunderbird",
+    "海卫一": "triton",
+    "冬之门": "wintersgate",
+    "沉睡者世界": "worldofsleepers",
+    "迪斯科血浴": "discobloodbath",
+    "朝生暮死": "ephemeron",
+    "涡轮巡航'84": "turbocruise84",
+    "零年": "yearzero",
+}
+
 
 def _ensure_absl_flags_parsed() -> None:
     """pysc2 accesses absl.flags.FLAGS inside run_configs.get(); parse once per worker."""
@@ -127,9 +171,13 @@ def build_local_map_index(sc2_path: Path, extra_maps_dir: Path | None = None) ->
 
 
 def match_local_map(map_title: str | None, map_index: dict[str, Path]) -> Path | None:
-    """Matches a replay's `Title` (e.g. 'Acropolis LE', \"King's Cove LE\") to a local `.SC2Map`."""
+    """Matches a replay's `Title` (including Korean/Chinese localized titles) to a local `.SC2Map`."""
     if not map_title or not map_index:
         return None
+    for alias, en_key in LOCALIZED_MAP_ALIASES.items():
+        if alias in map_title:
+            if en_key in map_index:
+                return map_index[en_key]
     full_key, stem_key = normalize_map_name(map_title)
     if full_key in map_index:
         return map_index[full_key]
