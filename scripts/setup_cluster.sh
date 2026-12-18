@@ -96,6 +96,9 @@ install_sc2_version() {
   fi
   rm -rf "${STAGE_DIR}" "${DEST}"
 
+  # Ensure SC2_x64 binaries have executable permissions (Blizzard 4.8-4.9 zips omit +x)
+  chmod +x "${TARGET_DIR}"/Versions/Base*/SC2_x64 2>/dev/null || true
+
   # Share the unified Maps directory from primary SC2_ROOT
   if [ "${TARGET_DIR}" != "${SC2_ROOT}" ] && [ -d "${SC2_ROOT}/Maps" ]; then
     rm -rf "${TARGET_DIR}/Maps"

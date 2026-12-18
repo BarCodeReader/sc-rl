@@ -255,7 +255,16 @@ def discover_installed_sc2_builds(sc2_path: Path) -> dict[int, Path]:
         found_with_bin = False
         for child in sorted(versions_dir.iterdir()):
             if child.is_dir() and child.name.startswith("Base") and child.name[4:].isdigit():
-                if (child / "SC2_x64").exists() or (child / "SC2.app").exists():
+                bin_x64 = child / "SC2_x64"
+                if bin_x64.exists():
+                    if not os.access(bin_x64, os.X_OK):
+                        try:
+                            bin_x64.chmod(bin_x64.stat().st_mode | 0o111)
+                        except OSError:
+                            pass
+                    builds.setdefault(int(child.name[4:]), root)
+                    found_with_bin = True
+                elif (child / "SC2.app").exists():
                     builds.setdefault(int(child.name[4:]), root)
                     found_with_bin = True
         if not found_with_bin:
