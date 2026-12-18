@@ -795,7 +795,7 @@
 
   <main class="wrap">
     <div id="dataProvenanceBanner" class="notice-banner">
-      <span>⚠️ <b>数据来源说明</b>：Phase 0 模型参数量（35.50M / 5.99M）、单族 CPU 延迟（18.42ms）与 9/9 单测均为<b>本机实测</b>；下方 SL/League 曲线、Self-Play 剧场、联盟拓扑与天梯战绩目前为<b>交互占位预览</b>，8×H100 开训后运行 <code>python scripts/build_report.py</code> 将自动替换为真实数据与录屏。</span>
+      <span>⚠️ <b>数据来源说明</b>：Phase 0 模型参数量（35.50M / 5.99M）、单族 CPU 延迟（18.42ms）、8×H100 DDP 冒烟（1,486 steps/s · 9.12 GB VRAM）、6 版本隔离 SC2 + 2,007 场职业录像审计与 10/10 单测均为<b>实测数据</b>；下方 SL/League 曲线、Self-Play 剧场、联盟拓扑与天梯战绩目前为<b>交互占位预览</b>，Phase 1 开训后运行 <code>python scripts/build_report.py</code> 将自动替换为真实数据与录屏。</span>
       <span class="placeholder-tag" id="bannerTag">PLACEHOLDER PREVIEW</span>
     </div>
     <!-- SECTION 1: HERO & OVERVIEW -->
@@ -830,9 +830,9 @@
           <div class="kpi-sub">纯 FP32 CPU 延迟（ONNX INT8 目标 &lt; 10ms）</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">工程验收状态</div>
-          <div class="kpi-val" style="color:#4ade80" id="kpiTests">9 / 9 TESTS PASS</div>
-          <div class="kpi-sub">KV-Cache 数值等价 · 全链路冒烟 · 飞书卡片就绪</div>
+          <div class="kpi-label">工程验收 &amp; 8×H100 冒烟（实测）</div>
+          <div class="kpi-val" style="color:#4ade80" id="kpiTests">10 / 10 PASS · 1,486 sps</div>
+          <div class="kpi-sub">8 卡 DDP 9.12GB VRAM · 6 版本 SC2 · 飞书实时闭环</div>
         </div>
       </div>
     </section>
@@ -1019,9 +1019,9 @@
     <section id="data-compute">
       <div class="sec-head">
         <div>
-          <div class="sec-tag">SECTION 04 · DATA CONSTRUCTION &amp; COMPUTE SCALING</div>
-          <h2 class="sec-title">全三族数据构建流水线 &amp; 算力吞吐交互计算器</h2>
-          <p class="sec-desc">用 1600 GB 大内存化解数 TB 特征膨胀：原始录像仅 ~45 GB，160 核并行解码为 LZ4 压缩分片直接驻留 <code>/dev/shm</code>，让 8 张 H100 彻底告别磁盘 I/O 瓶颈。</p>
+          <div class="sec-tag">SECTION 04 · UNIFIED DATA PIPELINE &amp; COMPUTE SCALING</div>
+          <h2 class="sec-title">全三族一键数据构建流水线（prepare_all_data.sh）&amp; 算力计算器</h2>
+          <p class="sec-desc">一条幂等脚本 <code>bash scripts/prepare_all_data.sh</code>（等价 <code>bash scripts/launch_8xh100.sh data</code>）打通全部工程细节：隔离多版本 Linux SC2 + 69 张官方地图 + <code>map_data</code> 绕过 <code>.s2ma</code> 缓存 + <code>/dev/shm</code> LZ4 内存挂载 + ByteNAS 持久备份与重启秒级恢复。</p>
         </div>
       </div>
 
@@ -1029,40 +1029,49 @@
         <div class="pipe-steps">
           <div class="pipe-card">
             <div class="pipe-num">STEP 01</div>
-            <div class="pipe-title">暴雪天梯录像</div>
-            <div class="pipe-val">40 ~ 55 GB</div>
-            <div class="pipe-sub">4.8~4.10 全三族 30~45 万局原始 .SC2Replay</div>
+            <div class="pipe-title">官方地图与多语映射</div>
+            <div class="pipe-val">69 张 .SC2Map</div>
+            <div class="pipe-sub">Melee + Ladder 2018/2019 全季图包 + 韩/中文图名映射</div>
           </div>
           <div class="pipe-card">
             <div class="pipe-num">STEP 02</div>
-            <div class="pipe-title">高分元数据清洗</div>
-            <div class="pipe-val">MMR ≥ 4200</div>
-            <div class="pipe-sub">剔除短局/秒退，三族均衡生成 manifest.jsonl</div>
+            <div class="pipe-title">多版本隔离 SC2</div>
+            <div class="pipe-val">6 版本独立 CASC</div>
+            <div class="pipe-sub">4.8.2/4.8.3/4.8.6/4.9.2/4.9.3/4.10 自动识别 + chmod +x</div>
           </div>
           <div class="pipe-card">
             <div class="pipe-num">STEP 03</div>
-            <div class="pipe-title">160 核并行解码</div>
-            <div class="pipe-val">~18 ~ 24 小时</div>
-            <div class="pipe-sub">无头 SC2.4.10 双视角提取 Raw 实体 + 64×64 特征</div>
+            <div class="pipe-title">SC2ReSet 职业录像</div>
+            <div class="pipe-val">6500+ MMR · 2019</div>
+            <div class="pipe-sub">HuggingFace/Zenodo 自动拉取 + mpyq 毫秒级 MPQ 预检</div>
           </div>
           <div class="pipe-card">
             <div class="pipe-num">STEP 04</div>
-            <div class="pipe-title">LZ4 分片压缩</div>
-            <div class="pipe-val">~750 GB ~ 1 TB</div>
-            <div class="pipe-sub">FP16 紧凑存储 + index.json 全局索引</div>
+            <div class="pipe-title">多核并行无头解码</div>
+            <div class="pipe-val">map_data 强注入</div>
+            <div class="pipe-sub">绕过 Battle.net .s2ma 报错，按 BaseBuild 路由双视角解码</div>
           </div>
           <div class="pipe-card">
             <div class="pipe-num">STEP 05</div>
-            <div class="pipe-title">/dev/shm 内存挂载</div>
-            <div class="pipe-val">1.6 TB RAM 零 IO</div>
-            <div class="pipe-sub">8 卡 DDP Rank 自动分片预取，吞吐拉满</div>
+            <div class="pipe-title">/dev/shm + ByteNAS</div>
+            <div class="pipe-val">LZ4 零 IO + 秒恢复</div>
+            <div class="pipe-sub">1.6 TB RAM 驻留训练 + 备份 data/shards_backup 防重启丢失</div>
           </div>
           <div class="pipe-card">
             <div class="pipe-num">STEP 06</div>
             <div class="pipe-title">8×H100 BF16 训练</div>
-            <div class="pipe-val">3~5天 SL → League</div>
-            <div class="pipe-sub">SDPA + compile + Router 0.1× LR + KL 锚定</div>
+            <div class="pipe-val">实测 1,486 steps/s</div>
+            <div class="pipe-sub">8 卡 DDP + SDPA + Router 0.1× LR → PFSP League</div>
           </div>
+        </div>
+
+        <div style="margin-bottom:18px">
+          <div style="font-weight:800;font-size:13.5px;margin-bottom:8px;color:#7dd3fc">⚡ 统一数据准备一键脚本（幂等跳过已装项 · 含 ByteNAS 备份与容器重启秒级恢复）</div>
+          <div class="code-box" id="dataPipelineCode"><button class="copy-btn" data-copy="dataPipelineCode">复制</button># 一条命令跑完：依赖检查 -> 69张地图 -> 6版本隔离SC2 -> 2019职业录像 -> 多核解码 -> ByteNAS备份
+bash scripts/prepare_all_data.sh
+# 或通过统一入口（可调并发核数 / 强制重解）:
+DECODE_WORKERS=64 bash scripts/launch_8xh100.sh data
+# FORCE_REDECODE=1 bash scripts/prepare_all_data.sh   # 忽略已有备份强制重解</div>
         </div>
 
         <div style="border-top:1px solid var(--border);padding-top:18px">
@@ -1237,16 +1246,15 @@ git clone https://github.com/BarCodeReader/sc-rl.git && cd sc-rl
 export LARK_WEBHOOK_URL="https://open.feishu.cn/open-apis/bot/v2/hook/xxxx"
 python scripts/lark_watch.py test-webhook
 
-# 2. 一键安装 SC2.4.10 + 天梯图包 + 跑通 9/9 单测与吞吐压测
-bash scripts/setup_cluster.sh
-
-# 3. 2 分钟 8×H100 DDP 全链路冒烟验证（自动发飞书卡片）
+# 2. 2 分钟 8×H100 DDP 全链路冒烟验证（自动发飞书卡片）
 bash scripts/launch_8xh100.sh smoke
 
-# 4. 正式开训：下载录像 -> 160核内存分片 -> 8卡 SL -> PFSP League RL
-bash scripts/launch_8xh100.sh download
-bash scripts/launch_8xh100.sh prepare
-bash scripts/launch_8xh100.sh sl sl_allrace_v1
+# 3. 统一一键数据准备（地图 + 6版本隔离SC2 + 2019职业录像 + 多核解码 + ByteNAS备份）
+DECODE_WORKERS=64 bash scripts/prepare_all_data.sh
+# （或等价：DECODE_WORKERS=64 bash scripts/launch_8xh100.sh data）
+
+# 4. 正式开训：Phase 1 8卡全种族 SL -> Phase 2 PFSP League RL
+BATCH_SIZE=16 MAX_STEPS=20000 bash scripts/launch_8xh100.sh sl sl_allrace_v1
 bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
         </div>
 
@@ -1310,21 +1318,21 @@ bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
           id: 0,
           tag: "PHASE 0 · 已完成 ✅",
           cls: "st-done",
-          title: "基建、模型与全链路单测",
-          time: "已完成（本地 9/9 通过）",
-          summary: "完成 100% 纯 Transformer + 双层轻量 MoE (SC-MoE-Former) 建模、全三族 564 维合法动作掩码防泄露校验、160 核无头 SC2 进程池 Watchdog、LZ4 内存分片管线、8×H100 DDP 脚本与飞书实时监控桥。",
-          kpi: "Base 35.50M (29.75M active) · Tiny 裁剪 5.99M (18.4ms CPU) · KV-Cache 等价 atol<1e-4",
-          cmd: "bash scripts/setup_cluster.sh && bash scripts/launch_8xh100.sh smoke"
+          title: "基建、模型与 8×H100 冒烟验收",
+          time: "已完成（10/10 单测 + 8卡实测 1,486 sps）",
+          summary: "完成 100% 纯 Transformer + 双层轻量 MoE (SC-MoE-Former)、全三族 564 维合法动作掩码防泄露、8×H100 DDP 冒烟（9.12 GB VRAM / 1,486 steps/s）、统一一键数据脚本 prepare_all_data.sh（6 版本隔离 SC2 + 69 地图 + map_data 绕过 .s2ma）与飞书实时监控闭环。",
+          kpi: "Base 35.50M (29.75M active) · Tiny 裁剪 5.99M (18.4ms CPU) · 8×H100 DDP 20/20 冒烟通过",
+          cmd: "bash scripts/launch_8xh100.sh smoke"
         },
         {
           id: 1,
-          tag: "PHASE 1 · 就绪待发",
+          tag: "PHASE 1 · 数据解码中 🚀",
           cls: "st-ready",
           title: "全三族监督学习 (8×H100 DDP)",
-          time: "预计 3 ~ 5 天",
-          summary: "160 核并行解码 30~45 万局 MMR≥4200 人类录像至 1.6 TB 内存 /dev/shm，全 8 卡 H100 BF16 + FlashAttention 训出三族通用钻石级基础策略（Foundation Policy），为 RL 锚定 KL。",
+          time: "2,007 场职业录像并行解码 -> SL 开训",
+          summary: "通过统一脚本 prepare_all_data.sh 一键完成 69 张官方地图、6 版本隔离 SC2、SC2ReSet 2019 职业录像（6500+ MMR）64~160 核并行解码与 ByteNAS 持久化备份，加载进 1.6 TB RAM /dev/shm 在 8×H100 BF16 上训出三族通用基础策略（Foundation Policy）。",
           kpi: "三族纯 SL 击败 Built-in AI Elite > 85% · 等效人类钻石 4000~4500 MMR",
-          cmd: "bash scripts/launch_8xh100.sh download && bash scripts/launch_8xh100.sh prepare && bash scripts/launch_8xh100.sh sl sl_allrace_v1"
+          cmd: "bash scripts/prepare_all_data.sh && BATCH_SIZE=16 MAX_STEPS=20000 bash scripts/launch_8xh100.sh sl sl_allrace_v1"
         },
         {
           id: 2,

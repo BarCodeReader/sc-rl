@@ -28,10 +28,11 @@ sc-rl/
 │   ├── rl_losses.py                  # FP32 V-trace / UPGO / TD(λ) / KL-to-SL / PFSP Matchmaker
 │   └── rl_league_train.py            # Phase 2: 全三族 PFSP League 自博弈训练
 ├── scripts/
-│   ├── setup_cluster.sh              # 一键安装 SC2.4.10 + 天梯图包 + 环境验收
-│   ├── download_replays.py           # 人类录像包下载 / 扫描与 MMR 过滤 manifest 生成
-│   ├── prepare_dataset.py            # 160 核并行解码 -> LZ4 内存分片
-│   ├── launch_8xh100.sh              # Lumios 8xH100 统一启动脚本 (smoke/download/prepare/sl/rl)
+│   ├── setup_cluster.sh              # 安装隔离多版本 SC2 + 2018-2019 天梯图包 + 环境验收
+│   ├── prepare_all_data.sh           # ★ 统一一键数据准备脚本（依赖+地图+多版本SC2+下载+解码+ByteNAS备份/秒恢复）
+│   ├── download_replays.py           # 2019 职业录像包下载（SC2ReSet）与 MPQ manifest 生成
+│   ├── prepare_dataset.py            # 多版本自动路由 + map_data 强注入并行解码 -> LZ4 内存分片
+│   ├── launch_8xh100.sh              # Lumios 8xH100 统一启动脚本 (smoke/data/download/inspect/prepare/sl/rl)
 │   ├── lark_watch.py                 # 飞书 Webhook 测试与独立日志播报守护进程
 │   ├── bench_model_throughput.py     # Base/Tiny 参数量、H100 吞吐与 AI Arena CPU 延迟压测
 │   └── bench_sc2_workers.py          # 160 核 SC2 并发 FPS 拐点压测
@@ -66,19 +67,17 @@ bash scripts/setup_cluster.sh
 bash scripts/launch_8xh100.sh smoke
 ```
 
-### 3. 正式数据下载 → 160 核内存分片 → 8×H100 SL → PFSP League RL
+### 3. 一键数据准备（地图 + 6 版本隔离 SC2 + 录像 + 解码 + ByteNAS 备份）→ 8×H100 SL → PFSP League RL
 
 ```bash
-# Step A: 下载/扫描人类高分段录像，生成过滤清单（支持 --custom-url 内部镜像或 --local-dir）
-bash scripts/launch_8xh100.sh download
+# Step A: 统一一键数据准备（幂等跳过已装项；容器重启自动从 data/shards_backup 秒级恢复到 /dev/shm）
+DECODE_WORKERS=64 bash scripts/prepare_all_data.sh
+# 或等价：DECODE_WORKERS=64 bash scripts/launch_8xh100.sh data
 
-# Step B: 160 核并行解码并写入 1.6TB RAM (/dev/shm/sc_rl_shards)
-bash scripts/launch_8xh100.sh prepare
+# Step B: Phase 1 · 8xH100 DDP 全三族监督学习
+BATCH_SIZE=16 MAX_STEPS=20000 bash scripts/launch_8xh100.sh sl sl_allrace_v1
 
-# Step C: Phase 1 · 8xH100 DDP 全三族监督学习
-bash scripts/launch_8xh100.sh sl sl_allrace_v1
-
-# Step D: Phase 2 · 全三族 PFSP League 自博弈（从最佳 SL 权重热启动并做 KL 锚定）
+# Step C: Phase 2 · 全三族 PFSP League 自博弈（从最佳 SL 权重热启动并做 KL 锚定）
 bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt
 ```
 
