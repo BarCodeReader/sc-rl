@@ -13,6 +13,7 @@ Local / single-device smoke test:
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import math
 import os
@@ -44,7 +45,7 @@ def _setup_distributed() -> tuple[int, int, int, torch.device]:
         world_size = int(os.environ["WORLD_SIZE"])
         local_rank = int(os.environ.get("LOCAL_RANK", 0))
         backend = "nccl" if torch.cuda.is_available() else "gloo"
-        dist.init_process_group(backend=backend)
+        dist.init_process_group(backend=backend, timeout=datetime.timedelta(minutes=30))
         if torch.cuda.is_available():
             torch.cuda.set_device(local_rank)
             device = torch.device("cuda", local_rank)
@@ -303,26 +304,16 @@ def main() -> None:
         cfg = SCMoEFormerConfig.from_yaml(args.config)
 
     use_val = args.val_ratio > 0.0
-    dataset = InRAMShardDataset(
-        shard_dir=args.data_dir,
-        unroll_length=args.unroll_length,
-        preload_in_ram=True,
-        rank=rank,
-        world_size=world_size,
-        split="train" if use_val else "all",
-        val_ratio=args.val_ratio,
-    )
     val_loader: DataLoader | None = None
     if use_val and is_rank0:
-        # Use rank 0's shard partition (strictly disjoint 10% held-out episodes from train)
-        # so Rank 0 does not have to scan all 188 shards alone (~8x faster startup & lower RAM).
-        val_dataset = InRAMShardDataset(
+        # Single-pass load produces BOTH train (90%) and val (10%) on Rank 0 simultaneously
+        # so Rank 0 finishes at the exact same time as Ranks 1..7 (zero NCCL wait!).
+        dataset, val_dataset = InRAMShardDataset.load_train_and_val(
             shard_dir=args.data_dir,
             unroll_length=args.unroll_length,
             preload_in_ram=True,
             rank=0,
             world_size=world_size,
-            split="val",
             val_ratio=args.val_ratio,
         )
         val_loader = DataLoader(
@@ -333,6 +324,16 @@ def main() -> None:
             pin_memory=(device.type == "cuda"),
             drop_last=False,
             collate_fn=_collate_cpu,
+        )
+    else:
+        dataset = InRAMShardDataset(
+            shard_dir=args.data_dir,
+            unroll_length=args.unroll_length,
+            preload_in_ram=True,
+            rank=rank,
+            world_size=world_size,
+            split="train" if use_val else "all",
+            val_ratio=args.val_ratio,
         )
     loader_kwargs: dict[str, Any] = {
         "batch_size": args.batch_size,

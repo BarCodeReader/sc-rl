@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import io
 import json
 import math
@@ -145,53 +146,20 @@ class InRAMShardDataset(Dataset):
         self._chunk_refs: list[tuple[int, int]] = []  # (ep_idx, start_step)
         self._compressed_chunks: list[bytes] = []
 
+        if split == "_empty":
+            return
+
         t0 = time.perf_counter()
         val_mod = max(2, round(1.0 / self.val_ratio)) if (self.val_ratio > 0.0 and split in ("train", "val")) else 0
-        global_ep_counter = 0
-        kept_episodes = 0
-        compressed_bytes = 0
-
-        def _append_episode(ep: dict[str, np.ndarray]) -> None:
-            nonlocal kept_episodes, compressed_bytes
-            kept_episodes += 1
-            n_steps = int(ep["scalar"].shape[0])
-            n_chunks = max(1, math.ceil(n_steps / self.unroll_length))
-            if self.compress_chunks:
-                t_len = self.unroll_length
-                for c in range(n_chunks):
-                    start = min(c * t_len, max(0, n_steps - t_len))
-                    chunk = {k: np.ascontiguousarray(self._slice_pad(v, start, t_len)) for k, v in ep.items()}
-                    raw = pickle.dumps(chunk, protocol=5)
-                    if _lz4_frame is not None:
-                        blob = _lz4_frame.compress(raw, compression_level=0)
-                    else:
-                        blob = zlib.compress(raw, level=1)
-                    self._compressed_chunks.append(blob)
-                    compressed_bytes += len(blob)
-            else:
-                ep_idx = len(self._episodes)
-                self._episodes.append(ep)
-                for c in range(n_chunks):
-                    start = min(c * self.unroll_length, max(0, n_steps - self.unroll_length))
-                    self._chunk_refs.append((ep_idx, start))
-
-        for meta in self.shards:
-            ep_list = read_shard(self.shard_dir / meta["file"], meta["codec"])
-            for ep in ep_list:
-                is_val_ep = (val_mod > 0) and (global_ep_counter % val_mod == 0)
-                global_ep_counter += 1
-                if split == "train" and is_val_ep:
-                    continue
-                if split == "val" and not is_val_ep:
-                    continue
-                _append_episode(ep)
-            del ep_list
+        kept_episodes, compressed_bytes = self._load_shards_parallel(
+            self.shards, split=split, val_mod=val_mod, rank=rank, total_mb=total_mb
+        )
 
         # Safety fallback if a tiny smoke shard had too few episodes for val split
         if kept_episodes == 0 and split == "val" and self.shards:
             ep_list = read_shard(self.shard_dir / self.shards[0]["file"], self.shards[0]["codec"])
             if ep_list:
-                _append_episode(ep_list[0])
+                kept_episodes, compressed_bytes = self._ingest_episode_list([ep_list[0]])
             del ep_list
 
         if rank == 0 and (self.compress_chunks or total_mb > 1024.0):
@@ -206,6 +174,237 @@ class InRAMShardDataset(Dataset):
                 f"episodes={kept_episodes} chunks={len(self)} ({mem_info}) loaded in {dt:.1f}s",
                 flush=True,
             )
+
+    def _compress_episode_chunks(self, ep: dict[str, np.ndarray]) -> list[bytes]:
+        t_len = self.unroll_length
+        n_steps = int(ep["scalar"].shape[0])
+        n_chunks = max(1, math.ceil(n_steps / t_len))
+        out: list[bytes] = []
+        for c in range(n_chunks):
+            start = min(c * t_len, max(0, n_steps - t_len))
+            chunk = {k: np.ascontiguousarray(self._slice_pad(v, start, t_len)) for k, v in ep.items()}
+            raw = pickle.dumps(chunk, protocol=5)
+            if _lz4_frame is not None:
+                out.append(_lz4_frame.compress(raw, compression_level=0))
+            else:
+                out.append(zlib.compress(raw, level=1))
+        return out
+
+    def _ingest_episode_list(self, episodes: list[dict[str, np.ndarray]]) -> tuple[int, int]:
+        kept = 0
+        comp_bytes = 0
+        for ep in episodes:
+            kept += 1
+            if self.compress_chunks:
+                blobs = self._compress_episode_chunks(ep)
+                self._compressed_chunks.extend(blobs)
+                comp_bytes += sum(len(b) for b in blobs)
+            else:
+                ep_idx = len(self._episodes)
+                self._episodes.append(ep)
+                n_steps = int(ep["scalar"].shape[0])
+                n_chunks = max(1, math.ceil(n_steps / self.unroll_length))
+                for c in range(n_chunks):
+                    start = min(c * self.unroll_length, max(0, n_steps - self.unroll_length))
+                    self._chunk_refs.append((ep_idx, start))
+        return kept, comp_bytes
+
+    def _process_one_shard(
+        self,
+        shard_idx: int,
+        meta: dict[str, Any],
+        split: str,
+        val_mod: int,
+    ) -> tuple[list[bytes], list[dict[str, np.ndarray]], int, int]:
+        ep_list = read_shard(self.shard_dir / meta["file"], meta["codec"])
+        blobs: list[bytes] = []
+        raw_eps: list[dict[str, np.ndarray]] = []
+        kept = 0
+        comp_bytes = 0
+        for local_i, ep in enumerate(ep_list):
+            # Deterministic per-episode split independent of shard load order
+            ep_key = shard_idx * 1000 + local_i
+            is_val_ep = (val_mod > 0) and (ep_key % val_mod == 0)
+            if split == "train" and is_val_ep:
+                continue
+            if split == "val" and not is_val_ep:
+                continue
+            kept += 1
+            if self.compress_chunks:
+                ep_blobs = self._compress_episode_chunks(ep)
+                blobs.extend(ep_blobs)
+                comp_bytes += sum(len(b) for b in ep_blobs)
+            else:
+                raw_eps.append(ep)
+        del ep_list
+        return blobs, raw_eps, kept, comp_bytes
+
+    def _load_shards_parallel(
+        self,
+        shards: list[dict[str, Any]],
+        split: str,
+        val_mod: int,
+        rank: int,
+        total_mb: float,
+    ) -> tuple[int, int]:
+        n_workers = min(8, len(shards)) if (self.compress_chunks and len(shards) > 1) else 1
+        kept_total = 0
+        comp_total = 0
+        done_cnt = 0
+        t0 = time.perf_counter()
+
+        def _consume(res: tuple[list[bytes], list[dict[str, np.ndarray]], int, int]) -> None:
+            nonlocal kept_total, comp_total, done_cnt
+            blobs, raw_eps, kept, cbytes = res
+            done_cnt += 1
+            kept_total += kept
+            comp_total += cbytes
+            if self.compress_chunks:
+                self._compressed_chunks.extend(blobs)
+            else:
+                for ep in raw_eps:
+                    ep_idx = len(self._episodes)
+                    self._episodes.append(ep)
+                    n_steps = int(ep["scalar"].shape[0])
+                    n_chunks = max(1, math.ceil(n_steps / self.unroll_length))
+                    for c in range(n_chunks):
+                        start = min(c * self.unroll_length, max(0, n_steps - self.unroll_length))
+                        self._chunk_refs.append((ep_idx, start))
+            if rank == 0 and (self.compress_chunks or total_mb > 1024.0) and (done_cnt % 6 == 0 or done_cnt == len(shards)):
+                print(
+                    f"[InRAMShardDataset] rank=0 split={split} progress {done_cnt}/{len(shards)} shards "
+                    f"({comp_total / (1024**3):.2f}GB, {time.perf_counter() - t0:.1f}s)",
+                    flush=True,
+                )
+
+        if n_workers > 1:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as pool:
+                futs = [pool.submit(self._process_one_shard, i, meta, split, val_mod) for i, meta in enumerate(shards)]
+                for fut in concurrent.futures.as_completed(futs):
+                    _consume(fut.result())
+        else:
+            for i, meta in enumerate(shards):
+                _consume(self._process_one_shard(i, meta, split, val_mod))
+        return kept_total, comp_total
+
+    @classmethod
+    def load_train_and_val(
+        cls,
+        shard_dir: str | Path,
+        unroll_length: int = 64,
+        preload_in_ram: bool = True,
+        rank: int = 0,
+        world_size: int = 1,
+        val_ratio: float = 0.1,
+        compress_chunks: bool | str = "auto",
+    ) -> tuple["InRAMShardDataset", "InRAMShardDataset"]:
+        """Loads BOTH train (1 - val_ratio) and val (val_ratio) in ONE single pass over this rank's shards.
+
+        Eliminates double shard reading on Rank 0 so all DDP ranks finish loading at the exact same time.
+        """
+        train_ds = cls(
+            shard_dir=shard_dir,
+            unroll_length=unroll_length,
+            preload_in_ram=preload_in_ram,
+            rank=rank,
+            world_size=world_size,
+            split="_empty",
+            val_ratio=val_ratio,
+            compress_chunks=compress_chunks,
+        )
+        val_ds = cls(
+            shard_dir=shard_dir,
+            unroll_length=unroll_length,
+            preload_in_ram=preload_in_ram,
+            rank=rank,
+            world_size=world_size,
+            split="_empty",
+            val_ratio=val_ratio,
+            compress_chunks=compress_chunks,
+        )
+        train_ds.split = "train"
+        val_ds.split = "val"
+
+        val_mod = max(2, round(1.0 / val_ratio)) if val_ratio > 0.0 else 0
+        shards = train_ds.shards
+        total_mb = float(train_ds.index.get("total_size_mb", 0.0) or 0.0)
+        n_workers = min(8, len(shards)) if (train_ds.compress_chunks and len(shards) > 1) else 1
+        t0 = time.perf_counter()
+
+        def _split_one_shard(shard_idx: int, meta: dict[str, Any]):
+            ep_list = read_shard(train_ds.shard_dir / meta["file"], meta["codec"])
+            tr_blobs: list[bytes] = []
+            va_blobs: list[bytes] = []
+            tr_raw: list[dict[str, np.ndarray]] = []
+            va_raw: list[dict[str, np.ndarray]] = []
+            tr_ep = va_ep = tr_b = va_b = 0
+            for local_i, ep in enumerate(ep_list):
+                is_val_ep = (val_mod > 0) and ((shard_idx * 1000 + local_i) % val_mod == 0)
+                if is_val_ep:
+                    va_ep += 1
+                    if val_ds.compress_chunks:
+                        b = val_ds._compress_episode_chunks(ep)
+                        va_blobs.extend(b)
+                        va_b += sum(len(x) for x in b)
+                    else:
+                        va_raw.append(ep)
+                else:
+                    tr_ep += 1
+                    if train_ds.compress_chunks:
+                        b = train_ds._compress_episode_chunks(ep)
+                        tr_blobs.extend(b)
+                        tr_b += sum(len(x) for x in b)
+                    else:
+                        tr_raw.append(ep)
+            del ep_list
+            return tr_blobs, va_blobs, tr_raw, va_raw, tr_ep, va_ep, tr_b, va_b
+
+        tr_eps = va_eps = tr_bytes = va_bytes = done_cnt = 0
+
+        def _consume_pair(res) -> None:
+            nonlocal tr_eps, va_eps, tr_bytes, va_bytes, done_cnt
+            tb, vb, tr, vr, te, ve, tby, vby = res
+            done_cnt += 1
+            tr_eps += te
+            va_eps += ve
+            tr_bytes += tby
+            va_bytes += vby
+            if train_ds.compress_chunks:
+                train_ds._compressed_chunks.extend(tb)
+                val_ds._compressed_chunks.extend(vb)
+            else:
+                train_ds._ingest_episode_list(tr)
+                val_ds._ingest_episode_list(vr)
+            if rank == 0 and (train_ds.compress_chunks or total_mb > 1024.0) and (done_cnt % 6 == 0 or done_cnt == len(shards)):
+                print(
+                    f"[InRAMShardDataset] rank=0 train+val progress {done_cnt}/{len(shards)} shards "
+                    f"(train={tr_bytes / (1024**3):.2f}GB, val={va_bytes / (1024**3):.2f}GB, {time.perf_counter() - t0:.1f}s)",
+                    flush=True,
+                )
+
+        if n_workers > 1:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=n_workers) as pool:
+                futs = [pool.submit(_split_one_shard, i, meta) for i, meta in enumerate(shards)]
+                for fut in concurrent.futures.as_completed(futs):
+                    _consume_pair(fut.result())
+        else:
+            for i, meta in enumerate(shards):
+                _consume_pair(_split_one_shard(i, meta))
+
+        if len(val_ds) == 0 and shards:
+            ep_list = read_shard(val_ds.shard_dir / shards[0]["file"], shards[0]["codec"])
+            if ep_list:
+                val_ds._ingest_episode_list([ep_list[0]])
+            del ep_list
+
+        if rank == 0 and (train_ds.compress_chunks or total_mb > 1024.0):
+            dt = time.perf_counter() - t0
+            print(
+                f"[InRAMShardDataset] rank=0 DONE in {dt:.1f}s | train={tr_eps} eps/{len(train_ds)} chunks "
+                f"({tr_bytes / (1024**3):.2f}GB) | val={va_eps} eps/{len(val_ds)} chunks ({va_bytes / (1024**3):.2f}GB)",
+                flush=True,
+            )
+        return train_ds, val_ds
 
     def __len__(self) -> int:
         return len(self._compressed_chunks) if self.compress_chunks else len(self._chunk_refs)
