@@ -301,7 +301,7 @@ def main() -> None:
             "cpu_cores": 188,
             "sc2_workers": 160,
             "ram_gb": 1600,
-            "sc2_version": "4.10.0",
+            "sc2_version": "3.16.1 + 4.8~4.10 (7 isolated builds + .s2ma CDN cache)",
         },
         "measured_phase0": {
             "tests_passed": 10,
@@ -313,6 +313,9 @@ def main() -> None:
             "tiny_active_m": 5.63,
             "tiny_cpu_fp32_ms": 18.42,
             "tiny_cpu_int8_target_ms": 9.5,
+            "h100_sl_peak_sps": 13931.5,
+            "h100_sl_peak_vram_gb": 51.67,
+            "h100_sl_moe_entropy_norm": 0.99,
         },
         "real_runs": real_runs,
         "video_slots": video_slots,

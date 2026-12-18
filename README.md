@@ -22,16 +22,16 @@ sc-rl/
 │   ├── protocol.py                   # 全三族 564 维 Raw 动作分区与合法掩码校验
 │   └── sc2_worker_pool.py            # 160 核无头 SC2 进程池 + CPU 亲和性 + 防泄漏 Watchdog
 ├── data/
-│   └── shard_dataset.py              # LZ4 压缩轨迹分片 + 1.6TB RAM /dev/shm DDP Dataset
+│   └── shard_dataset.py              # LZ4 压缩轨迹分片 + Episode 级 90/10 Train/Val 零泄露切分 + /dev/shm DDP Dataset
 ├── algos/
-│   ├── sl_train.py                   # Phase 1: 8xH100 DDP 全三族监督学习（BF16 + SDPA）
+│   ├── sl_train.py                   # Phase 1: 8xH100 DDP 全三族监督学习（BF16 + Fused AdamW + Val Loss 早停）
 │   ├── rl_losses.py                  # FP32 V-trace / UPGO / TD(λ) / KL-to-SL / PFSP Matchmaker
 │   └── rl_league_train.py            # Phase 2: 全三族 PFSP League 自博弈训练
 ├── scripts/
-│   ├── setup_cluster.sh              # 安装隔离多版本 SC2 + 2018-2019 天梯图包 + 环境验收
-│   ├── prepare_all_data.sh           # ★ 统一一键数据准备脚本（依赖+地图+多版本SC2+下载+解码+ByteNAS备份/秒恢复）
-│   ├── download_replays.py           # 2019 职业录像包下载（SC2ReSet）与 MPQ manifest 生成
-│   ├── prepare_dataset.py            # 多版本自动路由 + map_data 强注入并行解码 -> LZ4 内存分片
+│   ├── setup_cluster.sh              # 安装隔离多版本 SC2 (3.16.1 + 4.8~4.10) + 2017~2019 天梯图包 + 环境验收
+│   ├── prepare_all_data.sh           # ★ 统一一键数据准备脚本（默认暴雪官方 3.16.1 无 Mod 大包 + .s2ma CDN 自动缓存 + ByteNAS 备份）
+│   ├── download_replays.py           # 暴雪官方 3.16.1-Pack_1 (~60k 盘) & SC2ReSet 2019 下载 + 32 核 MPQ manifest 扫描
+│   ├── prepare_dataset.py            # 7 版本自动路由 + Classic Depot .s2ma 自动缓存并行解码 -> LZ4 内存分片
 │   ├── launch_8xh100.sh              # Lumios 8xH100 统一启动脚本 (smoke/data/download/inspect/prepare/sl/rl)
 │   ├── lark_watch.py                 # 飞书 Webhook 测试与独立日志播报守护进程
 │   ├── bench_model_throughput.py     # Base/Tiny 参数量、H100 吞吐与 AI Arena CPU 延迟压测
@@ -67,17 +67,17 @@ bash scripts/setup_cluster.sh
 bash scripts/launch_8xh100.sh smoke
 ```
 
-### 3. 一键数据准备（地图 + 6 版本隔离 SC2 + 录像 + 解码 + ByteNAS 备份）→ 8×H100 SL → PFSP League RL
+### 3. 一键数据准备（暴雪官方 3.16.1 无 Mod 大包 + `.s2ma` CDN 自动缓存 + ByteNAS 备份）→ 8×H100 SL（90/10 Val 早停）→ PFSP League RL
 
 ```bash
-# Step A: 统一一键数据准备（幂等跳过已装项；容器重启自动从 data/shards_backup 秒级恢复到 /dev/shm）
-DECODE_WORKERS=64 bash scripts/prepare_all_data.sh
-# 或等价：DECODE_WORKERS=64 bash scripts/launch_8xh100.sh data
+# Step A: 统一一键数据准备（默认 DATA_PRESET=blizzard-3.16 ~60k 官方天梯局；自动从暴雪 Classic Depot 拉取 .s2ma 缓存并软链 7 个隔离版本）
+DECODE_WORKERS=128 bash scripts/prepare_all_data.sh
+# （切回 2019 职业录像：DATA_PRESET=sc2reset DECODE_WORKERS=128 bash scripts/prepare_all_data.sh）
 
-# Step B: Phase 1 · 8xH100 DDP 全三族监督学习
-BATCH_SIZE=16 MAX_STEPS=20000 bash scripts/launch_8xh100.sh sl sl_allrace_v1
+# Step B: Phase 1 · 8xH100 DDP 全三族监督学习（实测峰值 13,932 steps/s · 51.67 GB VRAM ×8；内置 90/10 Episode Val Loss 驱动 best.pt & DDP 早停）
+BATCH_SIZE=16 MAX_STEPS=30000 bash scripts/launch_8xh100.sh sl sl_allrace_v3_blizz316
 
-# Step C: Phase 2 · 全三族 PFSP League 自博弈（从最佳 SL 权重热启动并做 KL 锚定）
+# Step C: Phase 2 · 全三族 PFSP League 自博弈（从最佳 Val Loss SL 权重热启动并做 KL 锚定）
 bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt
 ```
 
