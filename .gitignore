@@ -17,9 +17,12 @@ checkpoints/**/*.pth
 checkpoints/**/*.ckpt
 checkpoints/*.pt
 data/raw_replays/
+data/sc2/
 data/shards/
 data/shards_backup/
+data/shards_backup_*/
 data/smoke_shards/
+data/manifest*.jsonl
 results/*.tfevents*
 videos/*.mp4
 videos/*.SC2Replay

@@ -7,9 +7,11 @@
 #   bash scripts/setup_cluster.sh --add-sc2 "4.9.3 4.8.3"     # Install isolated SC2 builds at ${SC2PATH}_<ver>
 set -euo pipefail
 
-SC2_ROOT="${SC2PATH:-/opt/StarCraftII}"
-TMP_DIR="/tmp/sc2_setup"
-mkdir -p "${TMP_DIR}"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SC_RL_STORAGE="${SC_RL_STORAGE:-${ROOT_DIR}/data}"
+SC2_ROOT="${SC2PATH:-${SC_RL_STORAGE}/sc2/StarCraftII}"
+TMP_DIR="${SC2_TMP_DIR:-${SC_RL_STORAGE}/sc2/.setup_tmp}"
+mkdir -p "${TMP_DIR}" "$(dirname "${SC2_ROOT}")"
 
 MAPS_ONLY=0
 EXTRA_SC2_VERSIONS=""

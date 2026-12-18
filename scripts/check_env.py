@@ -14,13 +14,21 @@ def _check_module(name: str) -> str:
 
 
 def _check_sc2_install() -> list[str]:
+    repo_root = Path(__file__).resolve().parents[1]
+    storage_root = Path(os.environ.get("SC_RL_STORAGE", str(repo_root / "data")))
     candidates = [
         os.environ.get("SC2PATH", ""),
+        str(storage_root / "sc2" / "StarCraftII"),
+        str(repo_root / "data" / "sc2" / "StarCraftII"),
         str(Path.home() / "StarCraftII"),
         "/opt/StarCraftII",
         "/Applications/StarCraft II",
     ]
-    return [p for p in candidates if p and Path(p).exists()]
+    seen: list[str] = []
+    for p in candidates:
+        if p and Path(p).exists() and p not in seen:
+            seen.append(p)
+    return seen
 
 
 def _get_ram_gib() -> str:

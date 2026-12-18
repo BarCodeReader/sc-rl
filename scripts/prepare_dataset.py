@@ -745,7 +745,14 @@ def main() -> None:
         if not args.inspect_only and importlib.util.find_spec("pysc2") is None:
             print("Error: `pysc2` is not installed. Run: pip install pysc2 s2clientprotocol mpyq", file=sys.stderr)
             sys.exit(1)
-        sc2_path = Path(os.environ.get("SC2PATH", "/opt/StarCraftII"))
+        default_storage = os.environ.get("SC_RL_STORAGE") or str(ROOT / "data")
+        default_sc2 = Path(default_storage) / "sc2" / "StarCraftII"
+        if "SC2PATH" in os.environ and os.environ["SC2PATH"].strip():
+            sc2_path = Path(os.environ["SC2PATH"].strip())
+        elif default_sc2.exists() or default_sc2.parent.exists():
+            sc2_path = default_sc2
+        else:
+            sc2_path = Path("/opt/StarCraftII")
         installed_builds = discover_installed_sc2_builds(sc2_path)
         if not installed_builds and not args.inspect_only:
             print(

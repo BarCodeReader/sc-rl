@@ -16,7 +16,11 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
-export SC2PATH="${SC2PATH:-/opt/StarCraftII}"
+# Unified persistent storage root (defaults to repo's data/ on ByteNAS; override via SC_RL_STORAGE=/mnt/bn/.../sc_rl_store)
+export SC_RL_STORAGE="${SC_RL_STORAGE:-${ROOT_DIR}/data}"
+export SC2PATH="${SC2PATH:-${SC_RL_STORAGE}/sc2/StarCraftII}"
+export SC2_TMP_DIR="${SC2_TMP_DIR:-${SC_RL_STORAGE}/sc2/.setup_tmp}"
+mkdir -p "${SC_RL_STORAGE}/sc2"
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
@@ -28,25 +32,25 @@ case "${DATA_PRESET}" in
     SC2_VERSIONS="${SC2_VERSIONS:-3.16.1 4.10}"
     REPLAY_SOURCE="${REPLAY_SOURCE:-blizzard-3.16-pack1}"
     MAX_REPLAYS="${MAX_REPLAYS:-8000}"
-    BACKUP_DIR="${BACKUP_DIR:-data/shards_backup_316}"
+    BACKUP_DIR="${BACKUP_DIR:-${SC_RL_STORAGE}/shards_backup_316}"
     ;;
   blizzard-3.16-pack2)
     SC2_VERSIONS="${SC2_VERSIONS:-3.16.1 4.10}"
     REPLAY_SOURCE="${REPLAY_SOURCE:-blizzard-3.16-pack2}"
     MAX_REPLAYS="${MAX_REPLAYS:-20000}"
-    BACKUP_DIR="${BACKUP_DIR:-data/shards_backup_316_p2}"
+    BACKUP_DIR="${BACKUP_DIR:-${SC_RL_STORAGE}/shards_backup_316_p2}"
     ;;
   mixed)
     SC2_VERSIONS="${SC2_VERSIONS:-3.16.1 4.8.2 4.8.3 4.8.6 4.9.2 4.9.3 4.10}"
     REPLAY_SOURCE="${REPLAY_SOURCE:-blizzard-3.16-pack1}"
     MAX_REPLAYS="${MAX_REPLAYS:-10000}"
-    BACKUP_DIR="${BACKUP_DIR:-data/shards_backup_mixed}"
+    BACKUP_DIR="${BACKUP_DIR:-${SC_RL_STORAGE}/shards_backup_mixed}"
     ;;
   sc2reset-2019)
     SC2_VERSIONS="${SC2_VERSIONS:-4.8.2 4.8.3 4.8.6 4.9.2 4.9.3 4.10}"
     REPLAY_SOURCE="${REPLAY_SOURCE:-sc2reset-hf}"
     MAX_REPLAYS="${MAX_REPLAYS:-0}"
-    BACKUP_DIR="${BACKUP_DIR:-data/shards_backup}"
+    BACKUP_DIR="${BACKUP_DIR:-${SC_RL_STORAGE}/shards_backup}"
     ;;
   *)
     echo "Unknown DATA_PRESET=${DATA_PRESET}. Use: blizzard-3.16 | blizzard-3.16-pack2 | mixed | sc2reset-2019"
@@ -56,17 +60,19 @@ esac
 
 REPLAY_YEARS="${REPLAY_YEARS:-2019}"
 MAX_PACKS="${MAX_PACKS:-10}"
-RAW_REPLAY_DIR="${RAW_REPLAY_DIR:-data/raw_replays}"
-MANIFEST_PATH="${MANIFEST_PATH:-data/manifest_${DATA_PRESET}.jsonl}"
+RAW_REPLAY_DIR="${RAW_REPLAY_DIR:-${SC_RL_STORAGE}/raw_replays}"
+MANIFEST_PATH="${MANIFEST_PATH:-${SC_RL_STORAGE}/manifest_${DATA_PRESET}.jsonl}"
 MIN_MMR="${MIN_MMR:-4200}"
 DECODE_WORKERS="${DECODE_WORKERS:-128}"
 EPISODES_PER_SHARD="${EPISODES_PER_SHARD:-48}"
 FORCE_REDECODE="${FORCE_REDECODE:-0}"
 SKIP_BACKUP="${SKIP_BACKUP:-0}"
 
+echo "=== [storage] Persistent Root: SC_RL_STORAGE=${SC_RL_STORAGE} | SC2PATH=${SC2PATH} ==="
+
 SHARD_DIR="${SHARD_DIR:-/dev/shm/sc_rl_shards}"
 if [ ! -d "/dev/shm" ] || [ ! -w "/dev/shm" ]; then
-  SHARD_DIR="data/shards"
+  SHARD_DIR="${SC_RL_STORAGE}/shards"
 fi
 
 _index_has_episodes() {

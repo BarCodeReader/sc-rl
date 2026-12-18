@@ -14,17 +14,21 @@
 #   bash scripts/launch_8xh100.sh rl [run_id] [sl_ckpt]     # Phase 2 PFSP League RL training
 set -euo pipefail
 
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${ROOT_DIR}"
+
 MODE="${1:-smoke}"
 RUN_ID="${2:-sc_rl_${MODE}_$(date +%Y%m%d_%H%M)}"
 SL_CKPT="${3:-checkpoints/sl/best.pt}"
 
+export SC_RL_STORAGE="${SC_RL_STORAGE:-${ROOT_DIR}/data}"
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 export NCCL_DEBUG="${NCCL_DEBUG:-WARN}"
 export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"
 export PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION="${PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION:-python}"
-export SC2PATH="${SC2PATH:-/opt/StarCraftII}"
+export SC2PATH="${SC2PATH:-${SC_RL_STORAGE}/sc2/StarCraftII}"
 
 NGPUS="${NGPUS:-$(nvidia-smi --list-gpus 2>/dev/null | wc -l | tr -d ' ')}"
 NGPUS="${NGPUS:-1}"
@@ -32,7 +36,7 @@ if [ "${NGPUS}" -lt 1 ]; then NGPUS=1; fi
 
 SHARD_DIR="${SHARD_DIR:-/dev/shm/sc_rl_shards}"
 if [ ! -d "/dev/shm" ] || [ ! -w "/dev/shm" ]; then
-  SHARD_DIR="data/shards"
+  SHARD_DIR="${SC_RL_STORAGE}/shards"
 fi
 
 case "${MODE}" in
@@ -97,6 +101,21 @@ case "${MODE}" in
     ;;
 
   sl)
+    # On a fresh container where /dev/shm is empty, auto-restore decoded shards from persistent NAS backup
+    if [ ! -f "${SHARD_DIR}/index.json" ]; then
+      for CAND_BK in "${BACKUP_DIR:-}" "${SC_RL_STORAGE}/shards_backup_316" "${SC_RL_STORAGE}/shards_backup"; do
+        if [ -n "${CAND_BK}" ] && [ -f "${CAND_BK}/index.json" ] && [ "${SHARD_DIR}" != "${CAND_BK}" ]; then
+          echo "=== [sl] Auto-restoring decoded shards from NAS (${CAND_BK}) -> ${SHARD_DIR} ==="
+          mkdir -p "${SHARD_DIR}"
+          if command -v rsync >/dev/null 2>&1; then
+            rsync -a --info=progress2 "${CAND_BK}/" "${SHARD_DIR}/"
+          else
+            cp -a "${CAND_BK}/." "${SHARD_DIR}/"
+          fi
+          break
+        fi
+      done
+    fi
     echo "=== [sl] Launching ${NGPUS}xH100 DDP All-Race SL (${RUN_ID}) ==="
     torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
       --config configs/base.yaml \
