@@ -185,6 +185,11 @@ def main() -> None:
     rank, world_size, local_rank, device = _setup_distributed()
     is_rank0 = rank == 0
     torch.manual_seed(args.seed + rank)
+    if device.type == "cuda":
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.backends.cudnn.benchmark = True
+        torch.set_float32_matmul_precision("high")
 
     if args.arch == "tiny":
         cfg = SCMoEFormerConfig.tiny()
@@ -200,15 +205,18 @@ def main() -> None:
         rank=rank,
         world_size=world_size,
     )
-    loader = DataLoader(
-        dataset,
-        batch_size=args.batch_size,
-        shuffle=True,
-        num_workers=args.num_workers,
-        pin_memory=(device.type == "cuda"),
-        drop_last=False,
-        collate_fn=_collate_cpu,
-    )
+    loader_kwargs: dict[str, Any] = {
+        "batch_size": args.batch_size,
+        "shuffle": True,
+        "num_workers": args.num_workers,
+        "pin_memory": (device.type == "cuda"),
+        "drop_last": (world_size > 1 and len(dataset) >= args.batch_size),
+        "collate_fn": _collate_cpu,
+    }
+    if args.num_workers > 0:
+        loader_kwargs["persistent_workers"] = True
+        loader_kwargs["prefetch_factor"] = 4
+    loader = DataLoader(dataset, **loader_kwargs)
 
     model = SCMoEFormer(cfg).to(device)
     # Critic head is unused during SL behavior cloning; freeze it so DDP excludes it from reduction buckets.
@@ -224,13 +232,18 @@ def main() -> None:
             sl_module,
             device_ids=[local_rank] if device.type == "cuda" else None,
             find_unused_parameters=True,  # Sparse MoE routed/race experts may skip unused slots per step
+            gradient_as_bucket_view=True,
         )
     else:
         ddp_model = sl_module
 
     raw_model: SCMoEFormer = model._orig_mod if hasattr(model, "_orig_mod") else model  # type: ignore[assignment]
+    adam_kwargs: dict[str, Any] = {}
+    if device.type == "cuda":
+        adam_kwargs["fused"] = True
     optimizer = torch.optim.AdamW(
-        raw_model.get_param_groups(base_lr=args.lr, router_lr_scale=args.router_lr_scale, weight_decay=0.01)
+        raw_model.get_param_groups(base_lr=args.lr, router_lr_scale=args.router_lr_scale, weight_decay=0.01),
+        **adam_kwargs,
     )
 
     start_step = 0

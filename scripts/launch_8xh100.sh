@@ -104,10 +104,11 @@ case "${MODE}" in
       --run-id "${RUN_ID}" \
       --mode "${TRAIN_MODE:-all-race}" \
       --strategy-tag "${STRATEGY_TAG:-pure-transformer-dual-moe-bc}" \
-      --batch-size "${BATCH_SIZE:-8}" \
-      --unroll-length 64 \
+      --batch-size "${BATCH_SIZE:-16}" \
+      --unroll-length "${UNROLL_LENGTH:-64}" \
       --max-steps "${MAX_STEPS:-50000}" \
-      --lr "${LR:-3e-4}" \
+      --lr "${LR:-4e-4}" \
+      --num-workers "${DATALOADER_WORKERS:-6}" \
       --log-interval 50 \
       --save-interval 1000 \
       --lark-interval-sec 300 \
