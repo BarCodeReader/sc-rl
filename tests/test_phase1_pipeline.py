@@ -27,6 +27,7 @@ from scripts.prepare_dataset import (
     _audit_entry_for_pysc2,
     build_local_map_index,
     discover_installed_sc2_builds,
+    ensure_shared_s2ma_cache_links,
     match_local_map,
     race_from_str,
 )
@@ -186,8 +187,28 @@ class TestPhase1And2Pipeline(unittest.TestCase):
                 idx,
                 builds,
                 allow_version_fallback=False,
+                use_s2ma_cache=False,
             )
             self.assertEqual(st_map, "missing_map")
+
+            st_s2ma, _ = _audit_entry_for_pysc2(
+                {
+                    "path": str(fake_rep),
+                    "base_build": 75689,
+                    "game_version": "4.10.0",
+                    "map_name": "奥德赛 - 天梯版",
+                    "races": ["Zerg", "Prot"],
+                },
+                idx,
+                builds,
+                allow_version_fallback=False,
+                use_s2ma_cache=True,
+            )
+            self.assertEqual(st_s2ma, "ready")
+
+            shared_cache = ensure_shared_s2ma_cache_links(sc2_root, [sc2_493])
+            self.assertTrue(shared_cache.is_dir())
+            self.assertTrue((sc2_493 / "Battle.net" / "Cache").is_symlink())
 
     def test_end_to_end_download_prepare_sl_and_rl_smoke(self) -> None:
         """Runs the actual CLI scripts end-to-end in a temp dir: download -> prepare -> SL -> RL."""

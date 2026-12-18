@@ -17,9 +17,11 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import time
 import unicodedata
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -274,6 +276,131 @@ def discover_installed_sc2_builds(sc2_path: Path) -> dict[int, Path]:
     return builds
 
 
+_S2MA_HANDLE_RE = re.compile(rb"s2ma(.{4})(.{32})", re.S)
+_S2MA_MPQ_FILES = (
+    b"replay.details",
+    b"replay.details.backup",
+    b"replay.initData",
+    b"replay.initData.backup",
+)
+
+
+def extract_s2ma_handles_from_bytes(replay_bytes: bytes) -> list[tuple[str, str]]:
+    """Extracts all unique (region, sha256_hex) `.s2ma` map/mod cache handles from a replay MPQ."""
+    try:
+        import mpyq  # type: ignore[import-not-found]
+    except ImportError:
+        return []
+    try:
+        arc = mpyq.MPQArchive(io.BytesIO(replay_bytes))
+        blob = b"".join(arc.read_file(fn) or b"" for fn in _S2MA_MPQ_FILES)
+    except Exception:
+        return []
+    found: dict[str, str] = {}
+    for m in _S2MA_HANDLE_RE.finditer(blob):
+        reg = m.group(1).strip(b"\x00").decode("ascii", "ignore").lower()
+        h = m.group(2).hex()
+        if h not in found:
+            found[h] = reg if reg in ("us", "eu", "kr") else "us"
+    return [(reg, h) for h, reg in found.items()]
+
+
+def _extract_s2ma_handles_from_path(path_str: str) -> list[tuple[str, str]]:
+    try:
+        return extract_s2ma_handles_from_bytes(Path(path_str).read_bytes())
+    except Exception:
+        return []
+
+
+def ensure_shared_s2ma_cache_links(primary_sc2_path: Path, installed_roots: list[Path]) -> Path:
+    """Creates one shared `Battle.net/Cache` and links both `Battle.net/Cache` and `Battle.net\\Cache` across all SC2 installs."""
+    shared_cache = primary_sc2_path / "Battle.net" / "Cache"
+    shared_cache.mkdir(parents=True, exist_ok=True)
+    all_roots = list(dict.fromkeys([primary_sc2_path, *installed_roots]))
+    for root in all_roots:
+        if not root.exists():
+            continue
+        bnet_cache = root / "Battle.net" / "Cache"
+        if root.resolve() != primary_sc2_path.resolve():
+            bnet_cache.parent.mkdir(parents=True, exist_ok=True)
+            if bnet_cache.exists() and not bnet_cache.is_symlink():
+                # Merge any pre-existing cached .s2ma files into shared_cache
+                for f in bnet_cache.rglob("*.s2ma"):
+                    rel = f.relative_to(bnet_cache)
+                    dst = shared_cache / rel
+                    if not dst.exists():
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(f, dst)
+                shutil.rmtree(bnet_cache)
+            if not bnet_cache.exists() and not bnet_cache.is_symlink():
+                bnet_cache.symlink_to(shared_cache)
+        # Linux SC2 binaries can look up literal `Battle.net\Cache` path
+        bs_link = root / "Battle.net\\Cache"
+        if not bs_link.exists() and not bs_link.is_symlink():
+            try:
+                bs_link.symlink_to(shared_cache)
+            except OSError:
+                pass
+    return shared_cache
+
+
+def _download_one_s2ma(args_tuple: tuple[str, str, Path]) -> str:
+    reg, h, shared_cache = args_tuple
+    dst = shared_cache / h[:2] / h[2:4] / f"{h}.s2ma"
+    if dst.exists() and dst.stat().st_size > 0:
+        return "cached"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    regions = list(dict.fromkeys([reg if reg in ("us", "eu", "kr") else "us", "us", "kr", "eu"]))
+    for r in regions:
+        url = f"https://{r}-s2-depot.classic.blizzard.com/{h}.s2ma"
+        tmp = dst.with_suffix(".s2ma.tmp")
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "sc-rl-s2ma-seeder/1.0"})
+            with urllib.request.urlopen(req, timeout=15.0) as resp:
+                data = resp.read()
+            if data:
+                tmp.write_bytes(data)
+                tmp.replace(dst)
+                return "downloaded"
+        except Exception:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+    return "failed"
+
+
+def seed_s2ma_cache_for_entries(entries: list[dict[str, Any]], shared_cache: Path) -> dict[str, int]:
+    """Scans all ready replays for `.s2ma` handles and concurrently downloads missing map/mod archives."""
+    t0 = time.perf_counter()
+    paths = [str(e["path"]) for e in entries]
+    unique_handles: dict[str, str] = {}
+    if len(paths) > 100:
+        workers = min(32, os.cpu_count() or 4)
+        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+            for h_list in pool.map(_extract_s2ma_handles_from_path, paths, chunksize=64):
+                for reg, h in h_list:
+                    unique_handles.setdefault(h, reg)
+    else:
+        for p in paths:
+            for reg, h in _extract_s2ma_handles_from_path(p):
+                unique_handles.setdefault(h, reg)
+
+    tasks = [(reg, h, shared_cache) for h, reg in unique_handles.items()]
+    counts = {"unique": len(tasks), "downloaded": 0, "cached": 0, "failed": 0}
+    if tasks:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+            for st in pool.map(_download_one_s2ma, tasks):
+                counts[st] = counts.get(st, 0) + 1
+    dt = time.perf_counter() - t0
+    print(
+        f"[prepare] s2ma depot cache ({dt:.1f}s): unique={counts['unique']} | "
+        f"downloaded={counts['downloaded']} | cached={counts['cached']} | failed={counts['failed']}"
+    )
+    return counts
+
+
 def parse_replay_metadata_bytes(replay_bytes: bytes) -> dict[str, Any] | None:
     """Extracts map title, base_build, game_version, and player races via pure-Python MPQ."""
     try:
@@ -407,10 +534,12 @@ def _decode_batch_pysc2(
                                 replay_data=replay_data,
                                 options=iface,
                                 observed_player_id=player_id,
-                                disable_fog=False,
                             )
-                            if map_data is not None:
-                                req.map_data = map_data
+                            # SC2 4.0+ supports disable_fog and map_data override; 3.16.1 resolves directly via Battle.net/Cache/*.s2ma
+                            if base_build is None or base_build >= 59587:
+                                req.disable_fog = False
+                                if map_data is not None and not entry.get("_use_s2ma_cache", False):
+                                    req.map_data = map_data
                             controller.start_replay(req)
 
                             game_info = controller.game_info()
@@ -500,6 +629,7 @@ def _audit_entry_for_pysc2(
     map_index: dict[str, Path],
     installed_builds: dict[int, Path] | set[int],
     allow_version_fallback: bool,
+    use_s2ma_cache: bool = True,
 ) -> tuple[str, dict[str, Any]]:
     """Fast pure-Python pre-flight check using MPQ metadata (no SC2 binary launched)."""
     rp = Path(entry["path"])
@@ -539,7 +669,7 @@ def _audit_entry_for_pysc2(
         }
 
     matched_map = match_local_map(map_name, map_index)
-    if matched_map is None:
+    if matched_map is None and not use_s2ma_cache:
         return "missing_map", {
             "ver_label": ver_label,
             "base_build": base_build,
@@ -549,7 +679,8 @@ def _audit_entry_for_pysc2(
     enriched = dict(entry)
     enriched["_base_build"] = base_build
     enriched["_game_version"] = game_version
-    enriched["_local_map_path"] = str(matched_map)
+    enriched["_local_map_path"] = str(matched_map) if matched_map is not None else None
+    enriched["_use_s2ma_cache"] = bool(use_s2ma_cache)
     enriched["_player_races"] = player_races
     return "ready", enriched
 
@@ -576,6 +707,11 @@ def main() -> None:
         "--allow-version-fallback",
         action="store_true",
         help="Attempt to decode replays even if BaseBuild does not match installed SC2 binary",
+    )
+    parser.add_argument(
+        "--no-s2ma-cache",
+        action="store_true",
+        help="Disable automatic Blizzard Classic Depot .s2ma cache seeding (rely solely on local .SC2Map files)",
     )
     args = parser.parse_args()
 
@@ -630,9 +766,10 @@ def main() -> None:
         missing_build_counts: collections.Counter[int] = collections.Counter()
         missing_map_counts: collections.Counter[str] = collections.Counter()
 
+        use_s2ma = not args.no_s2ma_cache
         for entry in entries:
             status, payload = _audit_entry_for_pysc2(
-                entry, map_index, installed_builds, args.allow_version_fallback
+                entry, map_index, installed_builds, args.allow_version_fallback, use_s2ma_cache=use_s2ma
             )
             if status == "ready":
                 bb = payload.get("_base_build")
@@ -685,6 +822,11 @@ def main() -> None:
 
         if args.inspect_only:
             return
+
+        all_ready = [e for grp in ready_by_build.values() for e in grp]
+        if use_s2ma and all_ready:
+            shared_cache = ensure_shared_s2ma_cache_links(sc2_path, list(installed_builds.values()))
+            seed_s2ma_cache_for_entries(all_ready, shared_cache)
 
         default_root = next(iter(installed_builds.values()), sc2_path)
         for bb, group in sorted(ready_by_build.items(), key=lambda kv: (kv[0] or 0), reverse=True):
