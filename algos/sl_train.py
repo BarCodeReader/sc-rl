@@ -66,6 +66,25 @@ def _collate_cpu(batch: list) -> object:
     return collate_sequence_batch(batch, device="cpu")
 
 
+class _SLDDPWrapper(torch.nn.Module):
+    """Returns a flat dict of tensors so PyTorch DDP find_unused_parameters traverses outputs cleanly."""
+
+    def __init__(self, model: torch.nn.Module) -> None:
+        super().__init__()
+        self.model = model
+
+    def forward(self, seq: object, given_actions: object) -> dict[str, torch.Tensor]:
+        out = self.model(seq, given_actions=given_actions, compute_values=False)
+        return {
+            "total_log_prob": out.policy.total_log_prob,
+            "moe_aux_loss": out.moe_aux_loss,
+            "action_type_log_prob": out.policy.head_log_probs["action_type"].detach(),
+            "balance_loss": out.moe_metrics.balance_loss.detach(),
+            "z_loss": out.moe_metrics.z_loss.detach(),
+            "expert_usage": out.moe_metrics.expert_usage.detach(),
+        }
+
+
 def _cosine_lr(step: int, warmup_steps: int, total_steps: int, base_lr: float, min_lr: float) -> float:
     if step < warmup_steps:
         return base_lr * float(step + 1) / float(max(1, warmup_steps))
@@ -127,17 +146,22 @@ def main() -> None:
     )
 
     model = SCMoEFormer(cfg).to(device)
+    # Critic head is unused during SL behavior cloning; freeze it so DDP excludes it from reduction buckets.
+    for p in model.critic.parameters():
+        p.requires_grad_(False)
+
     if args.compile and hasattr(torch, "compile") and device.type == "cuda":
         model = torch.compile(model)  # type: ignore[assignment]
 
+    sl_module: torch.nn.Module = _SLDDPWrapper(model)
     if world_size > 1:
         ddp_model: torch.nn.Module = DDP(
-            model,
+            sl_module,
             device_ids=[local_rank] if device.type == "cuda" else None,
-            find_unused_parameters=True,  # Sparse MoE routed experts may skip unused slots per step
+            find_unused_parameters=True,  # Sparse MoE routed/race experts may skip unused slots per step
         )
     else:
-        ddp_model = model
+        ddp_model = sl_module
 
     raw_model: SCMoEFormer = model._orig_mod if hasattr(model, "_orig_mod") else model  # type: ignore[assignment]
     optimizer = torch.optim.AdamW(
@@ -221,8 +245,8 @@ def main() -> None:
                 optimizer.zero_grad(set_to_none=True)
                 with torch.amp.autocast(device_type=device.type if device.type in ("cuda", "cpu") else "cpu", dtype=torch.bfloat16, enabled=use_bf16):
                     out = ddp_model(seq, given_actions=act)
-                    bc_loss = -out.policy.total_log_prob.mean()
-                    loss = bc_loss + out.moe_aux_loss
+                    bc_loss = -out["total_log_prob"].mean()
+                    loss = bc_loss + out["moe_aux_loss"]
 
                 if not torch.isfinite(loss):
                     msg = f"Non-finite SL loss detected at step {step}: loss={loss.item()}"
@@ -240,19 +264,19 @@ def main() -> None:
                     dt = max(1e-6, time.perf_counter() - t_window)
                     sps = agent_steps_window / dt
                     # Proxy top-1 probability on action_type from exp(log_prob)
-                    approx_acc = float(torch.exp(out.policy.head_log_probs["action_type"]).mean().item())
+                    approx_acc = float(torch.exp(out["action_type_log_prob"]).mean().item())
                     metrics = {
                         "step": step,
                         "total_steps": args.max_steps,
                         "loss": round(float(loss.item()), 4),
                         "bc_loss": round(float(bc_loss.item()), 4),
-                        "moe_balance_loss": round(float(out.moe_metrics.balance_loss.item()), 4),
-                        "moe_z_loss": round(float(out.moe_metrics.z_loss.item()), 4),
+                        "moe_balance_loss": round(float(out["balance_loss"].item()), 4),
+                        "moe_z_loss": round(float(out["z_loss"].item()), 4),
                         "acc_action_type": round(approx_acc, 4),
                         "grad_norm": round(grad_norm, 3),
                         "lr": round(lr_now, 7),
                         "steps_per_sec": round(sps, 1),
-                        "moe_usage": [round(float(v), 3) for v in out.moe_metrics.expert_usage.cpu().tolist()],
+                        "moe_usage": [round(float(v), 3) for v in out["expert_usage"].cpu().tolist()],
                     }
                     print(
                         f"[SL {step:>6d}/{args.max_steps}] loss={metrics['loss']:.4f} "

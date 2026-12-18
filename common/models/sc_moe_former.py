@@ -187,15 +187,22 @@ class SCMoEFormer(nn.Module):
         seq: SequenceInput,
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
+        compute_values: bool = True,
     ) -> ModelForwardResult:
         """Standard nn.Module.forward entry point so PyTorch DDP hooks trigger properly."""
-        return self.forward_sequence(seq, given_actions=given_actions, deterministic=deterministic)
+        return self.forward_sequence(
+            seq,
+            given_actions=given_actions,
+            deterministic=deterministic,
+            compute_values=compute_values,
+        )
 
     def forward_sequence(
         self,
         seq: SequenceInput,
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
+        compute_values: bool = True,
     ) -> ModelForwardResult:
         """100% parallel forward over (B, T, ...) trajectories for SL and RL Learner."""
         b, t_steps = seq.scalar.shape[:2]
@@ -233,8 +240,11 @@ class SCMoEFormer(nn.Module):
             deterministic=deterministic,
         )
 
-        priv_flat = seq.privileged_state.reshape(n_flat, -1) if seq.privileged_state is not None else None
-        values = self.critic(moe_ctx, matchup_flat, privileged_state=priv_flat).view(b, t_steps)
+        if compute_values:
+            priv_flat = seq.privileged_state.reshape(n_flat, -1) if seq.privileged_state is not None else None
+            values = self.critic(moe_ctx, matchup_flat, privileged_state=priv_flat).view(b, t_steps)
+        else:
+            values = torch.zeros((b, t_steps), device=seq.scalar.device, dtype=torch.float32)
 
         return ModelForwardResult(
             policy=policy_out,
