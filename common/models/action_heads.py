@@ -57,6 +57,14 @@ class PolicyOutput:
     entropy: torch.Tensor  # (N,) FP32
 
 
+def _ensure_given_legal(mask: torch.Tensor | None, given: torch.Tensor | None) -> torch.Tensor | None:
+    """During teacher-forcing (SL), guarantees observed replay indices are unmasked to avoid -1e9 loss."""
+    if mask is None or given is None:
+        return mask
+    idx = given.long().clamp(0, mask.shape[-1] - 1).unsqueeze(-1)
+    return mask.scatter(-1, idx, True)
+
+
 def _masked_categorical(logits: torch.Tensor, mask: torch.Tensor | None) -> torch.distributions.Categorical:
     """Builds a numerically safe FP32 Categorical distribution with legal-action masking."""
     logits_f = logits.float()
@@ -177,7 +185,10 @@ class AutoregressiveActionDecoder(nn.Module):
 
         # 1. Action Type
         h_type = self._decode_state(ar_state, policy_ctx)
-        dist_type = _masked_categorical(self.action_type_head(h_type), masks.action_type)
+        type_mask = _ensure_given_legal(
+            masks.action_type, given_actions.action_type if given_actions is not None else None
+        )
+        dist_type = _masked_categorical(self.action_type_head(h_type), type_mask)
         if given_actions is not None:
             a_type = given_actions.action_type
         elif deterministic:
@@ -242,8 +253,12 @@ class AutoregressiveActionDecoder(nn.Module):
             # EOF is always legal after k >= 1, or at k == 0 if no selectable units exist
             eof_ok = torch.ones((n_batch, 1), dtype=torch.bool, device=device)
             if k == 0:
-                eof_ok = (~avail_units.any(dim=-1, keepdim=True))
+                eof_ok = ~avail_units.any(dim=-1, keepdim=True)
+                if given_actions is not None:
+                    eof_ok = eof_ok | (given_actions.selected_units[:, 0:1] == eof_idx)
             step_mask = torch.cat([avail_units, eof_ok], dim=1)
+            if given_actions is not None:
+                step_mask = _ensure_given_legal(step_mask, given_actions.selected_units[:, k])
             dist_k = _masked_categorical(logits_k, step_mask)
 
             if given_actions is not None:
@@ -288,7 +303,10 @@ class AutoregressiveActionDecoder(nn.Module):
         q_tgt = self.tgt_query_proj(h_tgt).float()
         k_tgt = self.tgt_key_proj(entity_emb).float()
         logits_tgt = torch.einsum("nd,nmd->nm", q_tgt, k_tgt) * self.scale
-        dist_tgt = _masked_categorical(logits_tgt, masks.target_unit)
+        tgt_mask = _ensure_given_legal(
+            masks.target_unit, given_actions.target_unit if given_actions is not None else None
+        )
+        dist_tgt = _masked_categorical(logits_tgt, tgt_mask)
         if given_actions is not None:
             a_tgt = given_actions.target_unit
         elif deterministic:
@@ -304,7 +322,10 @@ class AutoregressiveActionDecoder(nn.Module):
         q_xy = self.xy_coarse_query(h_xy).float()
         k_xy = self.xy_coarse_key(spatial_emb).float()
         logits_coarse = torch.einsum("nd,nmd->nm", q_xy, k_xy) * self.scale  # (N, g*g)
-        dist_coarse = _masked_categorical(logits_coarse, masks.target_xy_coarse)
+        xy_mask = _ensure_given_legal(
+            masks.target_xy_coarse, given_actions.target_xy_coarse if given_actions is not None else None
+        )
+        dist_coarse = _masked_categorical(logits_coarse, xy_mask)
         if given_actions is not None:
             a_coarse = given_actions.target_xy_coarse
         elif deterministic:

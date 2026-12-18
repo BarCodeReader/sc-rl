@@ -25,6 +25,7 @@ class MoEMetrics:
     balance_loss: torch.Tensor
     z_loss: torch.Tensor
     expert_usage: torch.Tensor  # (num_routed,) fraction of steps routed to each expert
+    router_probs: torch.Tensor | None = None  # (N, num_routed) detached FP32 per-step routing probs
 
 
 class RaceConditionedExperts(nn.Module):
@@ -55,17 +56,12 @@ class RaceConditionedExperts(nn.Module):
                 raise ValueError(f"Model pruned to race {self.pruned_race}, received races {self_race.unique().tolist()}")
             return x + self.experts[0](h)
 
-        # Fast path when entire batch shares one race (e.g., grouped inference)
-        first_race = int(self_race[0].item())
-        if torch.all(self_race == first_race):
-            return x + self.experts[first_race](h)
-
-        # Mixed-race batch dispatch
+        # Branchless compile-friendly dispatch over the 3 race experts (no .item() graph break)
+        race_oh = F.one_hot(self_race.long(), num_classes=self.num_races).to(h.dtype)
         delta = torch.zeros_like(h)
-        for race_id in range(self.num_races):
-            idx = (self_race == race_id).nonzero(as_tuple=False).squeeze(-1)
-            if idx.numel() > 0:
-                delta[idx] = self.experts[race_id](h[idx]).to(delta.dtype)
+        for race_id, expert in enumerate(self.experts):
+            w = race_oh[:, race_id].view(-1, 1, 1)
+            delta = delta + expert(h).to(delta.dtype) * w
         return x + delta
 
 
@@ -149,5 +145,6 @@ class StrategyMoELayer(nn.Module):
             balance_loss=balance_loss,
             z_loss=z_loss,
             expert_usage=expert_usage.detach(),
+            router_probs=router_probs.detach(),
         )
         return out, metrics
