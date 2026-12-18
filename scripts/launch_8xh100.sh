@@ -62,15 +62,25 @@ case "${MODE}" in
     echo "=== [download] Downloading Verified SC2ReSet Pro Tournament Replay Packs & Building Manifest ==="
     python scripts/download_replays.py \
       --source "${REPLAY_SOURCE:-sc2reset-hf}" \
-      --years "${REPLAY_YEARS:-2019,2020}" \
+      --years "${REPLAY_YEARS:-2019}" \
       --max-packs "${MAX_PACKS:-10}" \
       --out-dir "${RAW_REPLAY_DIR:-data/raw_replays}" \
       --manifest "${MANIFEST_PATH:-data/manifest.jsonl}" \
       --min-mmr "${MIN_MMR:-4200}"
     ;;
 
+  inspect)
+    echo "=== [inspect] Fast MPQ Audit of Replays vs Installed SC2 Versions & Maps ==="
+    python scripts/prepare_dataset.py \
+      --manifest "${MANIFEST_PATH:-data/manifest.jsonl}" \
+      --out-dir "${SHARD_DIR}" \
+      --config configs/base.yaml \
+      --backend pysc2 \
+      --inspect-only
+    ;;
+
   prepare)
-    echo "=== [prepare] 160-Core Parallel Decode -> ${SHARD_DIR} ==="
+    echo "=== [prepare] Parallel SC2 Decode (map_data override) -> ${SHARD_DIR} ==="
     python scripts/prepare_dataset.py \
       --manifest "${MANIFEST_PATH:-data/manifest.jsonl}" \
       --out-dir "${SHARD_DIR}" \
@@ -112,7 +122,7 @@ case "${MODE}" in
     ;;
 
   *)
-    echo "Unknown mode: ${MODE}. Use one of: smoke | download | prepare | sl | rl"
+    echo "Unknown mode: ${MODE}. Use one of: smoke | download | inspect | prepare | sl | rl"
     exit 1
     ;;
 esac

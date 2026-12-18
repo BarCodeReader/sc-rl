@@ -3,17 +3,19 @@
 Verified public replay sources:
 1. `sc2reset-hf` (DEFAULT): Kaszanas/SC2ReSet on Hugging Face (71 pro tournament .SC2Replay packs:
    IEM Katowice, WCS, DreamHack, GSL, HomeStory Cup — 6500+ MMR All-Race pro replays, zero password).
-   Respects `HF_ENDPOINT` env var for fast mirrors.
+   Defaults to `--years 2019` to match Blizzard's official Linux headless SC2 binaries (4.8.2–4.10.0)
+   and official Ladder2018/2019 map packs. Respects `HF_ENDPOINT` env var for fast mirrors.
 2. `sc2reset-zenodo`: Official Zenodo archive of SC2ReSet (DOI 10.5281/zenodo.5575797, 57 packs).
-3. `local`: Scan an existing directory of .SC2Replay files (e.g. Blizzard Battle.net Replay API dumps
-   or AI Arena public replay packs).
+3. `local`: Scan an existing directory of .SC2Replay files.
 4. `synthetic`: Generate a balanced All-Race synthetic manifest for instant end-to-end smoke tests.
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -71,7 +73,7 @@ def _list_sc2reset_hf(year_prefixes: list[str], max_packs: int | None) -> list[t
     files = [s["rfilename"] for s in meta.get("siblings", []) if s.get("rfilename", "").endswith(".zip")]
     if year_prefixes:
         files = [f for f in files if any(f.startswith(y) for y in year_prefixes)]
-    files.sort(reverse=True)  # Prefer newer tournaments first
+    files.sort(reverse=True)
     if max_packs is not None:
         files = files[:max_packs]
     return [(f, f"{hf_base}/datasets/{HF_DATASET_ID}/resolve/main/{f}") for f in files]
@@ -88,6 +90,17 @@ def _list_sc2reset_zenodo(year_prefixes: list[str], max_packs: int | None) -> li
     return items
 
 
+def _normalize_race_label(raw: Any) -> str:
+    s = str(raw or "").strip().lower()
+    if s.startswith("z"):
+        return "Zerg"
+    if s.startswith("t"):
+        return "Terran"
+    if s.startswith("p"):
+        return "Protoss"
+    return "Unknown"
+
+
 def _inspect_replay_header(replay_path: Path) -> dict[str, Any]:
     meta: dict[str, Any] = {
         "path": str(replay_path.resolve()),
@@ -97,13 +110,50 @@ def _inspect_replay_header(replay_path: Path) -> dict[str, Any]:
         "races": None,
         "map_name": None,
         "duration_sec": None,
+        "game_version": None,
+        "base_build": None,
+        "data_version": None,
     }
+    # Fast path: pure-Python MPQ read of replay.gamemetadata.json via mpyq (bundled with pysc2)
+    try:
+        import mpyq  # type: ignore[import-not-found]
+
+        archive = mpyq.MPQArchive(io.BytesIO(replay_path.read_bytes()))
+        raw_json = archive.read_file(b"replay.gamemetadata.json")
+        if raw_json:
+            gm = json.loads(raw_json.decode("utf-8"))
+            meta["map_name"] = gm.get("Title")
+            gv = str(gm.get("GameVersion") or "")
+            if gv:
+                meta["game_version"] = ".".join(gv.split(".")[:3])
+            bb = str(gm.get("BaseBuild") or "")
+            if bb.startswith("Base") and bb[4:].isdigit():
+                meta["base_build"] = int(bb[4:])
+            elif gv and gv.split(".")[-1].isdigit():
+                meta["base_build"] = int(gv.split(".")[-1])
+            meta["data_version"] = gm.get("DataVersion")
+            if gm.get("Duration") is not None:
+                meta["duration_sec"] = int(gm["Duration"])
+            players = gm.get("Players") or []
+            if len(players) == 2:
+                players_sorted = sorted(players, key=lambda p: int(p.get("PlayerID", 0)))
+                meta["races"] = [
+                    _normalize_race_label(p.get("AssignedRace") or p.get("SelectedRace"))
+                    for p in players_sorted
+                ]
+                mmrs = [int(p.get("MMR") or 0) for p in players_sorted if int(p.get("MMR") or 0) > 0]
+                meta["mmr"] = min(mmrs) if mmrs else None
+            return meta
+    except Exception:
+        pass
+
+    # Fallback: sc2reader if installed
     try:
         import sc2reader  # type: ignore[import-not-found]
 
         rep = sc2reader.load_replay(str(replay_path), load_level=2)
         if len(rep.players) == 2:
-            races = [getattr(p, "play_race", "Unknown") for p in rep.players]
+            races = [_normalize_race_label(getattr(p, "play_race", "Unknown")) for p in rep.players]
             mmrs = [getattr(p, "init_data", {}).get("scaled_rating", 0) or 0 for p in rep.players]
             meta["races"] = races
             meta["mmr"] = min(mmrs) if mmrs else None
@@ -125,6 +175,7 @@ def build_manifest_from_dir(
     kept: list[dict[str, Any]] = []
     skipped_mmr = 0
     skipped_short = 0
+    version_counts: dict[str, int] = collections.Counter()
 
     for rp in replays:
         if max_replays is not None and len(kept) >= max_replays:
@@ -140,6 +191,9 @@ def build_manifest_from_dir(
             skipped_short += 1
             continue
         kept.append(info)
+        if info.get("game_version") or info.get("base_build"):
+            key = f"{info.get('game_version') or '?'}(Base{info.get('base_build') or '?'})"
+            version_counts[key] += 1
 
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     with manifest_path.open("w", encoding="utf-8") as f:
@@ -151,6 +205,7 @@ def build_manifest_from_dir(
         "kept": len(kept),
         "skipped_mmr": skipped_mmr,
         "skipped_short": skipped_short,
+        "top_versions": dict(version_counts.most_common(10)),
         "manifest_path": str(manifest_path),
     }
     print(f"[manifest] {json.dumps(stats, ensure_ascii=False)}")
@@ -196,8 +251,8 @@ def main() -> None:
     parser.add_argument(
         "--years",
         type=str,
-        default="2019,2020",
-        help="Comma-separated tournament years to fetch from SC2ReSet (2019,2020 match SC2 4.8-4.10 era; empty=all)",
+        default="2019",
+        help="Comma-separated tournament years to fetch from SC2ReSet (2019 matches Linux SC2 4.8-4.10; empty=all)",
     )
     parser.add_argument("--max-packs", type=int, default=10, help="Max tournament zip packs to download (0=all)")
     parser.add_argument("--custom-url", type=str, default="", help="Custom zip URL when --source custom")

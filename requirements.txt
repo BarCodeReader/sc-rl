@@ -19,6 +19,7 @@ imageio-ffmpeg>=0.4.9
 # pysc2>=4.0.0
 # burnysc2>=6.5.0
 # s2clientprotocol>=5.0.0
+# mpyq>=0.2.5
 
 # Deployment & Distillation (Phase 3 AI Arena CPU export)
 # onnx>=1.16.0

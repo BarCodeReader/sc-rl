@@ -22,6 +22,14 @@ from algos.rl_losses import (
 )
 from common.telemetry import build_lark_card
 from data.shard_dataset import InRAMShardDataset, collate_sequence_batch
+from envs.protocol import Race
+from scripts.prepare_dataset import (
+    _audit_entry_for_pysc2,
+    build_local_map_index,
+    discover_installed_sc2_builds,
+    match_local_map,
+    race_from_str,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -88,6 +96,92 @@ class TestPhase1And2Pipeline(unittest.TestCase):
         parsed = json.loads(payload_str)
         self.assertEqual(parsed["step"], 50)
         self.assertAlmostEqual(parsed["loss"], 2.345)
+
+    def test_map_matching_and_replay_preflight_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sc2_root = Path(tmp) / "StarCraftII"
+            maps_dir = sc2_root / "Maps" / "Ladder2019Season3"
+            maps_dir.mkdir(parents=True)
+            (sc2_root / "Versions" / "Base75689").mkdir(parents=True)
+            (sc2_root / "Versions" / "Base75689" / "SC2_x64").write_bytes(b"")
+            (sc2_root / "Versions" / "Base75025").mkdir(parents=True)
+            (sc2_root / "Versions" / "Base75025" / "SC2_x64").write_bytes(b"")
+
+            sample_files = [
+                "AcropolisLE.SC2Map",
+                "KingsCoveLE.SC2Map",
+                "TurboCruise84LE.SC2Map",
+                "WintersGateLE.SC2Map",
+                "WorldofSleepersLE.SC2Map",
+                "DiscoBloodbathLE.SC2Map",
+                "CyberForestLE.SC2Map",
+                "TritonLE.SC2Map",
+                "ThunderbirdLE.SC2Map",
+            ]
+            for fn in sample_files:
+                (maps_dir / fn).write_bytes(b"dummy_map")
+
+            builds = discover_installed_sc2_builds(sc2_root)
+            self.assertEqual(builds, {75689, 75025})
+
+            idx = build_local_map_index(sc2_root)
+            self.assertEqual(match_local_map("Acropolis LE", idx).name, "AcropolisLE.SC2Map")
+            self.assertEqual(match_local_map("King's Cove LE", idx).name, "KingsCoveLE.SC2Map")
+            self.assertEqual(match_local_map("Turbo Cruise '84 LE", idx).name, "TurboCruise84LE.SC2Map")
+            self.assertEqual(match_local_map("Winter's Gate LE", idx).name, "WintersGateLE.SC2Map")
+            self.assertEqual(match_local_map("World of Sleepers LE", idx).name, "WorldofSleepersLE.SC2Map")
+            self.assertEqual(match_local_map("Disco Bloodbath LE", idx).name, "DiscoBloodbathLE.SC2Map")
+            self.assertIsNone(match_local_map("Eternal Empire LE", idx))
+
+            self.assertEqual(race_from_str("Terr"), Race.TERRAN)
+            self.assertEqual(race_from_str("Prot"), Race.PROTOSS)
+            self.assertEqual(race_from_str("Zerg"), Race.ZERG)
+
+            fake_rep = Path(tmp) / "match.SC2Replay"
+            fake_rep.write_bytes(b"dummy")
+            st_ok, pay_ok = _audit_entry_for_pysc2(
+                {
+                    "path": str(fake_rep),
+                    "base_build": 75689,
+                    "game_version": "4.10.0",
+                    "map_name": "Acropolis LE",
+                    "races": ["Zerg", "Terr"],
+                },
+                idx,
+                builds,
+                allow_version_fallback=False,
+            )
+            self.assertEqual(st_ok, "ready")
+            self.assertTrue(pay_ok["_local_map_path"].endswith("AcropolisLE.SC2Map"))
+            self.assertEqual(pay_ok["_player_races"], [int(Race.ZERG), int(Race.TERRAN)])
+
+            st_ver, _ = _audit_entry_for_pysc2(
+                {
+                    "path": str(fake_rep),
+                    "base_build": 80949,
+                    "game_version": "5.0.0",
+                    "map_name": "Acropolis LE",
+                    "races": ["Zerg", "Prot"],
+                },
+                idx,
+                builds,
+                allow_version_fallback=False,
+            )
+            self.assertEqual(st_ver, "version_mismatch")
+
+            st_map, _ = _audit_entry_for_pysc2(
+                {
+                    "path": str(fake_rep),
+                    "base_build": 75689,
+                    "game_version": "4.10.0",
+                    "map_name": "Nonexistent Map LE",
+                    "races": ["Zerg", "Prot"],
+                },
+                idx,
+                builds,
+                allow_version_fallback=False,
+            )
+            self.assertEqual(st_map, "missing_map")
 
     def test_end_to_end_download_prepare_sl_and_rl_smoke(self) -> None:
         """Runs the actual CLI scripts end-to-end in a temp dir: download -> prepare -> SL -> RL."""

@@ -1,9 +1,10 @@
 """160-Core Parallel Replay Decoder & LZ4 Shard Preparation Script for 8xH100 + 1.6TB RAM.
 
-Reads `manifest.jsonl` produced by `scripts/download_replays.py`, decodes real `.SC2Replay`
-files through headless Linux SC2.4.10 using `envs.raw_extractor.RawSC2Extractor`, gracefully
-skips patch-incompatible replays while reporting exact skip-reason breakdown, and writes
-compressed LZ4 trajectory shards + `index.json` ready for `/dev/shm` 8xH100 DDP training.
+Reads `manifest.jsonl` produced by `scripts/download_replays.py`, audits replays in pure Python
+via MPQ (`replay.gamemetadata.json`), matches each replay's map name against local `.SC2Map`
+archives under `$SC2PATH/Maps/`, and passes `map_data` directly into `RequestStartReplay` —
+completely bypassing `controller.replay_info()` and headless Linux `Battle.net/Cache/*.s2ma`
+lookup failures. Supports multiple installed SC2 `Versions/Base*` builds automatically.
 """
 
 from __future__ import annotations
@@ -11,10 +12,13 @@ from __future__ import annotations
 import argparse
 import collections
 import concurrent.futures
+import io
 import json
 import os
+import re
 import sys
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +33,47 @@ from data.shard_dataset import make_synthetic_episode, write_shard
 from envs.protocol import Race
 from envs.raw_extractor import RawSC2Extractor
 
+# Official Blizzard Linux headless SC2 builds (from Blizzard/s2client-proto + pysc2 lib.VERSIONS)
+BASE_BUILD_TO_LINUX_PKG: dict[int, str] = {
+    55958: "3.16.1",
+    56787: "3.17",
+    59587: "4.0.2",
+    60321: "4.1.2.60604_2018_05_16",
+    67926: "4.6.1.68195",
+    69232: "4.6.2.69232",
+    70154: "4.7.1",
+    71663: "4.8.2",
+    72282: "4.8.3",
+    73286: "4.8.4",
+    73620: "4.8.6",
+    74071: "4.9.0",
+    74456: "4.9.1",
+    74741: "4.9.2",
+    75025: "4.9.3",
+    75689: "4.10",
+}
+
+BASE_BUILD_TO_PYSC2_VER: dict[int, str] = {
+    55958: "3.16.1",
+    56787: "3.17.0",
+    59587: "4.0.2",
+    60321: "4.1.2",
+    67926: "4.6.1",
+    69232: "4.6.2",
+    70154: "4.7.1",
+    71663: "4.8.2",
+    72282: "4.8.3",
+    73286: "4.8.4",
+    73620: "4.8.6",
+    74071: "4.9.0",
+    74456: "4.9.1",
+    74741: "4.9.2",
+    75025: "4.9.3",
+    75689: "4.10.0",
+}
+
+_MAP_SUFFIX_RE = re.compile(r"(ladderedition|ladder|edition|aie|wcs|gsl|le|te|pro|tl)+$")
+
 
 def _ensure_absl_flags_parsed() -> None:
     """pysc2 accesses absl.flags.FLAGS inside run_configs.get(); parse once per worker."""
@@ -41,20 +86,154 @@ def _ensure_absl_flags_parsed() -> None:
         pass
 
 
+def race_from_str(raw: Any) -> Race:
+    s = str(raw or "").strip().lower()
+    if s.startswith("z"):
+        return Race.ZERG
+    if s.startswith("t"):
+        return Race.TERRAN
+    if s.startswith("p"):
+        return Race.PROTOSS
+    return Race.ZERG
+
+
+def normalize_map_name(name: str) -> tuple[str, str]:
+    """Returns (full_alnum_key, suffix_stripped_key) for fuzzy SC2 map matching."""
+    ascii_str = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
+    full_key = re.sub(r"[^a-z0-9]+", "", ascii_str.lower())
+    stem_key = _MAP_SUFFIX_RE.sub("", full_key) or full_key
+    return full_key, stem_key
+
+
+def build_local_map_index(sc2_path: Path, extra_maps_dir: Path | None = None) -> dict[str, Path]:
+    """Scans `$SC2PATH/Maps` (and optional extra dir) for all `.SC2Map` files."""
+    index: dict[str, Path] = {}
+    roots = [sc2_path / "Maps"]
+    if extra_maps_dir is not None:
+        roots.append(extra_maps_dir)
+
+    for root in roots:
+        if not root.exists():
+            continue
+        for p in sorted(root.rglob("*")):
+            if p.is_file() and p.suffix.lower() == ".sc2map":
+                full_key, stem_key = normalize_map_name(p.stem)
+                if full_key:
+                    index.setdefault(full_key, p)
+                if stem_key:
+                    index.setdefault(stem_key, p)
+    return index
+
+
+def match_local_map(map_title: str | None, map_index: dict[str, Path]) -> Path | None:
+    """Matches a replay's `Title` (e.g. 'Acropolis LE', \"King's Cove LE\") to a local `.SC2Map`."""
+    if not map_title or not map_index:
+        return None
+    full_key, stem_key = normalize_map_name(map_title)
+    if full_key in map_index:
+        return map_index[full_key]
+    if stem_key in map_index:
+        return map_index[stem_key]
+    if len(stem_key) >= 6:
+        candidates = [
+            path
+            for key, path in map_index.items()
+            if len(key) >= 6 and (stem_key in key or key in stem_key)
+        ]
+        # Deduplicate paths; accept if unambiguous
+        unique_paths = list(dict.fromkeys(candidates))
+        if len(unique_paths) == 1:
+            return unique_paths[0]
+    return None
+
+
+def discover_installed_sc2_builds(sc2_path: Path) -> set[int]:
+    """Returns the set of installed `BaseXXXXX` integer build numbers under `$SC2PATH/Versions`."""
+    builds: set[int] = set()
+    versions_dir = sc2_path / "Versions"
+    if not versions_dir.exists():
+        return builds
+    for child in versions_dir.iterdir():
+        if child.is_dir() and child.name.startswith("Base") and child.name[4:].isdigit():
+            if (child / "SC2_x64").exists() or (child / "SC2.app").exists():
+                builds.add(int(child.name[4:]))
+    # Fallback for non-standard layouts or tests where SC2_x64 binary isn't created
+    if not builds:
+        for child in versions_dir.iterdir():
+            if child.is_dir() and child.name.startswith("Base") and child.name[4:].isdigit():
+                builds.add(int(child.name[4:]))
+    return builds
+
+
+def parse_replay_metadata_bytes(replay_bytes: bytes) -> dict[str, Any] | None:
+    """Extracts map title, base_build, game_version, and player races via pure-Python MPQ."""
+    try:
+        import mpyq  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    try:
+        archive = mpyq.MPQArchive(io.BytesIO(replay_bytes))
+        raw_json = archive.read_file(b"replay.gamemetadata.json")
+        if not raw_json:
+            return None
+        gm = json.loads(raw_json.decode("utf-8"))
+    except Exception:
+        return None
+
+    gv_raw = str(gm.get("GameVersion") or "")
+    game_version = ".".join(gv_raw.split(".")[:3]) if gv_raw else ""
+    bb_raw = str(gm.get("BaseBuild") or "")
+    base_build: int | None = None
+    if bb_raw.startswith("Base") and bb_raw[4:].isdigit():
+        base_build = int(bb_raw[4:])
+    elif gv_raw and gv_raw.split(".")[-1].isdigit():
+        base_build = int(gv_raw.split(".")[-1])
+
+    players_raw = gm.get("Players") or []
+    players_sorted = sorted(players_raw, key=lambda p: int(p.get("PlayerID", 0)))
+    player_races = [
+        (int(p.get("PlayerID", idx + 1)), int(race_from_str(p.get("AssignedRace") or p.get("SelectedRace"))))
+        for idx, p in enumerate(players_sorted)
+    ]
+    return {
+        "title": gm.get("Title"),
+        "game_version": game_version,
+        "base_build": base_build,
+        "data_version": gm.get("DataVersion"),
+        "duration": gm.get("Duration"),
+        "players": player_races,
+    }
+
+
 def _stack_step_dicts(steps: list[dict[str, np.ndarray]]) -> dict[str, np.ndarray]:
     keys = steps[0].keys()
     return {k: np.stack([s[k] for s in steps], axis=0) for k in keys}
 
 
+def _get_run_config_for_build(base_build: int | None, installed_builds: set[int]) -> Any:
+    from pysc2 import run_configs
+
+    if base_build is not None and len(installed_builds) > 1:
+        ver_str = BASE_BUILD_TO_PYSC2_VER.get(base_build)
+        if ver_str:
+            try:
+                return run_configs.get(version=ver_str)
+            except Exception:
+                pass
+    return run_configs.get()
+
+
 def _decode_batch_pysc2(
     entries: list[dict[str, Any]],
+    base_build: int | None,
+    installed_builds: set[int],
     cfg: SCMoEFormerConfig,
     step_mul: int,
     max_steps_per_ep: int,
 ) -> tuple[list[dict[str, np.ndarray]], dict[str, int], list[str]]:
-    """Decodes a batch of replays reusing one headless SC2 process per worker batch (5x faster)."""
+    """Decodes a batch of same-build replays reusing one headless SC2 process & local `map_data`."""
     _ensure_absl_flags_parsed()
-    from pysc2 import run_configs
+    from pysc2.lib import protocol, remote_controller
     from s2clientprotocol import sc2api_pb2 as sc_pb
 
     episodes: list[dict[str, np.ndarray]] = []
@@ -63,11 +242,11 @@ def _decode_batch_pysc2(
 
     def _record_skip(tag: str, detail: str) -> None:
         skip_reasons[tag] += 1
-        if len(sample_errors) < 3:
+        if len(sample_errors) < 5:
             sample_errors.append(f"[{tag}] {detail}")
 
     try:
-        run_cfg = run_configs.get()
+        run_cfg = _get_run_config_for_build(base_build, installed_builds)
     except Exception as exc:
         _record_skip(f"run_cfg:{type(exc).__name__}", str(exc))
         return episodes, dict(skip_reasons), sample_errors
@@ -80,51 +259,74 @@ def _decode_batch_pysc2(
     iface.feature_layer.minimap_resolution.x = cfg.spatial_size
     iface.feature_layer.minimap_resolution.y = cfg.spatial_size
 
-    try:
-        with run_cfg.start(want_rgb=False) as controller:
-            for entry in entries:
-                replay_path = Path(entry["path"])
-                try:
-                    replay_data = run_cfg.replay_data(str(replay_path))
-                    info = controller.replay_info(replay_data)
-                    if info.HasField("error"):
-                        _record_skip("replay_info_error", f"{replay_path.name}: {info.error_details}")
-                        continue
-                    if len(info.player_info) != 2:
-                        _record_skip("not_1v1", replay_path.name)
-                        continue
+    map_cache: dict[str, bytes] = {}
+    idx = 0
+    restarts = 0
+    max_restarts = 3
 
-                    p_races = [race_lookup.get(p.player_info.race_actual, Race.ZERG) for p in info.player_info]
-                    for player_id in (1, 2):
-                        self_race = p_races[player_id - 1]
-                        opp_race = p_races[2 - player_id]
-                        controller.start_replay(
-                            sc_pb.RequestStartReplay(
+    while idx < len(entries) and restarts <= max_restarts:
+        try:
+            with run_cfg.start(want_rgb=False) as controller:
+                while idx < len(entries):
+                    entry = entries[idx]
+                    idx += 1
+                    replay_path = Path(entry["path"])
+                    map_path_str = entry.get("_local_map_path")
+                    try:
+                        replay_data = replay_path.read_bytes()
+                        map_data: bytes | None = None
+                        if map_path_str:
+                            if map_path_str not in map_cache:
+                                map_cache[map_path_str] = Path(map_path_str).read_bytes()
+                            map_data = map_cache[map_path_str]
+
+                        fallback_races = entry.get("_player_races") or [int(Race.ZERG), int(Race.ZERG)]
+                        for player_id in (1, 2):
+                            req = sc_pb.RequestStartReplay(
                                 replay_data=replay_data,
                                 options=iface,
                                 observed_player_id=player_id,
                                 disable_fog=False,
                             )
-                        )
-                        game_info = controller.game_info()
-                        map_w = float(game_info.start_raw.map_size.x or 200)
-                        map_h = float(game_info.start_raw.map_size.y or 200)
-                        extractor = RawSC2Extractor(
-                            cfg, self_race=self_race, opp_race=opp_race, map_w=map_w, map_h=map_h
-                        )
-                        step_dicts: list[dict[str, np.ndarray]] = []
-                        while len(step_dicts) < max_steps_per_ep:
-                            controller.step(step_mul)
-                            obs_resp = controller.observe()
-                            step_dicts.append(extractor.extract_step(obs_resp))
-                            if obs_resp.player_result:
-                                break
-                        if len(step_dicts) >= 32:
-                            episodes.append(_stack_step_dicts(step_dicts))
-                except Exception as exc:
-                    _record_skip(f"replay_err:{type(exc).__name__}", f"{replay_path.name}: {exc}")
-    except Exception as exc:
-        _record_skip(f"sc2_start:{type(exc).__name__}", str(exc))
+                            if map_data is not None:
+                                req.map_data = map_data
+                            controller.start_replay(req)
+
+                            game_info = controller.game_info()
+                            map_w = float(game_info.start_raw.map_size.x or 200)
+                            map_h = float(game_info.start_raw.map_size.y or 200)
+
+                            # Prefer authoritative engine player_info races; fallback to MPQ metadata
+                            p_race_map: dict[int, Race] = {}
+                            for pi in game_info.player_info:
+                                p_race_map[int(pi.player_id)] = race_lookup.get(int(pi.race_actual), Race.ZERG)
+                            self_race = p_race_map.get(player_id, Race(fallback_races[player_id - 1]))
+                            opp_race = p_race_map.get(3 - player_id, Race(fallback_races[2 - player_id]))
+
+                            extractor = RawSC2Extractor(
+                                cfg, self_race=self_race, opp_race=opp_race, map_w=map_w, map_h=map_h
+                            )
+                            step_dicts: list[dict[str, np.ndarray]] = []
+                            while len(step_dicts) < max_steps_per_ep:
+                                controller.step(step_mul)
+                                obs_resp = controller.observe()
+                                step_dicts.append(extractor.extract_step(obs_resp))
+                                if obs_resp.player_result:
+                                    break
+                            if len(step_dicts) >= 32:
+                                episodes.append(_stack_step_dicts(step_dicts))
+                    except remote_controller.RequestError as exc:
+                        # SC2 process stays healthy on RequestError (e.g. missing custom mod); keep going
+                        _record_skip("start_replay_err", f"{replay_path.name}: {exc}")
+                    except (protocol.ConnectionError, protocol.ProtocolError) as exc:
+                        _record_skip(f"sc2_crash:{type(exc).__name__}", f"{replay_path.name}: {exc}")
+                        restarts += 1
+                        break
+                    except Exception as exc:
+                        _record_skip(f"replay_err:{type(exc).__name__}", f"{replay_path.name}: {exc}")
+        except Exception as exc:
+            _record_skip(f"sc2_start:{type(exc).__name__}", str(exc))
+            restarts += 1
 
     return episodes, dict(skip_reasons), sample_errors
 
@@ -132,6 +334,8 @@ def _decode_batch_pysc2(
 def _process_batch(
     shard_id: int,
     entries: list[dict[str, Any]],
+    base_build: int | None,
+    installed_builds: set[int],
     cfg: SCMoEFormerConfig,
     out_dir: Path,
     backend: str,
@@ -153,7 +357,9 @@ def _process_batch(
         skip_reasons: dict[str, int] = {}
         sample_errors: list[str] = []
     else:
-        episodes, skip_reasons, sample_errors = _decode_batch_pysc2(entries, cfg, step_mul, max_steps_per_ep)
+        episodes, skip_reasons, sample_errors = _decode_batch_pysc2(
+            entries, base_build, installed_builds, cfg, step_mul, max_steps_per_ep
+        )
 
     if not episodes:
         return None, skip_reasons, sample_errors
@@ -168,6 +374,65 @@ def _process_batch(
     return meta, skip_reasons, sample_errors
 
 
+def _audit_entry_for_pysc2(
+    entry: dict[str, Any],
+    map_index: dict[str, Path],
+    installed_builds: set[int],
+    allow_version_fallback: bool,
+) -> tuple[str, dict[str, Any]]:
+    """Fast pure-Python pre-flight check using MPQ metadata (no SC2 binary launched)."""
+    rp = Path(entry["path"])
+    if not rp.exists():
+        return "missing_file", {"detail": str(rp)}
+
+    # Reuse manifest metadata if already parsed, otherwise read MPQ directly
+    base_build = entry.get("base_build")
+    game_version = entry.get("game_version")
+    map_name = entry.get("map_name")
+    races_raw = entry.get("races")
+    player_races: list[int] | None = None
+
+    if base_build is None or not map_name or not races_raw:
+        parsed = parse_replay_metadata_bytes(rp.read_bytes())
+        if parsed is None:
+            return "bad_mpq_or_no_mpyq", {"detail": rp.name}
+        base_build = parsed.get("base_build")
+        game_version = parsed.get("game_version") or game_version
+        map_name = parsed.get("title") or map_name
+        players = parsed.get("players") or []
+        if len(players) != 2:
+            return "not_1v1", {"detail": rp.name, "base_build": base_build, "game_version": game_version}
+        player_races = [r for _, r in players]
+    else:
+        if len(races_raw) != 2:
+            return "not_1v1", {"detail": rp.name, "base_build": base_build, "game_version": game_version}
+        player_races = [int(race_from_str(r)) for r in races_raw]
+
+    ver_label = f"{game_version or '?'}(Base{base_build or '?'})"
+    if base_build is not None and base_build not in installed_builds and not allow_version_fallback:
+        return "version_mismatch", {
+            "ver_label": ver_label,
+            "base_build": base_build,
+            "game_version": game_version,
+            "map_name": map_name,
+        }
+
+    matched_map = match_local_map(map_name, map_index)
+    if matched_map is None:
+        return "missing_map", {
+            "ver_label": ver_label,
+            "base_build": base_build,
+            "map_name": map_name or "UNKNOWN",
+        }
+
+    enriched = dict(entry)
+    enriched["_base_build"] = base_build
+    enriched["_game_version"] = game_version
+    enriched["_local_map_path"] = str(matched_map)
+    enriched["_player_races"] = player_races
+    return "ready", enriched
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Parallel Replay Decoder -> LZ4 Shards for 8xH100 SL.")
     parser.add_argument("--manifest", type=Path, required=True, help="Input manifest.jsonl")
@@ -175,30 +440,23 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=Path("configs/base.yaml"))
     parser.add_argument("--arch", choices=["yaml", "base", "tiny"], default="yaml")
     parser.add_argument("--backend", choices=["pysc2", "synthetic"], default="pysc2")
+    parser.add_argument("--maps-dir", type=Path, default=None, help="Optional extra directory of .SC2Map files")
     parser.add_argument("--num-workers", type=int, default=min(16, os.cpu_count() or 4))
     parser.add_argument("--episodes-per-shard", type=int, default=32)
     parser.add_argument("--step-mul", type=int, default=8)
     parser.add_argument("--max-steps-per-ep", type=int, default=1600)
     parser.add_argument("--synthetic-steps", type=int, default=96)
+    parser.add_argument(
+        "--inspect-only",
+        action="store_true",
+        help="Audit replay versions and local .SC2Map matches in ~2s without launching SC2",
+    )
+    parser.add_argument(
+        "--allow-version-fallback",
+        action="store_true",
+        help="Attempt to decode replays even if BaseBuild does not match installed SC2 binary",
+    )
     args = parser.parse_args()
-
-    if args.backend == "pysc2":
-        try:
-            import pysc2  # noqa: F401
-        except ImportError:
-            print(
-                "Error: `pysc2` is not installed. Run: pip install pysc2 s2clientprotocol",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-        sc2_path = Path(os.environ.get("SC2PATH", "/opt/StarCraftII"))
-        if not (sc2_path / "Versions").exists():
-            print(
-                f"Error: Headless StarCraft II binary not found under SC2PATH={sc2_path}.\n"
-                "Run `bash scripts/setup_cluster.sh` first (or export SC2PATH=/path/to/StarCraftII).",
-                file=sys.stderr,
-            )
-            sys.exit(1)
 
     if args.arch == "tiny":
         cfg = SCMoEFormerConfig.tiny()
@@ -215,16 +473,109 @@ def main() -> None:
     if not entries:
         raise ValueError(f"Manifest {args.manifest} is empty.")
 
-    batches = [
-        entries[i : i + args.episodes_per_shard]
-        for i in range(0, len(entries), args.episodes_per_shard)
-    ]
-    args.out_dir.mkdir(parents=True, exist_ok=True)
-
     t0 = time.perf_counter()
-    shard_metas: list[dict[str, Any]] = []
     agg_skips: dict[str, int] = collections.defaultdict(int)
     agg_samples: list[str] = []
+    installed_builds: set[int] = set()
+    batch_specs: list[tuple[int | None, list[dict[str, Any]]]] = []
+
+    if args.backend == "synthetic" or (entries and entries[0].get("synthetic")):
+        batch_specs = [
+            (None, entries[i : i + args.episodes_per_shard])
+            for i in range(0, len(entries), args.episodes_per_shard)
+        ]
+    else:
+        if not args.inspect_only:
+            try:
+                import pysc2  # noqa: F401
+            except ImportError:
+                print("Error: `pysc2` is not installed. Run: pip install pysc2 s2clientprotocol mpyq", file=sys.stderr)
+                sys.exit(1)
+        sc2_path = Path(os.environ.get("SC2PATH", "/opt/StarCraftII"))
+        installed_builds = discover_installed_sc2_builds(sc2_path)
+        if not installed_builds and not args.inspect_only:
+            print(
+                f"Error: Headless StarCraft II binary not found under SC2PATH={sc2_path}.\n"
+                "Run `bash scripts/setup_cluster.sh` first (or export SC2PATH=/path/to/StarCraftII).",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        map_index = build_local_map_index(sc2_path, args.maps_dir)
+        unique_maps = len(set(map_index.values()))
+        print(
+            f"[prepare] SC2PATH={sc2_path} | installed_builds={sorted(installed_builds)} | "
+            f"local_maps={unique_maps}"
+        )
+
+        # Fast pre-flight audit via pure-Python MPQ (zero SC2 launch)
+        ready_by_build: dict[int | None, list[dict[str, Any]]] = collections.defaultdict(list)
+        ver_hist: collections.Counter[str] = collections.Counter()
+        missing_build_counts: collections.Counter[int] = collections.Counter()
+        missing_map_counts: collections.Counter[str] = collections.Counter()
+
+        for entry in entries:
+            status, payload = _audit_entry_for_pysc2(
+                entry, map_index, installed_builds, args.allow_version_fallback
+            )
+            if status == "ready":
+                bb = payload.get("_base_build")
+                ver_hist[f"{payload.get('_game_version') or '?'}(Base{bb or '?'}) [READY]"] += 1
+                ready_by_build[bb].append(payload)
+            else:
+                agg_skips[status] += 1
+                if status == "version_mismatch":
+                    bb = payload.get("base_build")
+                    ver_hist[f"{payload['ver_label']} [NOT INSTALLED]"] += 1
+                    if isinstance(bb, int):
+                        missing_build_counts[bb] += 1
+                elif status == "missing_map":
+                    ver_hist[f"{payload['ver_label']} [MISSING MAP]"] += 1
+                    missing_map_counts[str(payload.get("map_name"))] += 1
+                elif len(agg_samples) < 5:
+                    agg_samples.append(f"[{status}] {payload.get('detail', payload)}")
+
+        ready_total = sum(len(v) for v in ready_by_build.values())
+        print(
+            f"[prepare] Pre-flight audit ({time.perf_counter() - t0:.1f}s): "
+            f"total={len(entries)} | ready={ready_total} | skipped={sum(agg_skips.values())}"
+        )
+        if ver_hist:
+            print("[prepare] Replay version breakdown (top 12):")
+            for k, cnt in ver_hist.most_common(12):
+                print(f"  - {k}: {cnt}")
+        if missing_build_counts:
+            installable = [
+                (BASE_BUILD_TO_LINUX_PKG[bb], cnt)
+                for bb, cnt in missing_build_counts.most_common(8)
+                if bb in BASE_BUILD_TO_LINUX_PKG
+            ]
+            if installable:
+                pkgs = " ".join(p for p, _ in installable[:4])
+                print(
+                    f"[prepare] TIP: Install matching Blizzard Linux SC2 builds to unlock more replays:\n"
+                    f"          bash scripts/setup_cluster.sh --add-sc2 \"{pkgs}\""
+                )
+            elif ready_total == 0:
+                print(
+                    "[prepare] TIP: Your replays are from SC2 4.11+/5.0 (2020+), which have no official Linux binary.\n"
+                    "          Download 2019 pro replays matching Linux SC2 4.8-4.10 instead:\n"
+                    "          REPLAY_YEARS=2019 bash scripts/launch_8xh100.sh download"
+                )
+        if missing_map_counts:
+            top_maps = ", ".join(f"{m} ({c})" for m, c in missing_map_counts.most_common(8))
+            print(f"[prepare] Missing local .SC2Map files: {top_maps}")
+            print("[prepare] TIP: Run `bash scripts/setup_cluster.sh --maps-only` to install all 2018-2019 maps.")
+
+        if args.inspect_only:
+            return
+
+        for bb, group in sorted(ready_by_build.items(), key=lambda kv: (kv[0] or 0), reverse=True):
+            for i in range(0, len(group), args.episodes_per_shard):
+                batch_specs.append((bb, group[i : i + args.episodes_per_shard]))
+
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    shard_metas: list[dict[str, Any]] = []
 
     def _merge(res: tuple[dict[str, Any] | None, dict[str, int], list[str]]) -> None:
         meta, sk_map, errs = res
@@ -233,34 +584,46 @@ def main() -> None:
         for k, v in sk_map.items():
             agg_skips[k] += v
         for e in errs:
-            if len(agg_samples) < 5:
+            if len(agg_samples) < 8:
                 agg_samples.append(e)
 
-    if args.num_workers <= 1 or len(batches) == 1:
-        for sid, batch in enumerate(batches):
-            _merge(
-                _process_batch(
-                    sid, batch, cfg, args.out_dir, args.backend, args.step_mul, args.max_steps_per_ep, args.synthetic_steps
+    if batch_specs:
+        if args.num_workers <= 1 or len(batch_specs) == 1:
+            for sid, (bb, batch) in enumerate(batch_specs):
+                _merge(
+                    _process_batch(
+                        sid,
+                        batch,
+                        bb,
+                        installed_builds,
+                        cfg,
+                        args.out_dir,
+                        args.backend,
+                        args.step_mul,
+                        args.max_steps_per_ep,
+                        args.synthetic_steps,
+                    )
                 )
-            )
-    else:
-        with concurrent.futures.ProcessPoolExecutor(max_workers=min(args.num_workers, len(batches))) as pool:
-            futs = [
-                pool.submit(
-                    _process_batch,
-                    sid,
-                    batch,
-                    cfg,
-                    args.out_dir,
-                    args.backend,
-                    args.step_mul,
-                    args.max_steps_per_ep,
-                    args.synthetic_steps,
-                )
-                for sid, batch in enumerate(batches)
-            ]
-            for fut in concurrent.futures.as_completed(futs):
-                _merge(fut.result())
+        else:
+            with concurrent.futures.ProcessPoolExecutor(max_workers=min(args.num_workers, len(batch_specs))) as pool:
+                futs = [
+                    pool.submit(
+                        _process_batch,
+                        sid,
+                        batch,
+                        bb,
+                        installed_builds,
+                        cfg,
+                        args.out_dir,
+                        args.backend,
+                        args.step_mul,
+                        args.max_steps_per_ep,
+                        args.synthetic_steps,
+                    )
+                    for sid, (bb, batch) in enumerate(batch_specs)
+                ]
+                for fut in concurrent.futures.as_completed(futs):
+                    _merge(fut.result())
 
     shard_metas.sort(key=lambda m: m["file"])
     total_episodes = sum(m["num_episodes"] for m in shard_metas)
