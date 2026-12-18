@@ -39,13 +39,15 @@ for PACK in "Melee.zip" "Ladder2019Season1.zip"; do
   fi
 done
 
-echo "=== [4/4] Running sc-rl Phase 0 Environment & Model Verification ==="
+echo "=== [4/4] Installing Python RL/SC2 deps & Running Phase 0 Verification ==="
 export SC2PATH="${SC2_ROOT}"
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
+export PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python
 
+pip install -q -r requirements.txt pysc2 s2clientprotocol || true
 python scripts/check_env.py
-pytest -q tests/
+python -m unittest discover -s tests -v
 python scripts/bench_model_throughput.py
 
 echo "=== Phase 0 Cluster Setup Complete! ==="
