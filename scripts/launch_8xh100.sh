@@ -6,8 +6,10 @@
 #   export LARK_WEBHOOK_SECRET="optional_secret"
 #
 #   bash scripts/launch_8xh100.sh smoke                     # 2-min end-to-end GPU + Lark verification
-#   bash scripts/launch_8xh100.sh download                  # Download Blizzard 4.10.0 replay pack + manifest
-#   bash scripts/launch_8xh100.sh prepare                   # 160-core parallel decode -> /dev/shm shards
+#   bash scripts/launch_8xh100.sh data                      # All-in-one: maps + SC2 builds + download + decode + backup
+#   bash scripts/launch_8xh100.sh download                  # Download 2019 pro replay packs + manifest only
+#   bash scripts/launch_8xh100.sh inspect                   # Fast MPQ audit vs installed SC2 builds & maps
+#   bash scripts/launch_8xh100.sh prepare                   # Parallel SC2 decode -> /dev/shm shards
 #   bash scripts/launch_8xh100.sh sl [run_id]               # 8xH100 DDP All-Race SL training
 #   bash scripts/launch_8xh100.sh rl [run_id] [sl_ckpt]     # Phase 2 PFSP League RL training
 set -euo pipefail
@@ -56,6 +58,10 @@ case "${MODE}" in
       --log-interval 5 \
       --save-interval 20 \
       --lark-interval-sec 10
+    ;;
+
+  data)
+    bash scripts/prepare_all_data.sh
     ;;
 
   download)
@@ -122,7 +128,7 @@ case "${MODE}" in
     ;;
 
   *)
-    echo "Unknown mode: ${MODE}. Use one of: smoke | download | inspect | prepare | sl | rl"
+    echo "Unknown mode: ${MODE}. Use one of: smoke | data | download | inspect | prepare | sl | rl"
     exit 1
     ;;
 esac
