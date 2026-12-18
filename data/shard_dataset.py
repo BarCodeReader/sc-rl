@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import json
 import math
+import pickle
+import time
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -108,6 +110,7 @@ class InRAMShardDataset(Dataset):
         world_size: int = 1,
         split: str = "all",
         val_ratio: float = 0.0,
+        compress_chunks: bool | str = "auto",
     ) -> None:
         self.shard_dir = Path(shard_dir)
         self.unroll_length = unroll_length
@@ -129,11 +132,48 @@ class InRAMShardDataset(Dataset):
         else:
             self.shards = all_shards
 
+        # Auto-enable per-chunk LZ4 in-RAM storage for large datasets (> 4 GB compressed / ~40+ GB raw)
+        # so 50+ GB datasets use ~7 GB/rank instead of 1.2+ TB decompressed RAM.
+        total_mb = float(self.index.get("total_size_mb", 0.0) or 0.0)
+        if compress_chunks == "auto":
+            self.compress_chunks = total_mb > 4096.0
+        else:
+            self.compress_chunks = bool(compress_chunks)
+        self._chunk_codec = "lz4" if _lz4_frame is not None else "zlib"
+
         self._episodes: list[dict[str, np.ndarray]] = []
         self._chunk_refs: list[tuple[int, int]] = []  # (ep_idx, start_step)
+        self._compressed_chunks: list[bytes] = []
 
+        t0 = time.perf_counter()
         val_mod = max(2, round(1.0 / self.val_ratio)) if (self.val_ratio > 0.0 and split in ("train", "val")) else 0
         global_ep_counter = 0
+        kept_episodes = 0
+        compressed_bytes = 0
+
+        def _append_episode(ep: dict[str, np.ndarray]) -> None:
+            nonlocal kept_episodes, compressed_bytes
+            kept_episodes += 1
+            n_steps = int(ep["scalar"].shape[0])
+            n_chunks = max(1, math.ceil(n_steps / self.unroll_length))
+            if self.compress_chunks:
+                t_len = self.unroll_length
+                for c in range(n_chunks):
+                    start = min(c * t_len, max(0, n_steps - t_len))
+                    chunk = {k: np.ascontiguousarray(self._slice_pad(v, start, t_len)) for k, v in ep.items()}
+                    raw = pickle.dumps(chunk, protocol=5)
+                    if _lz4_frame is not None:
+                        blob = _lz4_frame.compress(raw, compression_level=0)
+                    else:
+                        blob = zlib.compress(raw, level=1)
+                    self._compressed_chunks.append(blob)
+                    compressed_bytes += len(blob)
+            else:
+                ep_idx = len(self._episodes)
+                self._episodes.append(ep)
+                for c in range(n_chunks):
+                    start = min(c * self.unroll_length, max(0, n_steps - self.unroll_length))
+                    self._chunk_refs.append((ep_idx, start))
 
         for meta in self.shards:
             ep_list = read_shard(self.shard_dir / meta["file"], meta["codec"])
@@ -144,23 +184,31 @@ class InRAMShardDataset(Dataset):
                     continue
                 if split == "val" and not is_val_ep:
                     continue
-                ep_idx = len(self._episodes)
-                self._episodes.append(ep)
-                n_steps = int(ep["scalar"].shape[0])
-                n_chunks = max(1, math.ceil(n_steps / self.unroll_length))
-                for c in range(n_chunks):
-                    start = min(c * self.unroll_length, max(0, n_steps - self.unroll_length))
-                    self._chunk_refs.append((ep_idx, start))
+                _append_episode(ep)
+            del ep_list
 
         # Safety fallback if a tiny smoke shard had too few episodes for val split
-        if not self._episodes and split == "val" and self.shards:
+        if kept_episodes == 0 and split == "val" and self.shards:
             ep_list = read_shard(self.shard_dir / self.shards[0]["file"], self.shards[0]["codec"])
             if ep_list:
-                self._episodes.append(ep_list[0])
-                self._chunk_refs.append((0, 0))
+                _append_episode(ep_list[0])
+            del ep_list
+
+        if rank == 0 and (self.compress_chunks or total_mb > 1024.0):
+            dt = time.perf_counter() - t0
+            mem_info = (
+                f"lz4_ram={compressed_bytes / (1024**3):.2f}GB"
+                if self.compress_chunks
+                else f"raw_episodes={len(self._episodes)}"
+            )
+            print(
+                f"[InRAMShardDataset] rank={rank} split={split} shards={len(self.shards)} "
+                f"episodes={kept_episodes} chunks={len(self)} ({mem_info}) loaded in {dt:.1f}s",
+                flush=True,
+            )
 
     def __len__(self) -> int:
-        return len(self._chunk_refs)
+        return len(self._compressed_chunks) if self.compress_chunks else len(self._chunk_refs)
 
     def _slice_pad(self, arr: np.ndarray, start: int, length: int) -> np.ndarray:
         end = start + length
@@ -173,6 +221,9 @@ class InRAMShardDataset(Dataset):
         return np.concatenate([arr[start:n], pad], axis=0)
 
     def __getitem__(self, idx: int) -> dict[str, np.ndarray]:
+        if self.compress_chunks:
+            raw = decompress_bytes(self._compressed_chunks[idx], self._chunk_codec)
+            return pickle.loads(raw)
         ep_idx, start = self._chunk_refs[idx]
         ep = self._episodes[ep_idx]
         t = self.unroll_length

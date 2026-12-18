@@ -314,12 +314,14 @@ def main() -> None:
     )
     val_loader: DataLoader | None = None
     if use_val and is_rank0:
+        # Use rank 0's shard partition (strictly disjoint 10% held-out episodes from train)
+        # so Rank 0 does not have to scan all 188 shards alone (~8x faster startup & lower RAM).
         val_dataset = InRAMShardDataset(
             shard_dir=args.data_dir,
             unroll_length=args.unroll_length,
             preload_in_ram=True,
             rank=0,
-            world_size=1,
+            world_size=world_size,
             split="val",
             val_ratio=args.val_ratio,
         )
