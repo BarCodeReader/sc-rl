@@ -300,12 +300,20 @@ def main() -> None:
                         best_loss = float(loss.item())
                         torch.save(ckpt_data, args.checkpoints_dir / "best.pt")
 
+                if step >= args.max_steps:
+                    break
+
         if is_rank0:
             telemetry.log(
                 {"step": step, "total_steps": args.max_steps, "loss": round(best_loss, 4), "steps_per_sec": 0.0},
                 status="completed",
                 force_lark=True,
             )
+        # Synchronize all ranks cleanly before NCCL teardown so torchrun exits promptly
+        if device.type == "cuda":
+            torch.cuda.synchronize()
+        if dist.is_available() and dist.is_initialized():
+            dist.barrier()
     except Exception as exc:
         tb = traceback.format_exc()[-900:]
         if is_rank0:
