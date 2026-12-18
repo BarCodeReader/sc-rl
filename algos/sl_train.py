@@ -13,12 +13,14 @@ Local / single-device smoke test:
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import sys
 import time
 import traceback
 from pathlib import Path
+from typing import Any
 
 import torch
 import torch.distributed as dist
@@ -30,8 +32,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from common.models import SCMoEFormer, SCMoEFormerConfig
-from common.telemetry import TrainingTelemetry
+from common.telemetry import TrainingTelemetry, compute_moe_health
 from data.shard_dataset import InRAMShardDataset, collate_sequence_batch
+
+RACE_NAMES = {0: "zerg", 1: "terran", 2: "protoss"}
 
 
 def _setup_distributed() -> tuple[int, int, int, torch.device]:
@@ -75,14 +79,73 @@ class _SLDDPWrapper(torch.nn.Module):
 
     def forward(self, seq: object, given_actions: object) -> dict[str, torch.Tensor]:
         out = self.model(seq, given_actions=given_actions, compute_values=False)
-        return {
+        res: dict[str, torch.Tensor] = {
             "total_log_prob": out.policy.total_log_prob,
             "moe_aux_loss": out.moe_aux_loss,
-            "action_type_log_prob": out.policy.head_log_probs["action_type"].detach(),
+            "entropy": out.policy.entropy.detach(),
             "balance_loss": out.moe_metrics.balance_loss.detach(),
             "z_loss": out.moe_metrics.z_loss.detach(),
             "expert_usage": out.moe_metrics.expert_usage.detach(),
         }
+        if out.moe_metrics.router_probs is not None:
+            res["router_probs"] = out.moe_metrics.router_probs.detach()
+        for h_name, h_lp in out.policy.head_log_probs.items():
+            res[f"lp_{h_name}"] = h_lp.detach()
+        return res
+
+
+def _compute_sl_breakdown(
+    out: dict[str, torch.Tensor],
+    self_race_flat: torch.Tensor,
+    action_type_flat: torch.Tensor,
+) -> tuple[dict[str, Any], dict[str, float], dict[str, Any]]:
+    """Computes zero-overhead per-race, per-head NLL, and policy effectiveness metrics on rank 0."""
+    total_nll = (-out["total_log_prob"].detach().float()).view(-1)
+    act_lp = out["lp_action_type"].float().view(-1)
+    act_prob = torch.exp(act_lp)
+    ent = out["entropy"].float().view(-1)
+    races = self_race_flat.view(-1)
+    r_probs = out.get("router_probs")
+    if r_probs is not None:
+        r_probs = r_probs.float().view(races.shape[0], -1)
+
+    per_race: dict[str, Any] = {}
+    for rid, rname in RACE_NAMES.items():
+        mask = races == rid
+        cnt = int(mask.sum().item())
+        if cnt == 0:
+            per_race[rname] = {"count": 0}
+            continue
+        entry: dict[str, Any] = {
+            "count": cnt,
+            "loss": round(float(total_nll[mask].mean().item()), 4),
+            "action_type_nll": round(float((-act_lp[mask]).mean().item()), 4),
+            "acc_action_type": round(float(act_prob[mask].mean().item()), 4),
+            "entropy": round(float(ent[mask].mean().item()), 4),
+        }
+        if r_probs is not None:
+            entry["moe_usage"] = [round(float(v), 3) for v in r_probs[mask].mean(dim=0).cpu().tolist()]
+        per_race[rname] = entry
+
+    per_head_nll: dict[str, float] = {}
+    for k, v in out.items():
+        if k.startswith("lp_"):
+            per_head_nll[k[3:]] = round(float((-v.float()).mean().item()), 4)
+
+    act_nll_mean = float((-act_lp).mean().item())
+    ppl = float(math.exp(min(20.0, act_nll_mean)))
+    non_noop = float((action_type_flat.view(-1) != 0).float().mean().item())
+    usage_list = [float(v) for v in out["expert_usage"].cpu().tolist()]
+    moe_h_norm, moe_max = compute_moe_health(usage_list)
+
+    policy_stats = {
+        "entropy_mean": round(float(ent.mean().item()), 4),
+        "action_type_perplexity": round(ppl, 2),
+        "non_noop_ratio": round(non_noop, 4),
+        "moe_entropy_norm": moe_h_norm,
+        "moe_max_load": moe_max,
+    }
+    return per_race, per_head_nll, policy_stats
 
 
 def _cosine_lr(step: int, warmup_steps: int, total_steps: int, base_lr: float, min_lr: float) -> float:
@@ -98,6 +161,8 @@ def main() -> None:
     parser.add_argument("--arch", choices=["yaml", "base", "tiny"], default="yaml")
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--run-id", type=str, default="sl_run")
+    parser.add_argument("--mode", type=str, default="all-race", help="Training mode tag (e.g. all-race / single-race-zerg)")
+    parser.add_argument("--strategy-tag", type=str, default="pure-transformer-dual-moe-bc", help="Strategy tag for experiment registry")
     parser.add_argument("--results-dir", type=Path, default=Path("results"))
     parser.add_argument("--checkpoints-dir", type=Path, default=Path("checkpoints/sl"))
     parser.add_argument("--batch-size", type=int, default=8, help="Per-GPU sequence batch size")
@@ -185,11 +250,44 @@ def main() -> None:
         phase="phase1-sl",
         is_rank0=is_rank0,
         lark_interval_sec=args.lark_interval_sec,
+        mode=args.mode,
+        strategy_tag=args.strategy_tag,
     )
 
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
     counts = raw_model.count_parameters()
+    dataset_summary: dict[str, Any] = {"chunks_rank0": len(dataset), "data_dir": str(args.data_dir)}
+    idx_file = args.data_dir / "index.json"
+    if idx_file.exists():
+        try:
+            idx_data = json.loads(idx_file.read_text(encoding="utf-8"))
+            for k in ("backend", "num_shards", "total_episodes", "total_steps", "total_size_mb", "race_totals"):
+                if k in idx_data:
+                    dataset_summary[k] = idx_data[k]
+        except Exception:
+            pass
+
     if is_rank0:
+        telemetry.write_meta(
+            hyperparams={
+                "arch": args.arch,
+                "batch_size_per_gpu": args.batch_size,
+                "batch_size_global": args.batch_size * world_size,
+                "unroll_length": args.unroll_length,
+                "max_steps": args.max_steps,
+                "lr": args.lr,
+                "min_lr": args.min_lr,
+                "warmup_steps": args.warmup_steps,
+                "router_lr_scale": args.router_lr_scale,
+                "grad_clip": args.grad_clip,
+                "bf16": use_bf16,
+                "compile": bool(args.compile),
+                "world_size": world_size,
+                "seed": args.seed,
+            },
+            model_params=counts,
+            dataset_summary=dataset_summary,
+        )
         print(
             f"[sl_train] Start run={args.run_id} | world_size={world_size} | device={device} | bf16={use_bf16} | "
             f"params={counts['total'] / 1e6:.2f}M (active={counts['active_per_step'] / 1e6:.2f}M) | chunks={len(dataset)}"
@@ -238,6 +336,15 @@ def main() -> None:
                 act.target_xy_coarse = act.target_xy_coarse.to(device, non_blocking=nb)
                 act.target_xy_fine = act.target_xy_fine.to(device, non_blocking=nb)
 
+                # Mask out pointer/spatial argument losses on NO-OP frames (act_type == 0)
+                has_cmd = act.action_type != 0
+                if seq.masks.use_selected_units is None:
+                    seq.masks.use_selected_units = has_cmd & (act.selected_units[:, :, 0] != cfg.entity_max_count)
+                if seq.masks.use_target_unit is None:
+                    seq.masks.use_target_unit = has_cmd
+                if seq.masks.use_target_xy is None:
+                    seq.masks.use_target_xy = has_cmd
+
                 lr_now = _cosine_lr(step, args.warmup_steps, args.max_steps, args.lr, args.min_lr)
                 for idx_g, g in enumerate(optimizer.param_groups):
                     g["lr"] = lr_now * (args.router_lr_scale if idx_g == 2 else 1.0)
@@ -263,8 +370,8 @@ def main() -> None:
                 if is_rank0 and (step % args.log_interval == 0 or step == args.max_steps):
                     dt = max(1e-6, time.perf_counter() - t_window)
                     sps = agent_steps_window / dt
-                    # Proxy top-1 probability on action_type from exp(log_prob)
-                    approx_acc = float(torch.exp(out["action_type_log_prob"]).mean().item())
+                    approx_acc = float(torch.exp(out["lp_action_type"].float()).mean().item())
+                    per_race, per_head_nll, policy_stats = _compute_sl_breakdown(out, seq.self_race, act.action_type)
                     metrics = {
                         "step": step,
                         "total_steps": args.max_steps,
@@ -277,11 +384,19 @@ def main() -> None:
                         "lr": round(lr_now, 7),
                         "steps_per_sec": round(sps, 1),
                         "moe_usage": [round(float(v), 3) for v in out["expert_usage"].cpu().tolist()],
+                        "per_race": per_race,
+                        "per_head_nll": per_head_nll,
+                        "policy_stats": policy_stats,
                     }
+                    r_str = " ".join(
+                        f"{lbl}={per_race[rk]['loss']:.2f}"
+                        for rk, lbl in (("zerg", "Z"), ("terran", "T"), ("protoss", "P"))
+                        if per_race.get(rk, {}).get("count", 0) > 0
+                    )
                     print(
-                        f"[SL {step:>6d}/{args.max_steps}] loss={metrics['loss']:.4f} "
-                        f"bc={metrics['bc_loss']:.4f} bal={metrics['moe_balance_loss']:.3f} "
-                        f"sps={sps:.1f} lr={lr_now:.2e}"
+                        f"[SL {step:>6d}/{args.max_steps}] loss={metrics['loss']:.4f} ({r_str}) "
+                        f"ppl={policy_stats['action_type_perplexity']:.1f} bal={metrics['moe_balance_loss']:.3f} "
+                        f"moeH={policy_stats['moe_entropy_norm']:.2f} sps={sps:.1f} lr={lr_now:.2e}"
                     )
                     telemetry.log(metrics, status="running", force_lark=(step == args.max_steps))
                     t_window = time.perf_counter()
@@ -296,9 +411,21 @@ def main() -> None:
                         "optimizer": optimizer.state_dict(),
                     }
                     torch.save(ckpt_data, args.checkpoints_dir / "latest.pt")
+                    telemetry.log_event("checkpoint_saved", f"Saved latest.pt at step {step}", {"step": step, "loss": round(float(loss.item()), 4)})
                     if float(loss.item()) < best_loss:
                         best_loss = float(loss.item())
                         torch.save(ckpt_data, args.checkpoints_dir / "best.pt")
+                        telemetry.log_event("best_checkpoint", f"New best.pt at step {step} (loss={best_loss:.4f})", {"step": step, "best_loss": round(best_loss, 4)})
+                        telemetry.log_eval(
+                            step=step,
+                            eval_name="sl_checkpoint_snapshot",
+                            metrics={
+                                "best_loss": round(best_loss, 4),
+                                "per_race": per_race if "per_race" in locals() else {},
+                                "per_head_nll": per_head_nll if "per_head_nll" in locals() else {},
+                                "policy_stats": policy_stats if "policy_stats" in locals() else {},
+                            },
+                        )
 
                 if step >= args.max_steps:
                     break

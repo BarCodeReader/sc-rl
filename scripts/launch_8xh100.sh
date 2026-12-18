@@ -102,6 +102,8 @@ case "${MODE}" in
       --config configs/base.yaml \
       --data-dir "${SHARD_DIR}" \
       --run-id "${RUN_ID}" \
+      --mode "${TRAIN_MODE:-all-race}" \
+      --strategy-tag "${STRATEGY_TAG:-pure-transformer-dual-moe-bc}" \
       --batch-size "${BATCH_SIZE:-8}" \
       --unroll-length 64 \
       --max-steps "${MAX_STEPS:-50000}" \
@@ -122,6 +124,8 @@ case "${MODE}" in
       --unroll-length 64 \
       --max-updates "${MAX_UPDATES:-50000}" \
       --run-id "${RUN_ID}" \
+      --mode "${TRAIN_MODE:-all-race-pfsp-league}" \
+      --strategy-tag "${STRATEGY_TAG:-vtrace-upgo-kl-sl-dual-moe}" \
       --log-interval 10 \
       --snapshot-interval 500 \
       --lark-interval-sec 300

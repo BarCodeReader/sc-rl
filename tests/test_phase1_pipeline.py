@@ -278,6 +278,16 @@ class TestPhase1And2Pipeline(unittest.TestCase):
             sl_status = json.loads((results_dir / "smoke_sl/status.json").read_text(encoding="utf-8"))
             self.assertEqual(sl_status["status"], "completed")
             self.assertTrue((results_dir / "smoke_sl/last_lark_card.json").exists())
+            self.assertTrue((results_dir / "smoke_sl/run_meta.json").exists())
+            self.assertTrue((results_dir / "smoke_sl/events.jsonl").exists())
+            self.assertTrue((results_dir / "smoke_sl/evals.jsonl").exists())
+            self.assertTrue((results_dir / "runs_index.json").exists())
+            sl_rows = [json.loads(l) for l in (results_dir / "smoke_sl/metrics.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+            step_rows = [r for r in sl_rows if r.get("per_race")]
+            self.assertTrue(len(step_rows) >= 1)
+            self.assertIn("per_head_nll", step_rows[0])
+            self.assertIn("policy_stats", step_rows[0])
+            self.assertIn("action_type_perplexity", step_rows[0]["policy_stats"])
 
             # 4. Phase 2 RL League smoke run warmstarted from SL checkpoint
             subprocess.run(
@@ -315,6 +325,14 @@ class TestPhase1And2Pipeline(unittest.TestCase):
             rl_status = json.loads((results_dir / "smoke_rl/status.json").read_text(encoding="utf-8"))
             self.assertEqual(rl_status["status"], "completed")
             self.assertTrue((rl_ckpt_dir / "main_u000002.pt").exists())
+            self.assertTrue((results_dir / "smoke_rl/run_meta.json").exists())
+            self.assertTrue((results_dir / "smoke_rl/evals.jsonl").exists())
+            self.assertTrue((results_dir / "league_graph.json").exists())
+            rl_rows = [json.loads(l) for l in (results_dir / "smoke_rl/metrics.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+            rl_step_rows = [r for r in rl_rows if r.get("policy_stats")]
+            self.assertTrue(len(rl_step_rows) >= 1)
+            self.assertIn("vtrace_rho_mean", rl_step_rows[0]["policy_stats"])
+            self.assertIn("per_race", rl_step_rows[0])
 
 
 if __name__ == "__main__":

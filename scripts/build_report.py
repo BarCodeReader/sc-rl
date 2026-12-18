@@ -25,6 +25,26 @@ VIDEOS_DIR = ROOT / "videos"
 OUT_JS = ROOT / "web" / "report_data.js"
 
 
+def _read_jsonl(path: Path, max_points: int = 400) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line:
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+    if len(rows) > max_points:
+        stride = max(1, len(rows) // max_points)
+        sampled = rows[::stride]
+        if sampled[-1] is not rows[-1]:
+            sampled.append(rows[-1])
+        return sampled
+    return rows
+
+
 def _load_real_runs() -> list[dict[str, Any]]:
     runs: list[dict[str, Any]] = []
     if not RESULTS_DIR.exists():
@@ -34,27 +54,34 @@ def _load_real_runs() -> list[dict[str, Any]]:
             continue
         metrics_file = sub / "metrics.jsonl"
         status_file = sub / "status.json"
+        meta_file = sub / "run_meta.json"
         if not metrics_file.exists():
             continue
-        rows = []
-        for line in metrics_file.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if line:
-                try:
-                    rows.append(json.loads(line))
-                except json.JSONDecodeError:
-                    pass
+        rows = _read_jsonl(metrics_file, max_points=400)
         if not rows:
             continue
         status = json.loads(status_file.read_text(encoding="utf-8")) if status_file.exists() else rows[-1]
+        meta = json.loads(meta_file.read_text(encoding="utf-8")) if meta_file.exists() else {}
+        evals = _read_jsonl(sub / "evals.jsonl", max_points=200)
+        events = _read_jsonl(sub / "events.jsonl", max_points=200)
+        total_steps = int(status.get("total_steps", rows[-1].get("total_steps", 0)) or 0)
+        is_smoke = "smoke" in sub.name.lower() or (0 < total_steps <= 50)
         runs.append(
             {
                 "run_id": sub.name,
-                "phase": status.get("phase", rows[-1].get("phase", "train")),
+                "phase": meta.get("phase") or status.get("phase", rows[-1].get("phase", "train")),
+                "mode": meta.get("mode") or status.get("mode", "all-race"),
+                "strategy_tag": meta.get("strategy_tag") or status.get("strategy_tag", "sc-moe-former"),
+                "is_smoke": is_smoke,
+                "meta": meta,
                 "status": status,
                 "history": rows,
+                "evals": evals,
+                "events": events,
             }
         )
+    # Sort real (non-smoke) runs ahead of smoke runs, newest first
+    runs.sort(key=lambda r: (r["is_smoke"], -(len(r["history"]))))
     return runs
 
 
@@ -277,8 +304,8 @@ def main() -> None:
             "sc2_version": "4.10.0",
         },
         "measured_phase0": {
-            "tests_passed": 9,
-            "tests_total": 9,
+            "tests_passed": 10,
+            "tests_total": 10,
             "base_total_m": 35.50,
             "base_active_m": 29.75,
             "tiny_total_m": 6.44,

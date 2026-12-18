@@ -11,10 +11,15 @@ build/
 # OS
 .DS_Store
 
-# Experiment outputs (keep structure, ignore large binaries by default)
+# Experiment outputs (keep lightweight JSON/JSONL logs in results/, ignore large binaries)
+checkpoints/**/*.pt
+checkpoints/**/*.pth
+checkpoints/**/*.ckpt
 checkpoints/*.pt
-checkpoints/*.pth
-checkpoints/*.ckpt
+data/raw_replays/
+data/shards/
+data/shards_backup/
+data/smoke_shards/
 results/*.tfevents*
 videos/*.mp4
 videos/*.SC2Replay

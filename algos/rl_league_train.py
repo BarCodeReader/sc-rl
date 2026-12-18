@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import argparse
 import copy
+import json
 import sys
 import time
 import traceback
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
@@ -33,9 +35,56 @@ from algos.rl_losses import (
     compute_vtrace,
 )
 from common.models import ActionMasks, ActionSample, SCMoEFormer, SCMoEFormerConfig, SequenceInput
-from common.telemetry import TrainingTelemetry
+from common.telemetry import TrainingTelemetry, compute_moe_health
 from envs.protocol import Race, collate_observations
 from envs.sc2_worker_pool import SC2WorkerPool, WorkerConfig
+
+RACE_NAMES = {0: "zerg", 1: "terran", 2: "protoss"}
+
+
+def _export_league_graph(league: PFSPMatchmaker, out_path: Path) -> None:
+    """Exports live PFSPMatchmaker state into results/league_graph.json for the HTML topology viewer."""
+    nodes: list[dict[str, Any]] = []
+    edges: list[dict[str, Any]] = []
+    opps = list(league.opponents.values())
+    n_opps = max(1, len(opps))
+    for i, opp in enumerate(opps):
+        wr = float(opp.wins) / float(max(1, opp.games)) if opp.games > 0 else 0.5
+        pfsp_w = round((1.0 - wr) ** 2, 3)
+        x = round(12.0 + (72.0 * i) / max(1, n_opps), 1)
+        y = 22.0 if opp.kind == "exploiter" else (78.0 if opp.kind == "external_bot" else 50.0)
+        nodes.append(
+            {
+                "id": opp.opponent_id,
+                "label": opp.opponent_id.replace("_", "\n"),
+                "kind": "anchor" if "anchor" in opp.opponent_id else ("external" if opp.kind == "external_bot" else ("exploiter" if opp.kind == "exploiter" else "main")),
+                "race": RACE_NAMES.get(opp.race, "All").capitalize(),
+                "elo": round(opp.elo, 1),
+                "wr": round(wr, 3),
+                "pfsp": pfsp_w,
+                "x": x,
+                "y": y,
+                "desc": f"{opp.kind} 对手 · 历史交手 {opp.games} 场，Main 胜率 {wr * 100:.1f}%。",
+            }
+        )
+        edges.append({"from": opp.opponent_id, "to": "main_current", "type": "harden" if opp.kind != "self_snapshot" else "evolve"})
+    nodes.append(
+        {
+            "id": "main_current",
+            "label": "Main Current\n(最新主将)",
+            "kind": "current",
+            "race": "All",
+            "elo": round(league.main_elo, 1),
+            "wr": 0.5,
+            "pfsp": 0.0,
+            "x": 90.0,
+            "y": 50.0,
+            "desc": f"当前最新全三族主将 · 联盟实时 Elo {league.main_elo:.1f}。",
+        }
+    )
+    tmp = out_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"nodes": nodes, "edges": edges}, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(out_path)
 
 
 def _stack_rollout_steps(
@@ -102,6 +151,8 @@ def main() -> None:
     parser.add_argument("--value-coef", type=float, default=0.5)
     parser.add_argument("--entropy-coef", type=float, default=0.005)
     parser.add_argument("--run-id", type=str, default="rl_league_v1")
+    parser.add_argument("--mode", type=str, default="all-race-pfsp-league")
+    parser.add_argument("--strategy-tag", type=str, default="vtrace-upgo-kl-sl-dual-moe")
     parser.add_argument("--results-dir", type=Path, default=Path("results"))
     parser.add_argument("--checkpoints-dir", type=Path, default=Path("checkpoints/rl"))
     parser.add_argument("--log-interval", type=int, default=10)
@@ -148,6 +199,26 @@ def main() -> None:
         phase="phase2-rl-league",
         is_rank0=True,
         lark_interval_sec=args.lark_interval_sec,
+        mode=args.mode,
+        strategy_tag=args.strategy_tag,
+    )
+    telemetry.write_meta(
+        hyperparams={
+            "arch": args.arch,
+            "backend": args.backend,
+            "num_envs": args.num_envs,
+            "unroll_length": args.unroll_length,
+            "max_updates": args.max_updates,
+            "lr": args.lr,
+            "router_lr_scale": args.router_lr_scale,
+            "router_warmup_freeze": args.router_warmup_freeze,
+            "kl_coef": args.kl_coef,
+            "upgo_coef": args.upgo_coef,
+            "value_coef": args.value_coef,
+            "entropy_coef": args.entropy_coef,
+            "sl_checkpoint": str(args.sl_checkpoint) if args.sl_checkpoint else None,
+        },
+        model_params=model.count_parameters(),
     )
 
     pool = SC2WorkerPool(
@@ -171,6 +242,7 @@ def main() -> None:
                     model.get_param_groups(base_lr=args.lr, router_lr_scale=args.router_lr_scale, weight_decay=0.01)
                 )
                 print(f"[rl_league] Unfroze MoE router at update {update} (lr={args.lr * args.router_lr_scale:.2e})")
+                telemetry.log_event("router_unfrozen", f"Unfroze MoE router at update {update}", {"update": update, "router_lr": args.lr * args.router_lr_scale})
 
             # 1. Collect rollout chunk of length T with KV-Cache inference
             model.eval()
@@ -250,6 +322,53 @@ def main() -> None:
             if update % args.log_interval == 0 or update == args.max_updates:
                 dt = max(1e-6, time.perf_counter() - t_window)
                 sps = steps_window / dt
+                with torch.no_grad():
+                    log_rhos = (target_lp - beh_lp.float()).clamp(-20.0, 20.0)
+                    rhos = torch.exp(log_rhos)
+                    rho_mean = float(rhos.mean().item())
+                    rho_clip_frac = float((rhos > 1.0).float().mean().item())
+                    var_td = float(td_targets.var().item())
+                    ev = 1.0 - float((td_targets - values).var().item()) / max(1e-6, var_td) if var_td > 1e-6 else 0.0
+
+                    races_flat = seq.self_race.view(-1)
+                    rew_flat = rew.view(-1)
+                    val_flat = values.view(-1)
+                    ent_flat = out.policy.entropy.detach().float().view(-1)
+                    kl_step = (target_lp - sl_lp).view(-1)
+                    r_probs = out.moe_metrics.router_probs
+                    if r_probs is not None:
+                        r_probs = r_probs.float().view(races_flat.shape[0], -1)
+
+                    per_race_rl: dict[str, Any] = {}
+                    for rid, rname in RACE_NAMES.items():
+                        rmask = races_flat == rid
+                        cnt = int(rmask.sum().item())
+                        if cnt == 0:
+                            per_race_rl[rname] = {"count": 0}
+                            continue
+                        r_entry: dict[str, Any] = {
+                            "count": cnt,
+                            "reward_mean": round(float(rew_flat[rmask].mean().item()), 4),
+                            "value_mean": round(float(val_flat[rmask].mean().item()), 4),
+                            "kl_mean": round(float(kl_step[rmask].mean().item()), 4),
+                            "entropy": round(float(ent_flat[rmask].mean().item()), 4),
+                        }
+                        if r_probs is not None:
+                            r_entry["moe_usage"] = [round(float(v), 3) for v in r_probs[rmask].mean(dim=0).cpu().tolist()]
+                        per_race_rl[rname] = r_entry
+
+                usage_list = [round(float(v), 3) for v in out.moe_metrics.expert_usage.cpu().tolist()]
+                moe_h_norm, moe_max = compute_moe_health(usage_list)
+                policy_stats_rl = {
+                    "entropy_mean": round(float(entropy.item()), 4),
+                    "vtrace_rho_mean": round(rho_mean, 4),
+                    "vtrace_rho_clip_frac": round(rho_clip_frac, 4),
+                    "value_mean": round(float(values.mean().item()), 4),
+                    "value_explained_var": round(max(-5.0, min(1.0, ev)), 4),
+                    "moe_entropy_norm": moe_h_norm,
+                    "moe_max_load": moe_max,
+                    "router_frozen": bool(update <= args.router_warmup_freeze),
+                }
                 metrics = {
                     "step": update,
                     "total_steps": args.max_updates,
@@ -261,7 +380,9 @@ def main() -> None:
                     "moe_balance_loss": round(float(out.moe_metrics.balance_loss.item()), 4),
                     "steps_per_sec": round(sps, 1),
                     "league": league.summary(),
-                    "moe_usage": [round(float(v), 3) for v in out.moe_metrics.expert_usage.cpu().tolist()],
+                    "moe_usage": usage_list,
+                    "per_race": per_race_rl,
+                    "policy_stats": policy_stats_rl,
                 }
                 print(
                     f"[RL {update:>5d}/{args.max_updates}] loss={metrics['loss']:.4f} "
@@ -285,6 +406,9 @@ def main() -> None:
                             elo=league.main_elo,
                         )
                     )
+                telemetry.log_event("snapshot_registered", f"Registered main_u{update:06d}.pt (Elo={league.main_elo:.1f})", {"update": update, "elo": round(league.main_elo, 1)})
+                telemetry.log_eval(step=update, eval_name="league_snapshot_eval", metrics={"league": league.summary()})
+                _export_league_graph(league, args.results_dir / "league_graph.json")
         telemetry.log(
             {"step": args.max_updates, "total_steps": args.max_updates, "league": league.summary()},
             status="completed",

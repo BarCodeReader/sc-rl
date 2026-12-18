@@ -1518,11 +1518,16 @@ DECODE_WORKERS=64 bash scripts/launch_8xh100.sh data
       </div>
 
       <div class="panel">
+        <div id="runSelectorBar" style="display:none;margin-bottom:14px;padding:10px 14px;border-radius:12px;background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.35);align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+          <div style="font-size:13px;font-weight:700;color:#86efac">📡 已加载真实训练日志（可按阶段/策略/模式切换）</div>
+          <select id="runSelector" style="padding:6px 12px;border-radius:8px;background:#0f172a;color:#f8fafc;border:1px solid rgba(56,189,248,0.45);font-size:13px;font-weight:700"></select>
+        </div>
         <div class="tab-bar" id="chartTabs">
           <button class="tab-btn active" data-chart="sl">📉 Phase 1 · SL 三族 Loss &amp; Top-1 准确率</button>
+          <button class="tab-btn" data-chart="heads">🎯 动作头拆解 &amp; 策略有效性 (Per-Head / 熵)</button>
           <button class="tab-btn" data-chart="elo">🏆 Phase 2 · PFSP League Elo 攀升</button>
-          <button class="tab-btn" data-chart="rl_stab">🧪 RL 稳定指标 (V-trace / KL / Elite 胜率)</button>
-          <button class="tab-btn" data-chart="moe_bal">⚖️ MoE 8 专家路由负载均衡演变</button>
+          <button class="tab-btn" data-chart="rl_stab">🧪 RL 稳定指标 (V-trace / KL / 解释方差)</button>
+          <button class="tab-btn" data-chart="moe_bal">⚖️ MoE 8 专家路由负载均衡 &amp; 分族特化</button>
         </div>
 
         <div class="chart-shell">
@@ -2638,24 +2643,88 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
       const tooltip = document.getElementById("chartTooltip");
       let activeChart = "sl";
       let hoverIdx = -1;
+      let selectedRunId = (DATA.real_runs && DATA.real_runs[0]) ? DATA.real_runs[0].run_id : "";
+
+      const runSelectorBar = document.getElementById("runSelectorBar");
+      const runSelector = document.getElementById("runSelector");
+      if (DATA.real_runs && DATA.real_runs.length > 0) {
+        runSelectorBar.style.display = "flex";
+        runSelector.innerHTML = DATA.real_runs.map(r =>
+          `<option value="${r.run_id}">${r.run_id} · ${r.phase} · ${r.mode || "all-race"} (${r.strategy_tag || "default"})${r.is_smoke ? " [smoke]" : ""}</option>`
+        ).join("");
+        runSelector.value = selectedRunId;
+        runSelector.onchange = () => { selectedRunId = runSelector.value; drawMetricChart(); };
+      }
+
+      function pickRealRun(phaseHint) {
+        const all = DATA.real_runs || [];
+        if (!all.length) return null;
+        const chosen = all.find(r => r.run_id === selectedRunId);
+        if (chosen && (!phaseHint || (chosen.phase || "").includes(phaseHint))) return chosen;
+        return all.find(r => (r.phase || "").includes(phaseHint)) || chosen || null;
+      }
 
       function getChartSpec(key) {
-        const realSL = (DATA.real_runs || []).find(r => (r.phase || "").includes("sl"));
-        const realRL = (DATA.real_runs || []).find(r => (r.phase || "").includes("rl"));
+        const realSL = pickRealRun("sl");
+        const realRL = pickRealRun("rl");
 
-        if (key === "sl" && realSL && realSL.history.length >= 2) {
-          const h = realSL.history;
+        if (key === "sl" && realSL && realSL.history.filter(r => r.step > 0).length >= 2) {
+          const h = realSL.history.filter(r => r.step > 0);
           const losses = h.map(r => Number(r.loss || 0));
-          const maxL = Math.max(2, Math.ceil(Math.max(...losses) * 1.15));
+          const hasRace = h.some(r => r.per_race && r.per_race.zerg && r.per_race.zerg.loss != null);
+          const series = [];
+          if (hasRace) {
+            series.push(
+              { name: "REAL Zerg BC Loss", color: "#a855f7", data: h.map(r => Number((r.per_race && r.per_race.zerg && r.per_race.zerg.loss) || r.bc_loss || 0)) },
+              { name: "REAL Terran BC Loss", color: "#38bdf8", data: h.map(r => Number((r.per_race && r.per_race.terran && r.per_race.terran.loss) || r.bc_loss || 0)) },
+              { name: "REAL Protoss BC Loss", color: "#fbbf24", data: h.map(r => Number((r.per_race && r.per_race.protoss && r.per_race.protoss.loss) || r.bc_loss || 0)) }
+            );
+          } else {
+            series.push({ name: "REAL Total Loss (" + realSL.run_id + ")", color: "#38bdf8", data: losses });
+          }
+          series.push({ name: "REAL ActionTop1 (÷10 %)", color: "#22c55e", data: h.map(r => +((r.acc_action_type || 0) * 10).toFixed(2)) });
+          const maxL = Math.max(2, Math.ceil(Math.max(...losses, 1) * 1.15));
           return {
             type: "line",
             xLabels: h.map(r => String(r.step)),
             yMin: 0, yMax: maxL,
-            series: [
-              { name: "REAL Total Loss (" + realSL.run_id + ")", color: "#38bdf8", data: losses },
-              { name: "REAL ActionTop1 (÷10 %)", color: "#22c55e", data: h.map(r => +((r.acc_action_type || 0) * 10).toFixed(2)) }
-            ],
+            series,
             refLines: []
+          };
+        }
+        if (key === "heads") {
+          if (realSL && realSL.history.some(r => r.per_head_nll)) {
+            const h = realSL.history.filter(r => r.per_head_nll);
+            const actNll = h.map(r => Number(r.per_head_nll.action_type || 0));
+            const selNll = h.map(r => Number(r.per_head_nll.selected_units || 0));
+            const xyNll = h.map(r => Number((r.per_head_nll.target_xy_coarse || 0) + (r.per_head_nll.target_xy_fine || 0)));
+            const ent = h.map(r => Number((r.policy_stats && r.policy_stats.entropy_mean) || 0));
+            const maxY = Math.max(4, Math.ceil(Math.max(...actNll, ...selNll, ...xyNll, ...ent, 1) * 1.15));
+            return {
+              type: "line",
+              xLabels: h.map(r => String(r.step)),
+              yMin: 0, yMax: maxY,
+              series: [
+                { name: "action_type NLL", color: "#38bdf8", data: actNll },
+                { name: "selected_units Pointer NLL", color: "#a855f7", data: selNll },
+                { name: "target_xy (Coarse+Fine) NLL", color: "#fbbf24", data: xyNll },
+                { name: "Policy Entropy (策略探索熵)", color: "#22c55e", data: ent }
+              ],
+              refLines: []
+            };
+          }
+          const s = PREVIEW.sl_curve;
+          return {
+            type: "line",
+            xLabels: s.steps.map(v => (v / 1000).toFixed(1) + "k"),
+            yMin: 0, yMax: 12,
+            series: [
+              { name: "action_type NLL (预览)", color: "#38bdf8", data: s.loss_terran.map(v => +(v * 0.34).toFixed(2)) },
+              { name: "selected_units Pointer NLL (预览)", color: "#a855f7", data: s.loss_zerg.map(v => +(v * 0.28).toFixed(2)) },
+              { name: "target_xy (16×16+4×4) NLL (预览)", color: "#fbbf24", data: s.loss_protoss.map(v => +(v * 0.26).toFixed(2)) },
+              { name: "Policy Entropy (预览)", color: "#22c55e", data: s.loss_zerg.map(v => +(v * 0.42).toFixed(2)) }
+            ],
+            refLines: [{ y: 1.5, label: "低熵高置信收敛目标", color: "rgba(34,197,94,0.45)" }]
           };
         }
         if (key === "elo" && realRL && realRL.history.length >= 2) {
@@ -2669,6 +2738,25 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
             series: [{ name: "REAL Main Elo (" + realRL.run_id + ")", color: "#38bdf8", data: elos }],
             refLines: [{ y: 1750, label: "大师目标 (1750)", color: "rgba(168,85,247,0.55)" }]
           };
+        }
+        if (key === "moe_bal") {
+          const runWithMoe = pickRealRun("") ;
+          const lastMoeRow = runWithMoe && [...runWithMoe.history].reverse().find(r => Array.isArray(r.moe_usage) && r.moe_usage.length);
+          if (lastMoeRow) {
+            const labels = PREVIEW.moe_evolution.labels.slice(0, lastMoeRow.moe_usage.length);
+            const series = [{ name: "Global (" + runWithMoe.run_id + " @step " + lastMoeRow.step + ")", color: "#22c55e", data: lastMoeRow.moe_usage.map(v => +(v * 100).toFixed(1)) }];
+            const pr = lastMoeRow.per_race || {};
+            if (pr.zerg && pr.zerg.moe_usage) series.push({ name: "Zerg Routing (%)", color: "#a855f7", data: pr.zerg.moe_usage.map(v => +(v * 100).toFixed(1)) });
+            if (pr.terran && pr.terran.moe_usage) series.push({ name: "Terran Routing (%)", color: "#38bdf8", data: pr.terran.moe_usage.map(v => +(v * 100).toFixed(1)) });
+            if (pr.protoss && pr.protoss.moe_usage) series.push({ name: "Protoss Routing (%)", color: "#fbbf24", data: pr.protoss.moe_usage.map(v => +(v * 100).toFixed(1)) });
+            return {
+              type: "bar",
+              xLabels: labels,
+              yMin: 0, yMax: 35,
+              series,
+              refLines: [{ y: 12.5, label: "理想均衡基准 12.5% (1/8)", color: "rgba(34,197,94,0.55)" }]
+            };
+          }
         }
         if (key === "sl") {
           const s = PREVIEW.sl_curve;
