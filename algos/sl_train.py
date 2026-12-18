@@ -17,6 +17,7 @@ import math
 import os
 import sys
 import time
+import traceback
 from pathlib import Path
 
 import torch
@@ -59,6 +60,10 @@ def _setup_distributed() -> tuple[int, int, int, torch.device]:
 def _cleanup_distributed() -> None:
     if dist.is_available() and dist.is_initialized():
         dist.destroy_process_group()
+
+
+def _collate_cpu(batch: list) -> object:
+    return collate_sequence_batch(batch, device="cpu")
 
 
 def _cosine_lr(step: int, warmup_steps: int, total_steps: int, base_lr: float, min_lr: float) -> float:
@@ -118,7 +123,7 @@ def main() -> None:
         num_workers=args.num_workers,
         pin_memory=(device.type == "cuda"),
         drop_last=False,
-        collate_fn=lambda batch: collate_sequence_batch(batch, device="cpu"),
+        collate_fn=_collate_cpu,
     )
 
     model = SCMoEFormer(cfg).to(device)
@@ -277,6 +282,16 @@ def main() -> None:
                 status="completed",
                 force_lark=True,
             )
+    except Exception as exc:
+        tb = traceback.format_exc()[-900:]
+        if is_rank0:
+            telemetry.log(
+                {"step": step, "total_steps": args.max_steps},
+                status="error",
+                alert=f"{type(exc).__name__}: {exc}\n```\n{tb}\n```",
+                force_lark=True,
+            )
+        raise
     finally:
         _cleanup_distributed()
 

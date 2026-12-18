@@ -14,6 +14,7 @@ import argparse
 import copy
 import sys
 import time
+import traceback
 from pathlib import Path
 
 import numpy as np
@@ -289,6 +290,15 @@ def main() -> None:
             status="completed",
             force_lark=True,
         )
+    except Exception as exc:
+        tb = traceback.format_exc()[-900:]
+        telemetry.log(
+            {"step": update if "update" in locals() else 0, "total_steps": args.max_updates},
+            status="error",
+            alert=f"{type(exc).__name__}: {exc}\n```\n{tb}\n```",
+            force_lark=True,
+        )
+        raise
     finally:
         pool.close()
 
