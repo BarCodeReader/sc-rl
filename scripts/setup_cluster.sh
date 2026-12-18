@@ -61,7 +61,7 @@ install_map_packs() {
     fi
   done
   local MAP_COUNT
-  MAP_COUNT=$(find "${SC2_ROOT}/Maps" -iname "*.SC2Map" 2>/dev/null | wc -l | tr -d ' ')
+  MAP_COUNT=$( (find "${SC2_ROOT}/Maps" -iname "*.SC2Map" 2>/dev/null || true) | wc -l | tr -d ' ')
   echo "=== Installed ${MAP_COUNT} .SC2Map files under ${SC2_ROOT}/Maps ==="
 }
 
@@ -90,7 +90,7 @@ install_sc2_version() {
   echo "Extracting ${ZIP_NAME} (isolated CASC data)..."
   unzip -P iagreetotheeula -q "${DEST}" -d "${STAGE_DIR}"
   local FOUND_VERSIONS
-  FOUND_VERSIONS=$(find "${STAGE_DIR}" -maxdepth 4 -type d -name "Versions" -print -quit)
+  FOUND_VERSIONS=$(find "${STAGE_DIR}" -maxdepth 4 -type d -name "Versions" -print -quit 2>/dev/null || true)
   if [ -n "${FOUND_VERSIONS}" ]; then
     rm -rf "${TARGET_DIR}"
     mv "$(dirname "${FOUND_VERSIONS}")" "${TARGET_DIR}"
@@ -119,7 +119,11 @@ if [ "${MAPS_ONLY}" -eq 1 ]; then
 fi
 
 if [ -n "${EXTRA_SC2_VERSIONS}" ]; then
-  if [ ! -d "${SC2_ROOT}/Maps" ] || [ "$(find "${SC2_ROOT}/Maps" -iname '*.SC2Map' 2>/dev/null | wc -l)" -lt 20 ]; then
+  local_maps=0
+  if [ -d "${SC2_ROOT}/Maps" ]; then
+    local_maps=$( (find "${SC2_ROOT}/Maps" -iname '*.SC2Map' 2>/dev/null || true) | wc -l | tr -d ' ')
+  fi
+  if [ "${local_maps}" -lt 20 ]; then
     install_map_packs
   fi
   for VER in ${EXTRA_SC2_VERSIONS}; do

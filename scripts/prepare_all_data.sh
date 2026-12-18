@@ -94,7 +94,10 @@ python3 -c "import pysc2, s2clientprotocol, mpyq, lz4" 2>/dev/null || \
   pip install -q pysc2 s2clientprotocol mpyq lz4
 
 echo "=== [2/5] Ensuring Blizzard 2017-2019 Official Ladder Map Packs (${SC2PATH}/Maps) ==="
-MAP_COUNT=$(find "${SC2PATH}/Maps" -iname "*.SC2Map" 2>/dev/null | wc -l | tr -d ' ')
+MAP_COUNT=0
+if [ -d "${SC2PATH}/Maps" ]; then
+  MAP_COUNT=$( (find "${SC2PATH}/Maps" -iname "*.SC2Map" 2>/dev/null || true) | wc -l | tr -d ' ')
+fi
 if [ "${MAP_COUNT}" -lt 95 ]; then
   bash scripts/setup_cluster.sh --maps-only
 else
@@ -125,8 +128,12 @@ _ver_to_base() {
 MISSING_VERS=""
 for VER in ${SC2_VERSIONS}; do
   BASE="$(_ver_to_base "${VER}")"
-  if [ -n "${BASE}" ] && [ -n "$(find "${SC2_PARENT}" -maxdepth 5 -path "*/Versions/${BASE}/SC2_x64" 2>/dev/null | head -n 1)" ]; then
-    echo "  [ok] SC2 ${VER} (${BASE}) already installed."
+  FOUND_BIN=""
+  if [ -n "${BASE}" ] && [ -d "${SC2_PARENT}" ]; then
+    FOUND_BIN=$(find "${SC2_PARENT}" -maxdepth 5 -path "*/Versions/${BASE}/SC2_x64" -print -quit 2>/dev/null || true)
+  fi
+  if [ -n "${FOUND_BIN}" ]; then
+    echo "  [ok] SC2 ${VER} (${BASE}) already installed at ${FOUND_BIN}."
   else
     MISSING_VERS="${MISSING_VERS} ${VER}"
   fi
