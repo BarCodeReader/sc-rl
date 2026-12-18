@@ -1,0 +1,69 @@
+# 8xH100 + 188 CPU + 1600GB RAM · SC-MoE-Former (All-Race Pure Transformer + MoE) Config
+project: sc-rl
+races:
+  - zerg
+  - terran
+  - protoss
+seed: 42
+
+cluster:
+  num_gpus: 8
+  gpu_model: H100-80GB
+  cpu_cores: 188
+  ram_gb: 1600
+  sl_ddp_gpus: 8          # Phase 1: All 8xH100 DDP for All-Race SL (in-RAM cache)
+  rl_inference_gpus: 2    # Phase 2: GPU 0-1 batched BF16 inference servers (KV-Cache)
+  rl_learner_gpus: 6      # Phase 2: GPU 2-7 DDP learners (4 Main + 2 Multi-Race Exploiter)
+  num_env_workers: 160    # Leave 28 cores for OS / DataLoader / IPC / Eval Arena
+  precision: bf16         # Backbone & Expert FFN in BF16; Router/Masks/Logits/V-trace in FP32
+
+env:
+  sc2_version: "4.10.0"
+  backend: raw_alphastar  # DI-star compatible All-Race Raw Entity + Spatial + Legal Action Mask
+  maps:
+    - Simple64            # Fast pipeline verification
+    - CyberForest         # Standard ladder map
+    - Acropolis           # Standard ladder map
+  step_mul: 8
+  worker_restart_episodes: 200
+
+model:
+  arch: sc_moe_former_base  # Pure Transformer + Dual-Level Lightweight Policy/Action MoE
+  d_model: 384
+  n_heads: 6
+  norm: rmsnorm
+  ffn: swiglu
+  scalar_tokens: 4
+  register_tokens: 4
+  spatial_size: 64
+  vit_patch_size: 4         # 16x16 = 256 spatial tokens (Tiny distilled: patch=8 -> 64 tokens)
+  entity_max_count: 256
+  spatial_entity_layers: 6  # Shared dense multimodal perception across Z/T/P
+  temporal_layers: 4        # Shared bottleneck causal temporal transformer
+  temporal_window: 64       # Sliding KV-Cache window on 4 register tokens (256 KV tokens)
+  action_decoder_layers: 2
+  moe:
+    race_experts: 3         # L1: Deterministic routing by self_race (Z/T/P), zero routing jitter
+    shared_experts: 1       # L2: Always-on shared expert for universal RTS fundamentals
+    routed_experts: 8       # L2: Strategy/phase experts (opening/macro/defense/harass/late-game)
+    top_k: 2                # Step-level routing (not token-level) for RL stability
+    router_lr_scale: 0.1    # Low router LR after RL warmup freeze
+    router_warmup_freeze_updates: 20000
+    balance_loss_coef: 0.01
+    z_loss_coef: 0.001
+  selected_units_max_k: 16
+  spatial_head: coarse_fine # coarse_fine (16x16 + 4x4) | pixel_shuffle
+  asymmetric_critic: true
+
+training:
+  unroll_length: 64
+  max_policy_lag: 3
+  kl_to_sl_coef: 0.05
+  upgo_coef: 1.0
+  eval_interval_steps: 1_000_000
+  save_sc2_replay: true
+
+logging:
+  results_dir: results
+  checkpoints_dir: checkpoints
+  videos_dir: videos

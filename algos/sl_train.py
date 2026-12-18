@@ -1,0 +1,285 @@
+"""Phase 1: 8xH100 DDP Supervised Learning (Behavior Cloning) for All-Race SC-MoE-Former.
+
+Launch on 8xH100 Linux cluster:
+  torchrun --nproc_per_node=8 algos/sl_train.py \
+    --config configs/base.yaml \
+    --data-dir /dev/shm/sc_rl_shards \
+    --run-id sl_allrace_v1
+
+Local / single-device smoke test:
+  python algos/sl_train.py --arch tiny --data-dir data/smoke_shards --max-steps 5 --batch-size 2 --unroll-length 16
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+import torch
+import torch.distributed as dist
+from torch.nn.parallel import DistributedDataParallel as DDP
+from torch.utils.data import DataLoader
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from common.models import SCMoEFormer, SCMoEFormerConfig
+from common.telemetry import TrainingTelemetry
+from data.shard_dataset import InRAMShardDataset, collate_sequence_batch
+
+
+def _setup_distributed() -> tuple[int, int, int, torch.device]:
+    if "RANK" in os.environ and "WORLD_SIZE" in os.environ:
+        rank = int(os.environ["RANK"])
+        world_size = int(os.environ["WORLD_SIZE"])
+        local_rank = int(os.environ.get("LOCAL_RANK", 0))
+        backend = "nccl" if torch.cuda.is_available() else "gloo"
+        dist.init_process_group(backend=backend)
+        if torch.cuda.is_available():
+            torch.cuda.set_device(local_rank)
+            device = torch.device("cuda", local_rank)
+        else:
+            device = torch.device("cpu")
+        return rank, world_size, local_rank, device
+
+    if torch.cuda.is_available():
+        device = torch.device("cuda")
+    elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+        device = torch.device("mps")
+    else:
+        device = torch.device("cpu")
+    return 0, 1, 0, device
+
+
+def _cleanup_distributed() -> None:
+    if dist.is_available() and dist.is_initialized():
+        dist.destroy_process_group()
+
+
+def _cosine_lr(step: int, warmup_steps: int, total_steps: int, base_lr: float, min_lr: float) -> float:
+    if step < warmup_steps:
+        return base_lr * float(step + 1) / float(max(1, warmup_steps))
+    progress = min(1.0, float(step - warmup_steps) / float(max(1, total_steps - warmup_steps)))
+    return min_lr + 0.5 * (base_lr - min_lr) * (1.0 + math.cos(math.pi * progress))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="8xH100 DDP SL Trainer for SC-MoE-Former.")
+    parser.add_argument("--config", type=Path, default=Path("configs/base.yaml"))
+    parser.add_argument("--arch", choices=["yaml", "base", "tiny"], default="yaml")
+    parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--run-id", type=str, default="sl_run")
+    parser.add_argument("--results-dir", type=Path, default=Path("results"))
+    parser.add_argument("--checkpoints-dir", type=Path, default=Path("checkpoints/sl"))
+    parser.add_argument("--batch-size", type=int, default=8, help="Per-GPU sequence batch size")
+    parser.add_argument("--unroll-length", type=int, default=64)
+    parser.add_argument("--max-steps", type=int, default=50_000)
+    parser.add_argument("--lr", type=float, default=3e-4)
+    parser.add_argument("--min-lr", type=float, default=3e-5)
+    parser.add_argument("--warmup-steps", type=int, default=1000)
+    parser.add_argument("--router-lr-scale", type=float, default=0.1)
+    parser.add_argument("--grad-clip", type=float, default=1.0)
+    parser.add_argument("--log-interval", type=int, default=20)
+    parser.add_argument("--save-interval", type=int, default=1000)
+    parser.add_argument("--lark-interval-sec", type=float, default=300.0)
+    parser.add_argument("--num-workers", type=int, default=2)
+    parser.add_argument("--compile", action="store_true", help="Enable torch.compile on H100")
+    parser.add_argument("--resume", type=Path, default=None)
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+
+    rank, world_size, local_rank, device = _setup_distributed()
+    is_rank0 = rank == 0
+    torch.manual_seed(args.seed + rank)
+
+    if args.arch == "tiny":
+        cfg = SCMoEFormerConfig.tiny()
+    elif args.arch == "base":
+        cfg = SCMoEFormerConfig.base()
+    else:
+        cfg = SCMoEFormerConfig.from_yaml(args.config)
+
+    dataset = InRAMShardDataset(
+        shard_dir=args.data_dir,
+        unroll_length=args.unroll_length,
+        preload_in_ram=True,
+        rank=rank,
+        world_size=world_size,
+    )
+    loader = DataLoader(
+        dataset,
+        batch_size=args.batch_size,
+        shuffle=True,
+        num_workers=args.num_workers,
+        pin_memory=(device.type == "cuda"),
+        drop_last=False,
+        collate_fn=lambda batch: collate_sequence_batch(batch, device="cpu"),
+    )
+
+    model = SCMoEFormer(cfg).to(device)
+    if args.compile and hasattr(torch, "compile") and device.type == "cuda":
+        model = torch.compile(model)  # type: ignore[assignment]
+
+    if world_size > 1:
+        ddp_model: torch.nn.Module = DDP(
+            model,
+            device_ids=[local_rank] if device.type == "cuda" else None,
+            find_unused_parameters=True,  # Sparse MoE routed experts may skip unused slots per step
+        )
+    else:
+        ddp_model = model
+
+    raw_model: SCMoEFormer = model._orig_mod if hasattr(model, "_orig_mod") else model  # type: ignore[assignment]
+    optimizer = torch.optim.AdamW(
+        raw_model.get_param_groups(base_lr=args.lr, router_lr_scale=args.router_lr_scale, weight_decay=0.01)
+    )
+
+    start_step = 0
+    best_loss = float("inf")
+    if args.resume is not None and args.resume.exists():
+        ckpt = torch.load(args.resume, map_location=device, weights_only=False)
+        raw_model.load_state_dict(ckpt["model"])
+        optimizer.load_state_dict(ckpt["optimizer"])
+        start_step = int(ckpt.get("step", 0))
+        best_loss = float(ckpt.get("best_loss", float("inf")))
+        if is_rank0:
+            print(f"[sl_train] Resumed from {args.resume} at step {start_step}")
+
+    telemetry = TrainingTelemetry(
+        out_dir=args.results_dir,
+        run_id=args.run_id,
+        phase="phase1-sl",
+        is_rank0=is_rank0,
+        lark_interval_sec=args.lark_interval_sec,
+    )
+
+    use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
+    counts = raw_model.count_parameters()
+    if is_rank0:
+        print(
+            f"[sl_train] Start run={args.run_id} | world_size={world_size} | device={device} | bf16={use_bf16} | "
+            f"params={counts['total'] / 1e6:.2f}M (active={counts['active_per_step'] / 1e6:.2f}M) | chunks={len(dataset)}"
+        )
+        telemetry.log(
+            {"step": start_step, "total_steps": args.max_steps, "steps_per_sec": 0.0, "loss": 0.0},
+            status="running",
+            force_lark=True,
+        )
+
+    step = start_step
+    t_window = time.perf_counter()
+    agent_steps_window = 0
+    args.checkpoints_dir.mkdir(parents=True, exist_ok=True)
+
+    try:
+        while step < args.max_steps:
+            for chunk in loader:
+                if step >= args.max_steps:
+                    break
+
+                # Move chunk tensors onto device (non_blocking only safe with pinned CUDA memory)
+                nb = device.type == "cuda"
+                seq = chunk.seq
+                act = chunk.actions
+                seq.scalar = seq.scalar.to(device, non_blocking=nb)
+                seq.spatial = seq.spatial.to(device, non_blocking=nb)
+                seq.entities = seq.entities.to(device, non_blocking=nb)
+                seq.entity_xy = seq.entity_xy.to(device, non_blocking=nb)
+                seq.entity_mask = seq.entity_mask.to(device, non_blocking=nb)
+                seq.self_race = seq.self_race.to(device, non_blocking=nb)
+                seq.opp_race = seq.opp_race.to(device, non_blocking=nb)
+                seq.masks.action_type = seq.masks.action_type.to(device, non_blocking=nb)
+                seq.masks.selected_units = seq.masks.selected_units.to(device, non_blocking=nb)
+                seq.masks.target_unit = seq.masks.target_unit.to(device, non_blocking=nb)
+                if seq.masks.target_xy_coarse is not None:
+                    seq.masks.target_xy_coarse = seq.masks.target_xy_coarse.to(device, non_blocking=nb)
+                if seq.privileged_state is not None:
+                    seq.privileged_state = seq.privileged_state.to(device, non_blocking=nb)
+
+                act.action_type = act.action_type.to(device, non_blocking=nb)
+                act.delay = act.delay.to(device, non_blocking=nb)
+                act.queued = act.queued.to(device, non_blocking=nb)
+                act.selected_units = act.selected_units.to(device, non_blocking=nb)
+                act.target_unit = act.target_unit.to(device, non_blocking=nb)
+                act.target_xy_coarse = act.target_xy_coarse.to(device, non_blocking=nb)
+                act.target_xy_fine = act.target_xy_fine.to(device, non_blocking=nb)
+
+                lr_now = _cosine_lr(step, args.warmup_steps, args.max_steps, args.lr, args.min_lr)
+                for idx_g, g in enumerate(optimizer.param_groups):
+                    g["lr"] = lr_now * (args.router_lr_scale if idx_g == 2 else 1.0)
+
+                optimizer.zero_grad(set_to_none=True)
+                with torch.amp.autocast(device_type=device.type if device.type in ("cuda", "cpu") else "cpu", dtype=torch.bfloat16, enabled=use_bf16):
+                    out = ddp_model(seq, given_actions=act)
+                    bc_loss = -out.policy.total_log_prob.mean()
+                    loss = bc_loss + out.moe_aux_loss
+
+                if not torch.isfinite(loss):
+                    msg = f"Non-finite SL loss detected at step {step}: loss={loss.item()}"
+                    telemetry.log({"step": step, "total_steps": args.max_steps}, status="error", alert=msg, force_lark=True)
+                    raise RuntimeError(msg)
+
+                loss.backward()
+                grad_norm = float(torch.nn.utils.clip_grad_norm_(raw_model.parameters(), args.grad_clip).item())
+                optimizer.step()
+
+                step += 1
+                agent_steps_window += int(seq.scalar.shape[0] * seq.scalar.shape[1] * world_size)
+
+                if is_rank0 and (step % args.log_interval == 0 or step == args.max_steps):
+                    dt = max(1e-6, time.perf_counter() - t_window)
+                    sps = agent_steps_window / dt
+                    # Proxy top-1 probability on action_type from exp(log_prob)
+                    approx_acc = float(torch.exp(out.policy.head_log_probs["action_type"]).mean().item())
+                    metrics = {
+                        "step": step,
+                        "total_steps": args.max_steps,
+                        "loss": round(float(loss.item()), 4),
+                        "bc_loss": round(float(bc_loss.item()), 4),
+                        "moe_balance_loss": round(float(out.moe_metrics.balance_loss.item()), 4),
+                        "moe_z_loss": round(float(out.moe_metrics.z_loss.item()), 4),
+                        "acc_action_type": round(approx_acc, 4),
+                        "grad_norm": round(grad_norm, 3),
+                        "lr": round(lr_now, 7),
+                        "steps_per_sec": round(sps, 1),
+                        "moe_usage": [round(float(v), 3) for v in out.moe_metrics.expert_usage.cpu().tolist()],
+                    }
+                    print(
+                        f"[SL {step:>6d}/{args.max_steps}] loss={metrics['loss']:.4f} "
+                        f"bc={metrics['bc_loss']:.4f} bal={metrics['moe_balance_loss']:.3f} "
+                        f"sps={sps:.1f} lr={lr_now:.2e}"
+                    )
+                    telemetry.log(metrics, status="running", force_lark=(step == args.max_steps))
+                    t_window = time.perf_counter()
+                    agent_steps_window = 0
+
+                if is_rank0 and (step % args.save_interval == 0 or step == args.max_steps):
+                    ckpt_data = {
+                        "step": step,
+                        "best_loss": min(best_loss, float(loss.item())),
+                        "config": cfg.__dict__,
+                        "model": raw_model.state_dict(),
+                        "optimizer": optimizer.state_dict(),
+                    }
+                    torch.save(ckpt_data, args.checkpoints_dir / "latest.pt")
+                    if float(loss.item()) < best_loss:
+                        best_loss = float(loss.item())
+                        torch.save(ckpt_data, args.checkpoints_dir / "best.pt")
+
+        if is_rank0:
+            telemetry.log(
+                {"step": step, "total_steps": args.max_steps, "loss": round(best_loss, 4), "steps_per_sec": 0.0},
+                status="completed",
+                force_lark=True,
+            )
+    finally:
+        _cleanup_distributed()
+
+
+if __name__ == "__main__":
+    main()

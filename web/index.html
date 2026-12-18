@@ -1,0 +1,1902 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SC-RL · StarCraft II All-Race SC-MoE-Former 指挥中心</title>
+  <style>
+    :root {
+      --bg-deep: #060a14;
+      --bg-panel: rgba(13, 21, 38, 0.84);
+      --bg-card: rgba(18, 29, 52, 0.78);
+      --border: rgba(148, 163, 184, 0.18);
+      --border-glow: rgba(56, 189, 248, 0.45);
+      --text-main: #f1f5f9;
+      --text-dim: #94a3b8;
+      --text-muted: #64748b;
+      --zerg: #a855f7;
+      --terran: #38bdf8;
+      --protoss: #fbbf24;
+      --accent: #38bdf8;
+      --accent-2: #a855f7;
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 15% 0%, rgba(56, 189, 248, 0.14), transparent 45%),
+        radial-gradient(ellipse at 85% 10%, rgba(168, 85, 247, 0.14), transparent 45%),
+        radial-gradient(ellipse at 50% 100%, rgba(251, 191, 36, 0.08), transparent 45%),
+        var(--bg-deep);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", sans-serif;
+      line-height: 1.55;
+      overflow-x: hidden;
+    }
+
+    /* Subtle tactical grid overlay */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.035) 1px, transparent 1px);
+      background-size: 44px 44px;
+      z-index: 0;
+    }
+
+    .wrap {
+      position: relative;
+      z-index: 1;
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 22px 80px;
+    }
+
+    /* Sticky Tactical Nav */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(6, 10, 20, 0.82);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 12px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      font-size: 16px;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.65; }
+    }
+    .nav-links {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .nav-links a {
+      color: var(--text-dim);
+      text-decoration: none;
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      transition: all 0.18s;
+    }
+    .nav-links a:hover {
+      color: #fff;
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border-glow);
+      background: rgba(56, 189, 248, 0.12);
+      color: #7dd3fc;
+      text-transform: uppercase;
+    }
+    .badge.live {
+      border-color: rgba(34, 197, 94, 0.55);
+      background: rgba(34, 197, 94, 0.15);
+      color: #86efac;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 44px 0 28px;
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 24px;
+      align-items: center;
+    }
+    @media (max-width: 960px) {
+      .hero { grid-template-columns: 1fr; }
+    }
+    .hero h1 {
+      margin: 12px 0 12px;
+      font-size: clamp(30px, 4.2vw, 48px);
+      line-height: 1.12;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      background: linear-gradient(120deg, #ffffff 10%, #7dd3fc 52%, #c084fc 85%, #fde68a 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-sub {
+      color: var(--text-dim);
+      font-size: 15.5px;
+      max-width: 650px;
+      margin: 0 0 22px;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.8);
+      color: var(--text-main);
+      text-decoration: none;
+      transition: all 0.18s;
+    }
+    .btn:hover { transform: translateY(-1px); border-color: var(--accent); }
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #7c3aed);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 8px 26px rgba(56, 189, 248, 0.25);
+    }
+    .btn-primary:hover { box-shadow: 0 10px 30px rgba(168, 85, 247, 0.35); }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .kpi-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-card::after {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      opacity: 0.7;
+    }
+    .kpi-label { font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
+    .kpi-val { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+
+    /* Sections */
+    section {
+      margin-top: 42px;
+      scroll-margin-top: 72px;
+    }
+    .sec-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .sec-tag {
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+    .sec-title {
+      margin: 4px 0 0;
+      font-size: 24px;
+      font-weight: 800;
+    }
+    .sec-desc { color: var(--text-dim); font-size: 14px; max-width: 680px; margin: 4px 0 0; }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Phase Timeline */
+    .phase-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 900px) { .phase-row { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 540px) { .phase-row { grid-template-columns: 1fr; } }
+    .phase-pill {
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.7);
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: left;
+      color: var(--text-main);
+    }
+    .phase-pill:hover, .phase-pill.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      transform: translateY(-2px);
+    }
+    .phase-status {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .st-done { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .st-ready { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+    .st-next { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; }
+    .st-goal { background: rgba(251, 191, 36, 0.18); color: #fde68a; }
+    .phase-detail {
+      background: rgba(7, 11, 20, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 16px;
+      align-items: center;
+    }
+    @media (max-width: 820px) { .phase-detail { grid-template-columns: 1fr; } }
+
+    /* Pills & Tabs */
+    .tab-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.75);
+      color: var(--text-dim);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .tab-btn:hover { color: #fff; border-color: rgba(148, 163, 184, 0.45); }
+    .tab-btn.active {
+      color: #fff;
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--accent);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.2);
+    }
+    .tab-btn.zerg.active { background: rgba(168, 85, 247, 0.25); border-color: var(--zerg); }
+    .tab-btn.terran.active { background: rgba(56, 189, 248, 0.25); border-color: var(--terran); }
+    .tab-btn.protoss.active { background: rgba(251, 191, 36, 0.22); border-color: var(--protoss); color: #fef3c7; }
+
+    /* Architecture Flow */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 980px) { .arch-grid { grid-template-columns: 1fr; } }
+
+    .arch-stage {
+      border: 1px solid var(--border);
+      background: rgba(9, 15, 28, 0.8);
+      border-radius: 12px;
+      padding: 13px 15px;
+      margin-bottom: 10px;
+      position: relative;
+      transition: border-color 0.25s;
+    }
+    .arch-stage.lit { border-color: var(--accent); box-shadow: 0 0 18px rgba(56, 189, 248, 0.12); }
+    .stage-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .stage-meta { font-size: 11.5px; color: var(--text-dim); font-family: ui-monospace, SFMono-Regular, monospace; }
+    .token-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tok-chip {
+      font-size: 11.5px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: #cbd5e1;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+    .tok-chip b { color: #fff; }
+
+    /* MoE Expert Bars */
+    .expert-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    @media (max-width: 560px) { .expert-grid { grid-template-columns: repeat(2, 1fr); } }
+    .expert-box {
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.72);
+      font-size: 11.5px;
+      transition: all 0.25s;
+    }
+    .expert-box.shared {
+      grid-column: span 3;
+      border-color: rgba(34, 197, 94, 0.45);
+      background: rgba(34, 197, 94, 0.1);
+    }
+    @media (max-width: 560px) { .expert-box.shared { grid-column: span 2; } }
+    .expert-box.active {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.18);
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.25);
+      transform: translateY(-1px);
+    }
+    .expert-box.inactive { opacity: 0.42; }
+    .bar-track {
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(148, 163, 184, 0.16);
+      margin-top: 6px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #38bdf8, #a855f7);
+      transition: width 0.35s ease;
+    }
+
+    .race-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .race-box {
+      padding: 9px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      opacity: 0.36;
+      transition: all 0.25s;
+    }
+    .race-box.on { opacity: 1; transform: scale(1.02); }
+    .race-box.z.on { border-color: var(--zerg); background: rgba(168, 85, 247, 0.2); color: #e9d5ff; }
+    .race-box.t.on { border-color: var(--terran); background: rgba(56, 189, 248, 0.2); color: #bae6fd; }
+    .race-box.p.on { border-color: var(--protoss); background: rgba(251, 191, 36, 0.2); color: #fef3c7; }
+
+    /* Action Decoder Output Card */
+    .decoder-out {
+      background: #070d1a;
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 12px;
+      padding: 15px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 12.5px;
+    }
+    .decoder-line {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.14);
+      gap: 10px;
+    }
+    .decoder-line:last-child { border-bottom: none; }
+    .decoder-k { color: #94a3b8; }
+    .decoder-v { color: #7dd3fc; font-weight: 700; text-align: right; }
+
+    /* Interactive Sandbox */
+    .sandbox-grid {
+      display: grid;
+      grid-template-columns: 440px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 960px) { .sandbox-grid { grid-template-columns: 1fr; } }
+    .canvas-shell {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: #050912;
+      box-shadow: inset 0 0 30px rgba(56, 189, 248, 0.1);
+    }
+    #tacticalCanvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      cursor: crosshair;
+    }
+    .mask-strip {
+      display: grid;
+      grid-template-columns: 11% 29% 30% 30%;
+      gap: 4px;
+      margin-top: 8px;
+    }
+    .mask-seg {
+      padding: 8px 6px;
+      border-radius: 8px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      transition: all 0.25s;
+    }
+    .mask-seg.open { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; color: #bbf7d0; }
+    .mask-seg.closed { background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.35); color: #fca5a5; opacity: 0.65; }
+    .log-feed {
+      margin-top: 12px;
+      max-height: 185px;
+      overflow-y: auto;
+      background: #060b16;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 12px;
+    }
+    .log-item { padding: 4px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.08); color: #cbd5e1; }
+    .log-item b { color: #38bdf8; }
+
+    /* Pipeline & Calculator */
+    .pipe-steps {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 1000px) { .pipe-steps { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 560px) { .pipe-steps { grid-template-columns: repeat(2, 1fr); } }
+    .pipe-card {
+      background: rgba(9, 15, 28, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      position: relative;
+    }
+    .pipe-num { font-size: 11px; font-weight: 800; color: var(--accent); }
+    .pipe-title { font-size: 13px; font-weight: 800; margin: 4px 0; }
+    .pipe-val { font-size: 12px; color: #cbd5e1; font-family: ui-monospace, monospace; }
+    .pipe-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+    .calc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 18px;
+      align-items: center;
+    }
+    @media (max-width: 860px) { .calc-grid { grid-template-columns: 1fr; } }
+    .slider-group { margin-bottom: 14px; }
+    .slider-lbl { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; font-weight: 600; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; cursor: pointer; }
+    .calc-out-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 560px) { .calc-out-grid { grid-template-columns: repeat(2, 1fr); } }
+    .mini-stat {
+      background: rgba(7, 11, 20, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .mini-stat .k { font-size: 11px; color: var(--text-dim); }
+    .mini-stat .v { font-size: 18px; font-weight: 800; margin-top: 3px; color: #7dd3fc; }
+
+    /* Charts & Matrix */
+    .chart-shell {
+      position: relative;
+      background: #070d1a;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    #metricChart {
+      display: block;
+      width: 100%;
+      height: 330px;
+    }
+    .chart-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid var(--accent);
+      border-radius: 9px;
+      padding: 8px 11px;
+      font-size: 12px;
+      color: #f8fafc;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.55);
+      display: none;
+      z-index: 10;
+      min-width: 165px;
+    }
+    .dual-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 18px;
+      margin-top: 18px;
+    }
+    @media (max-width: 960px) { .dual-grid { grid-template-columns: 1fr; } }
+
+    .matrix-tbl {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 6px;
+      margin-top: 8px;
+    }
+    .matrix-tbl th {
+      font-size: 12px;
+      color: var(--text-dim);
+      padding: 6px;
+      font-weight: 700;
+    }
+    .matrix-tbl td {
+      text-align: center;
+      padding: 14px 8px;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 15px;
+      font-family: ui-monospace, monospace;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* Lark Card Preview & Code Blocks */
+    .lark-mock {
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: #0f172a;
+    }
+    .lark-hdr {
+      background: linear-gradient(90deg, #1d4ed8, #2563eb);
+      color: #fff;
+      padding: 10px 14px;
+      font-weight: 800;
+      font-size: 13.5px;
+    }
+    .lark-body {
+      padding: 14px;
+      font-size: 12.5px;
+      color: #e2e8f0;
+      line-height: 1.65;
+    }
+    .code-box {
+      position: relative;
+      background: #050912;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 12.5px;
+      color: #bae6fd;
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent); color: #fff; }
+    footer {
+      margin-top: 56px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>SC-RL · COMMAND CENTER</span>
+        <span id="modeBadge" class="badge">BLUEPRINT PREVIEW</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#overview">01 战况总览</a>
+        <a href="#architecture">02 SC-MoE-Former 解剖</a>
+        <a href="#sandbox">03 战术沙盘试玩</a>
+        <a href="#data-compute">04 数据与算力计算器</a>
+        <a href="#curves">05 观测曲线与胜率矩阵</a>
+        <a href="#lark-ops">06 飞书监控 &amp; 开跑</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- SECTION 1: HERO & OVERVIEW -->
+    <section id="overview" class="hero" style="margin-top:0">
+      <div>
+        <span class="badge">ALL-RACE · PURE TRANSFORMER · LIGHTWEIGHT DUAL-MOE</span>
+        <h1>用一台 8×H100，让纯 Transformer 征服《星际争霸 II》全三族</h1>
+        <p class="hero-sub">
+          告别 2019 年 ResNet + Scatter + LSTM 的异构缝合怪。<b>SC-MoE-Former</b> 以 <b>ViT 空间 Patch + 同源 2D 实体编码 + 4-Register KV-Cache 时序 + 轻量双层 MoE（显式种族专家 × Top-2 策略专家）</b>，在 <b>8×H100 + 188 CPU + 1.6 TB RAM</b> 上单机冲击 <b>AI Arena 全球公开天梯前列</b>与<b>大师~宗师级实战水准</b>。
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#sandbox">🎮 试玩 64×64 战术决策沙盘</a>
+          <a class="btn" href="#architecture">🧠 解剖 SC-MoE-Former 路由</a>
+          <a class="btn" href="https://github.com/BarCodeReader/sc-rl" target="_blank" rel="noopener">↗ GitHub · BarCodeReader/sc-rl</a>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">集群硬件尺度</div>
+          <div class="kpi-val">8×H100 · 188 CPU</div>
+          <div class="kpi-sub">640 GB HBM3 · 1600 GB RAM · 160 并发 SC2</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Base 训练模型（实测）</div>
+          <div class="kpi-val" id="kpiBaseParams">35.50M / 29.75M</div>
+          <div class="kpi-sub">总参 / 单步激活 · 全三族共享感知 + 双层 MoE</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">AI Arena 单族裁剪（实测）</div>
+          <div class="kpi-val" id="kpiTinyLatency">5.99M · 18.4ms</div>
+          <div class="kpi-sub">纯 FP32 CPU 延迟（ONNX INT8 目标 &lt; 10ms）</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">工程验收状态</div>
+          <div class="kpi-val" style="color:#4ade80" id="kpiTests">9 / 9 TESTS PASS</div>
+          <div class="kpi-sub">KV-Cache 数值等价 · 全链路冒烟 · 飞书卡片就绪</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4-PHASE CAMPAIGN TRACKER -->
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+        <div style="font-weight:800;font-size:15px">🗺️ 四阶段冲榜战役路线图（点击查看每阶段验收标准与启动命令）</div>
+        <div style="font-size:12px;color:var(--text-dim)" id="generatedAtText">实时同步自 scripts/build_report.py</div>
+      </div>
+      <div class="phase-row" id="phaseRow"></div>
+      <div class="phase-detail" id="phaseDetail"></div>
+    </div>
+
+    <!-- SECTION 2: INTERACTIVE ARCHITECTURE EXPLORER -->
+    <section id="architecture">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">SECTION 02 · NEURAL ARCHITECTURE ANATOMY</div>
+          <h2 class="sec-title">可交互解剖：SC-MoE-Former 纯 Transformer + 轻量双层 MoE</h2>
+          <p class="sec-desc">切换「种族」与「实时战局」，直观观察 520 个多模态 Token 如何穿过共享主干、触发 L2 策略专家 Top-2 路由与 L1 确定性种族专家，最终自回归解码出合法的星际微操指令。</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:12px">
+          <div>
+            <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px;font-weight:700">1. 选择当前操作种族（L1 确定性路由，零 RL 抖动）</div>
+            <div class="tab-bar" id="archRaceTabs" style="margin-bottom:0">
+              <button class="tab-btn zerg active" data-race="0">🟣 Zerg 虫族</button>
+              <button class="tab-btn terran" data-race="1">🔵 Terran 人族</button>
+              <button class="tab-btn protoss" data-race="2">🟡 Protoss 神族</button>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:11.5px;color:var(--text-dim);margin-bottom:6px;font-weight:700">2. 切换战局情景（观察 L2 策略 MoE 路由变化）</div>
+            <div class="tab-bar" id="archSceneTabs" style="margin-bottom:0">
+              <button class="tab-btn active" data-scene="opening">🌱 开局运营</button>
+              <button class="tab-btn" data-scene="macro">🏭 中期暴兵扩张</button>
+              <button class="tab-btn" data-scene="cheese">🔥 遭遇光炮/12D快攻</button>
+              <button class="tab-btn" data-scene="harass">✈️ 多线骚扰</button>
+              <button class="tab-btn" data-scene="lategame">⚡ 200人口决战</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="arch-grid">
+          <!-- Left: Interactive Pipeline -->
+          <div>
+            <div class="arch-stage lit">
+              <div class="stage-hdr">
+                <span>① 统一多模态 Tokenization（同源 2D Fourier 坐标对齐，零 Scatter）</span>
+                <span class="stage-meta">L = 520 tokens · D = 384</span>
+              </div>
+              <div class="token-row">
+                <span class="tok-chip"><b>Scalar+Matchup</b> × 4</span>
+                <span class="tok-chip"><b>ViT 4×4 Patches</b> × 256 (16×16)</span>
+                <span class="tok-chip"><b>Raw Entities</b> ≤ 256 (同源 2D Pos)</span>
+                <span class="tok-chip"><b>Registers</b> × 4</span>
+              </div>
+            </div>
+
+            <div class="arch-stage">
+              <div class="stage-hdr">
+                <span>② Stage A + B · 全三族共享感知 &amp; 瓶颈因果时序主干</span>
+                <span class="stage-meta">6L Dense + 4L KV-Cache (W=64)</span>
+              </div>
+              <div style="font-size:12.5px;color:var(--text-dim)">
+                三族 100% 共享底层 6 层 Pre-LN Transformer（RMSNorm + SwiGLU + FlashAttention SDPA），吃满 <b>3× 跨种族数据迁移</b>；帧间仅对 4 个 Register 做 4 层 Causal Attention（滑动窗口 256 KV Tokens，训练 100% 并行、推理零 RNN 瓶颈）。
+              </div>
+            </div>
+
+            <div class="arch-stage lit">
+              <div class="stage-hdr">
+                <span>③ Stage C · L2 策略/局势软路由 MoE（Step-Level Top-2，FP32 Router）</span>
+                <span class="stage-meta">1 Shared + 8 Routed (Active=2)</span>
+              </div>
+              <div class="expert-grid" id="moeExpertGrid"></div>
+            </div>
+
+            <div class="arch-stage lit">
+              <div class="stage-hdr">
+                <span>④ Stage C · L1 显式种族条件专家（按 self_race 确定性路由）</span>
+                <span class="stage-meta">AI Arena 上线可静态裁剪另两族</span>
+              </div>
+              <div class="race-row" id="l1RaceRow">
+                <div class="race-box z" data-r="0">Zerg Expert<br><span style="font-size:10.5px;font-weight:500">虫卵 / 注卵 / 菌毯 / 潜地</span></div>
+                <div class="race-box t" data-r="1">Terran Expert<br><span style="font-size:10.5px;font-weight:500">附件 / 补给站 / 架坦克 / 矿骡</span></div>
+                <div class="race-box p" data-r="2">Protoss Expert<br><span style="font-size:10.5px;font-weight:500">折跃门 / 星空加速 / 力场 / 闪现</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Live Action Output + Model Pruning Simulator -->
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div>
+              <div style="font-size:13px;font-weight:800;margin-bottom:8px">🎯 Stage D · 6 步自回归动作解码器实况输出（FP32 掩码）</div>
+              <div class="decoder-out" id="decoderOutput"></div>
+            </div>
+
+            <div class="arch-stage" style="margin-bottom:0">
+              <div class="stage-hdr">
+                <span>✂️ 模型档位 &amp; AI Arena 单族静态裁剪对比（本机实测）</span>
+              </div>
+              <div class="tab-bar" id="modelVariantTabs" style="margin-bottom:10px">
+                <button class="tab-btn active" data-var="base">Base (H100 训练)</button>
+                <button class="tab-btn" data-var="tiny">Tiny (全族蒸馏)</button>
+                <button class="tab-btn" data-var="pruned">Tiny (单族静态裁剪)</button>
+              </div>
+              <div id="variantCard" style="font-size:12.5px;color:var(--text-dim)"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: INTERACTIVE 64x64 TACTICAL SANDBOX -->
+    <section id="sandbox">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">SECTION 03 · INTERACTIVE TACTICAL PLAYGROUND</div>
+          <h2 class="sec-title">🎮 64×64 星际微型战术沙盘：亲手感受 SC-MoE-Former 如何决策</h2>
+          <p class="sec-desc">移动鼠标或点击小地图查看 <b>16×16 粗网格 + 4×4 细偏移</b> 空间解码；点击「模拟一步 AI 决策」或「自动推演」，看 Pointer Attention 光束如何选中己方部队、锁定敌方目标并在 564 维合法动作掩码内下达指令。</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+          <div class="tab-bar" id="sandboxRaceTabs" style="margin-bottom:0">
+            <button class="tab-btn zerg active" data-sr="0">🟣 虫族视角 (Zerg)</button>
+            <button class="tab-btn terran" data-sr="1">🔵 人族视角 (Terran)</button>
+            <button class="tab-btn protoss" data-sr="2">🟡 神族视角 (Protoss)</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-primary" id="btnStepSim">▶ 模拟一步 AI 决策</button>
+            <button class="btn" id="btnAutoSim">⚡ 开启自动推演</button>
+            <button class="btn" id="btnResetSim">↺ 重置战场</button>
+          </div>
+        </div>
+
+        <div class="sandbox-grid">
+          <div>
+            <div class="canvas-shell">
+              <canvas id="tacticalCanvas" width="440" height="440"></canvas>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-dim);margin-top:8px;font-family:ui-monospace,monospace">
+              <span id="hoverCoordText">悬停小地图查看 ViT Patch 坐标…</span>
+              <span id="simStepCounter">Step #0</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="arch-stage" style="margin-bottom:12px">
+              <div class="stage-hdr">
+                <span>🛡️ 564 维全三族合法动作掩码实时状态（跨族零泄露校验）</span>
+                <span class="stage-meta" id="maskRaceLabel">ZERG ACTIVE</span>
+              </div>
+              <div class="mask-strip" id="maskStrip">
+                <div class="mask-seg open" data-seg="shared">通用 [0..63]<br>OPEN</div>
+                <div class="mask-seg open" data-seg="0">虫族 [64..229]<br>OPEN</div>
+                <div class="mask-seg closed" data-seg="1">人族 [230..397]<br>MASKED (-1e9)</div>
+                <div class="mask-seg closed" data-seg="2">神族 [398..563]<br>MASKED (-1e9)</div>
+              </div>
+            </div>
+
+            <div class="arch-stage" style="margin-bottom:12px">
+              <div class="stage-hdr">
+                <span>📡 当前步 Pointer Attention 与空间定位解码</span>
+                <span class="stage-meta" id="simActiveExpert">L2: E5 微操 + E2 产能</span>
+              </div>
+              <div id="simDetailGrid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;font-size:12.5px"></div>
+            </div>
+
+            <div style="font-size:12.5px;font-weight:700;color:var(--text-dim)">📜 实时自回归指令流（Action Log）</div>
+            <div class="log-feed" id="simLogFeed">
+              <div class="log-item">点击 <b>「▶ 模拟一步 AI 决策」</b> 或点击小地图任意格子，体验 SC-MoE-Former 实时选兵与定位！</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: DATA PIPELINE & CLUSTER CALCULATOR -->
+    <section id="data-compute">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">SECTION 04 · DATA CONSTRUCTION &amp; COMPUTE SCALING</div>
+          <h2 class="sec-title">全三族数据构建流水线 &amp; 算力吞吐交互计算器</h2>
+          <p class="sec-desc">用 1600 GB 大内存化解数 TB 特征膨胀：原始录像仅 ~45 GB，160 核并行解码为 LZ4 压缩分片直接驻留 <code>/dev/shm</code>，让 8 张 H100 彻底告别磁盘 I/O 瓶颈。</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="pipe-steps">
+          <div class="pipe-card">
+            <div class="pipe-num">STEP 01</div>
+            <div class="pipe-title">暴雪天梯录像</div>
+            <div class="pipe-val">40 ~ 55 GB</div>
+            <div class="pipe-sub">4.8~4.10 全三族 30~45 万局原始 .SC2Replay</div>
+          </div>
+          <div class="pipe-card">
+            <div class="pipe-num">STEP 02</div>
+            <div class="pipe-title">高分元数据清洗</div>
+            <div class="pipe-val">MMR ≥ 4200</div>
+            <div class="pipe-sub">剔除短局/秒退，三族均衡生成 manifest.jsonl</div>
+          </div>
+          <div class="pipe-card">
+            <div class="pipe-num">STEP 03</div>
+            <div class="pipe-title">160 核并行解码</div>
+            <div class="pipe-val">~18 ~ 24 小时</div>
+            <div class="pipe-sub">无头 SC2.4.10 双视角提取 Raw 实体 + 64×64 特征</div>
+          </div>
+          <div class="pipe-card">
+            <div class="pipe-num">STEP 04</div>
+            <div class="pipe-title">LZ4 分片压缩</div>
+            <div class="pipe-val">~750 GB ~ 1 TB</div>
+            <div class="pipe-sub">FP16 紧凑存储 + index.json 全局索引</div>
+          </div>
+          <div class="pipe-card">
+            <div class="pipe-num">STEP 05</div>
+            <div class="pipe-title">/dev/shm 内存挂载</div>
+            <div class="pipe-val">1.6 TB RAM 零 IO</div>
+            <div class="pipe-sub">8 卡 DDP Rank 自动分片预取，吞吐拉满</div>
+          </div>
+          <div class="pipe-card">
+            <div class="pipe-num">STEP 06</div>
+            <div class="pipe-title">8×H100 BF16 训练</div>
+            <div class="pipe-val">3~5天 SL → League</div>
+            <div class="pipe-sub">SDPA + compile + Router 0.1× LR + KL 锚定</div>
+          </div>
+        </div>
+
+        <div style="border-top:1px solid var(--border);padding-top:18px">
+          <div style="font-weight:800;font-size:15px;margin-bottom:14px">🧮 集群规模与天梯周期交互计算器（拖动滑块实时重算）</div>
+          <div class="calc-grid">
+            <div>
+              <div class="slider-group">
+                <div class="slider-lbl"><span>主机 CPU 逻辑核数</span><span id="lblCpu" style="color:#38bdf8">188 核</span></div>
+                <input type="range" id="rngCpu" min="16" max="256" step="4" value="188" />
+              </div>
+              <div class="slider-group">
+                <div class="slider-lbl"><span>NVIDIA H100 80GB 数量</span><span id="lblGpu" style="color:#a855f7">8 张</span></div>
+                <input type="range" id="rngGpu" min="1" max="8" step="1" value="8" />
+              </div>
+              <div class="slider-group" style="margin-bottom:0">
+                <div class="slider-lbl"><span>League 算力分配策略</span></div>
+                <div class="tab-bar" id="calcModeTabs" style="margin-bottom:0">
+                  <button class="tab-btn active" data-cm="all">全三族均衡进化</button>
+                  <button class="tab-btn" data-cm="tilt">单族 70% 倾斜抢先冲榜</button>
+                </div>
+              </div>
+            </div>
+            <div class="calc-out-grid" id="calcOutputs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: TRAINING CURVES & 3x3 WINRATE MATRIX -->
+    <section id="curves">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">SECTION 05 · OBSERVABILITY &amp; TRAINING TELEMETRY</div>
+          <h2 class="sec-title">关键指标、观测曲线与全三族 3×3 胜率矩阵</h2>
+          <p class="sec-desc">悬停曲线查看每步精确数值。当前展示为基于 8×H100 算力模型的<b>预期演进蓝图预览</b>；集群开跑后执行 <code>python scripts/build_report.py</code> 将自动注入 <code>results/*/metrics.jsonl</code> 真实曲线。</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="tab-bar" id="chartTabs">
+          <button class="tab-btn active" data-chart="sl">📉 Phase 1 · SL 三族 Loss &amp; Top-1 准确率</button>
+          <button class="tab-btn" data-chart="elo">🏆 Phase 2 · PFSP League Elo 攀升</button>
+          <button class="tab-btn" data-chart="rl_stab">🧪 RL 稳定指标 (V-trace / KL / Elite 胜率)</button>
+          <button class="tab-btn" data-chart="moe_bal">⚖️ MoE 8 专家路由负载均衡演变</button>
+        </div>
+
+        <div class="chart-shell">
+          <canvas id="metricChart" width="1180" height="330"></canvas>
+          <div class="chart-tooltip" id="chartTooltip"></div>
+        </div>
+
+        <div class="dual-grid">
+          <div class="arch-stage" style="margin-bottom:0">
+            <div class="stage-hdr">
+              <span>⚔️ 全三族 3×3 对阵胜率热力图（行 vs 列）</span>
+              <div class="tab-bar" id="matrixStageTabs" style="margin-bottom:0">
+                <button class="tab-btn active" style="padding:4px 10px;font-size:11.5px" data-ms="sl_end">SL 结束</button>
+                <button class="tab-btn" style="padding:4px 10px;font-size:11.5px" data-ms="rl_day5">League D5</button>
+                <button class="tab-btn" style="padding:4px 10px;font-size:11.5px" data-ms="rl_day14">League D14</button>
+              </div>
+            </div>
+            <div id="matrixTitle" style="font-size:12.5px;color:#7dd3fc;font-weight:700;margin-bottom:4px"></div>
+            <div id="matrixNote" style="font-size:12px;color:var(--text-dim);margin-bottom:8px"></div>
+            <table class="matrix-tbl" id="winrateMatrix"></table>
+          </div>
+
+          <div class="arch-stage" style="margin-bottom:0">
+            <div class="stage-hdr">
+              <span>📊 对阵内置 Elite AI &amp; 外部开源强 Bot 基准</span>
+            </div>
+            <div id="eliteBenchBars" style="display:flex;flex-direction:column;gap:12px;margin-top:10px"></div>
+            <div style="margin-top:16px;padding:12px;border-radius:10px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.25);font-size:12px;color:#cbd5e1">
+              <b>为什么纯端到端 RL 也能在 AI Arena 冲进 Top 10%~20%？</b><br/>
+              关键不是靠手写防快攻脚本，而是在 PFSP 对手池里固定混入 <b>25% 开源 AI Arena 三族强 Bot</b>，用纯粹的 <code>V-trace + UPGO + KL-to-SL</code> 迫使 MoE 的 <b>E3 防快攻专家</b> 自己学会反制 12D、光炮与死神快攻！
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: LARK TELEMETRY & QUICKSTART -->
+    <section id="lark-ops">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">SECTION 06 · LARK LIVE TELEMETRY &amp; LUMIOS QUICKSTART</div>
+          <h2 class="sec-title">飞书实时监控闭环 &amp; Lumios 8×H100 一键开跑</h2>
+          <p class="sec-desc">GPU 训练节点自动通过飞书 Webhook 推送彩色卡片 + 机器可读 <code>[SC-RL-TELEMETRY]</code> 指标；本地 Agent 通过 <code>lark-cli</code> 直接读群感知 Loss、MoE 负载和 OOM/NaN 告警。</p>
+        </div>
+      </div>
+
+      <div class="dual-grid" style="margin-top:0">
+        <div class="panel">
+          <div style="font-weight:800;font-size:14.5px;margin-bottom:12px">⚡ 在 Lumios 8×H100 节点一键拉取并启动</div>
+          <div class="code-box" id="quickstartCode"><button class="copy-btn" data-copy="quickstartCode">复制</button># 1. 拉取仓库并接入飞书实时监控群 Webhook
+git clone https://github.com/BarCodeReader/sc-rl.git && cd sc-rl
+export LARK_WEBHOOK_URL="https://open.feishu.cn/open-apis/bot/v2/hook/xxxx"
+python scripts/lark_watch.py test-webhook
+
+# 2. 一键安装 SC2.4.10 + 天梯图包 + 跑通 9/9 单测与吞吐压测
+bash scripts/setup_cluster.sh
+
+# 3. 2 分钟 8×H100 DDP 全链路冒烟验证（自动发飞书卡片）
+bash scripts/launch_8xh100.sh smoke
+
+# 4. 正式开训：下载录像 -> 160核内存分片 -> 8卡 SL -> PFSP League RL
+bash scripts/launch_8xh100.sh download
+bash scripts/launch_8xh100.sh prepare
+bash scripts/launch_8xh100.sh sl sl_allrace_v1
+bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
+        </div>
+
+        <div class="panel">
+          <div style="font-weight:800;font-size:14.5px;margin-bottom:12px">💬 GPU → 飞书实时推送卡片预览（Agent 可自动解析）</div>
+          <div class="lark-mock">
+            <div class="lark-hdr">🚀 sc-rl | sl_allrace_v1 (phase1-sl)</div>
+            <div class="lark-body">
+              <div><b>Host</b>: <code>lumios-h100-node01</code> | <b>Phase</b>: <code>phase1-sl</code> | <b>Status</b>: <code>running</code></div>
+              <div><b>Progress</b>: <code>25,000 / 50,000</code> (50.0%) | <b>Throughput</b>: <code>5,420.8 steps/s</code></div>
+              <div><b>Loss</b>: <code>2.8412</code> | <b>ActionTop1</b>: <code>63.4%</code> | <b>MoE Bal</b>: <code>1.031</code></div>
+              <div><b>GPU Peak VRAM</b>: <code>22.6 GB</code> (×8 H100)</div>
+              <div><b>MoE Routing</b>: <code>E0:14%, E1:13%, E2:13%, E3:12%, E4:11%, E5:14%, E6:12%, E7:11%</code></div>
+              <div style="margin-top:8px;padding:7px 9px;border-radius:6px;background:rgba(2,6,23,0.75);font-family:ui-monospace,monospace;font-size:11px;color:#7dd3fc;word-break:break-all">
+                [SC-RL-TELEMETRY] {"run_id":"sl_allrace_v1","phase":"phase1-sl","step":25000,"loss":2.8412,"steps_per_sec":5420.8,"moe_balance_loss":1.031}
+              </div>
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--text-dim);margin-top:10px">
+            当训练触发 NaN、OOM 或完成里程碑 Checkpoint 时，卡片标题自动切为 <b>🚨 红色告警</b> 或 <b>✅ 绿色完成</b>，第一时间通知群内与本地 Agent。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div><b>SC-RL</b> · All-Race Pure-Transformer + Lightweight Dual-MoE StarCraft II RL · Built for 8×H100 + 188 CPU + 1.6 TB RAM</div>
+      <div>GitHub: <a href="https://github.com/BarCodeReader/sc-rl" target="_blank" rel="noopener" style="color:#7dd3fc">BarCodeReader/sc-rl</a></div>
+    </footer>
+  </main>
+
+  <script src="report_data.js"></script>
+  <script>
+    (() => {
+      const DATA = window.SC_RL_DATA || {};
+      const PREVIEW = DATA.preview || {};
+
+      // Mode badge
+      const modeBadge = document.getElementById("modeBadge");
+      if (DATA.mode === "live") {
+        modeBadge.textContent = "LIVE H100 DATA (" + (DATA.real_runs ? DATA.real_runs.length : 0) + " RUNS)";
+        modeBadge.classList.add("live");
+      } else {
+        modeBadge.textContent = "BLUEPRINT PREVIEW · PHASE 0 VERIFIED";
+      }
+      if (DATA.generated_at) {
+        document.getElementById("generatedAtText").textContent = "数据快照时间: " + DATA.generated_at;
+      }
+
+      // =========================
+      // 1. FOUR-PHASE ROADMAP
+      // =========================
+      const PHASES = [
+        {
+          id: 0,
+          tag: "PHASE 0 · 已完成 ✅",
+          cls: "st-done",
+          title: "基建、模型与全链路单测",
+          time: "已完成（本地 9/9 通过）",
+          summary: "完成 100% 纯 Transformer + 双层轻量 MoE (SC-MoE-Former) 建模、全三族 564 维合法动作掩码防泄露校验、160 核无头 SC2 进程池 Watchdog、LZ4 内存分片管线、8×H100 DDP 脚本与飞书实时监控桥。",
+          kpi: "Base 35.50M (29.75M active) · Tiny 裁剪 5.99M (18.4ms CPU) · KV-Cache 等价 atol<1e-4",
+          cmd: "bash scripts/setup_cluster.sh && bash scripts/launch_8xh100.sh smoke"
+        },
+        {
+          id: 1,
+          tag: "PHASE 1 · 就绪待发",
+          cls: "st-ready",
+          title: "全三族监督学习 (8×H100 DDP)",
+          time: "预计 3 ~ 5 天",
+          summary: "160 核并行解码 30~45 万局 MMR≥4200 人类录像至 1.6 TB 内存 /dev/shm，全 8 卡 H100 BF16 + FlashAttention 训出三族通用钻石级基础策略（Foundation Policy），为 RL 锚定 KL。",
+          kpi: "三族纯 SL 击败 Built-in AI Elite > 85% · 等效人类钻石 4000~4500 MMR",
+          cmd: "bash scripts/launch_8xh100.sh download && bash scripts/launch_8xh100.sh prepare && bash scripts/launch_8xh100.sh sl sl_allrace_v1"
+        },
+        {
+          id: 2,
+          tag: "PHASE 2 · 核心进化",
+          cls: "st-next",
+          title: "全三族 PFSP League 自博弈",
+          time: "预计 10 ~ 15 天（单族倾斜 5~7 天）",
+          summary: "160 核全 6 大对阵 100% 双视角产数据（~7~8.8 游戏年/天）+ GPU 0-1 批推理 + GPU 2-7 DDP Learner（V-trace + UPGO + TD(λ) + KL-to-SL）+ 25% 开源 AI Arena 三族强 Bot 混编防快攻。",
+          kpi: "CheatInsane > 80% · 开源强 Bot > 65% · 等效人类大师~低宗师 5200~5800+ MMR",
+          cmd: "bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt"
+        },
+        {
+          id: 3,
+          tag: "PHASE 3 · 公开冲榜",
+          cls: "st-goal",
+          title: "按族裁剪蒸馏 & AI Arena 上线",
+          time: "预计 2 ~ 3 天",
+          summary: "策略蒸馏压缩至 SC-MoE-Former-Tiny，按参赛种族静态裁剪另两族 Race Expert + ONNX INT8 量化，支持同时提交 Zerg / Terran / Protoss / Random 四个马甲 24/7 打榜并回流败局微调。",
+          kpi: "CPU 单步 < 10~15ms · AI Arena 稳进前 15%~25%，冲击 Top 10%",
+          cmd: "python scripts/bench_model_throughput.py --device cpu  # 验证单族裁剪 CPU 延迟"
+        }
+      ];
+
+      let activePhase = 0;
+      const phaseRow = document.getElementById("phaseRow");
+      const phaseDetail = document.getElementById("phaseDetail");
+      function renderPhases() {
+        phaseRow.innerHTML = PHASES.map(p => `
+          <button class="phase-pill ${p.id === activePhase ? "active" : ""}" data-pid="${p.id}">
+            <span class="phase-status ${p.cls}">${p.tag}</span>
+            <div style="font-weight:800;font-size:14px">${p.title}</div>
+            <div style="font-size:12px;color:var(--text-dim);margin-top:4px">⏱ ${p.time}</div>
+          </button>
+        `).join("");
+        const cur = PHASES[activePhase];
+        phaseDetail.innerHTML = `
+          <div>
+            <div style="font-weight:800;font-size:15px;margin-bottom:6px">${cur.title}</div>
+            <div style="font-size:13px;color:#cbd5e1;margin-bottom:8px">${cur.summary}</div>
+            <div style="font-size:12px;color:#4ade80;font-weight:700">🎯 验收门槛：${cur.kpi}</div>
+          </div>
+          <div class="code-box" style="margin:0;font-size:11.5px">${cur.cmd}</div>
+        `;
+        phaseRow.querySelectorAll(".phase-pill").forEach(btn => {
+          btn.onclick = () => { activePhase = Number(btn.dataset.pid); renderPhases(); };
+        });
+      }
+      renderPhases();
+
+      // =========================
+      // 2. INTERACTIVE ARCHITECTURE & MOE ROUTING
+      // =========================
+      const EXPERTS = [
+        "E0 开局运营", "E1 经济扩张", "E2 暴兵产能", "E3 防快攻救火",
+        "E4 侦察防空", "E5 局部微操", "E6 多线骚扰", "E7 后期决战"
+      ];
+      const SCENE_WEIGHTS = {
+        opening:  { top: [0, 1], w: [0.58, 0.42] },
+        macro:    { top: [1, 2], w: [0.53, 0.47] },
+        cheese:   { top: [3, 5], w: [0.64, 0.36] },
+        harass:   { top: [6, 5], w: [0.56, 0.44] },
+        lategame: { top: [7, 5], w: [0.61, 0.39] }
+      };
+      const RACE_COMMANDS = {
+        0: {
+          name: "Zerg 虫族",
+          opening:  { act: "Train_Drone_quick (ID 78)", delay: "4 frames", q: "No", sel: "[Larva#03, Larva#04, EOF]", tgt: "— (Self)", xy: "—", note: "双基起手快速补农民" },
+          macro:    { act: "Effect_InjectLarva_unit (ID 112)", delay: "2 frames", q: "No", sel: "[Queen#14, EOF]", tgt: "Hatchery#02 (Ptr 0.94)", xy: "—", note: "准时注卵维持 3 基暴兵产能" },
+          cheese:   { act: "Attack_unit (ID 12)", delay: "1 frame", q: "No", sel: "[Drone#01..#06, Zergling#19..#22, EOF]", tgt: "PhotonCannon#88 (Ptr 0.91)", xy: "—", note: "识别光炮 Rush，集火包夹拆炮台" },
+          harass:   { act: "Move_pt (ID 10)", delay: "2 frames", q: "Yes", sel: "[Mutalisk#41..#48, EOF]", tgt: "—", xy: "Coarse(14,2) + Fine(3,1) -> (59, 9)", note: "8 条飞龙绕矿区边缘甩尾骚扰" },
+          lategame: { act: "Effect_Abduct_unit (ID 189)", delay: "1 frame", q: "No", sel: "[Viper#62, EOF]", tgt: "Colossus#104 (Ptr 0.96)", xy: "—", note: "飞蛇精准拉走巨像打破正面平衡" }
+        },
+        1: {
+          name: "Terran 人族",
+          opening:  { act: "Build_Barracks_pt (ID 248)", delay: "6 frames", q: "No", sel: "[SCV#05, EOF]", tgt: "—", xy: "Coarse(4,12) + Fine(1,2) -> (17, 50)", note: "路口建筑学堵口拍兵营" },
+          macro:    { act: "Effect_CalldownMULE_unit (ID 291)", delay: "3 frames", q: "No", sel: "[OrbitalCmd#01, EOF]", tgt: "MineralField#07 (Ptr 0.89)", xy: "—", note: "星轨指挥中心第一时间砸矿骡" },
+          cheese:   { act: "Build_Bunker_pt (ID 255)", delay: "1 frame", q: "No", sel: "[SCV#02, SCV#06, EOF]", tgt: "—", xy: "Coarse(5,11) + Fine(2,3) -> (22, 47)", note: "高地路口抢修地堡并双农民准备维修" },
+          harass:   { act: "UnloadAllAt_pt (ID 322)", delay: "2 frames", q: "Yes", sel: "[Medivac#31, Medivac#32, EOF]", tgt: "—", xy: "Coarse(13,3) + Fine(0,2) -> (52, 14)", note: "双船兴奋剂枪兵空投主矿后方" },
+          lategame: { act: "Morph_SiegeMode_quick (ID 340)", delay: "1 frame", q: "No", sel: "[SiegeTank#51..#55, EOF]", tgt: "—", xy: "—", note: "决战高地弧线同步架起 5 辆坦克" }
+        },
+        2: {
+          name: "Protoss 神族",
+          opening:  { act: "Effect_ChronoBoost_unit (ID 418)", delay: "4 frames", q: "No", sel: "[Nexus#01, EOF]", tgt: "CyberCore#04 (Ptr 0.92)", xy: "—", note: "星空加速提速折跃门科技" },
+          macro:    { act: "TrainWarp_Stalker_pt (ID 452)", delay: "2 frames", q: "No", sel: "[WarpGate#11..#15, EOF]", tgt: "—", xy: "Coarse(9,7) + Fine(2,1) -> (38, 29)", note: "前线棱镜力场瞬间刷出 5 追猎" },
+          cheese:   { act: "Build_ShieldBattery_pt (ID 429)", delay: "1 frame", q: "No", sel: "[Probe#04, EOF]", tgt: "—", xy: "Coarse(4,12) + Fine(3,0) -> (19, 48)", note: "二矿高地秒拍电池稳守 12D 速狗" },
+          harass:   { act: "Effect_Blink_pt (ID 477)", delay: "1 frame", q: "No", sel: "[Stalker#21..#27, EOF]", tgt: "—", xy: "Coarse(12,4) + Fine(1,3) -> (49, 19)", note: "闪现追猎跳主矿高地切完即撤" },
+          lategame: { act: "Effect_PsiStorm_pt (ID 510)", delay: "1 frame", q: "No", sel: "[HighTemplar#71, EOF]", tgt: "—", xy: "Coarse(8,8) + Fine(2,2) -> (34, 34)", note: "电兵精准预判生化部队走位覆盖闪电" }
+        }
+      };
+
+      let archRace = 0;
+      let archScene = "opening";
+      function renderArch() {
+        const sw = SCENE_WEIGHTS[archScene];
+        const grid = document.getElementById("moeExpertGrid");
+        let html = `
+          <div class="expert-box shared">
+            <div style="display:flex;justify-content:space-between;font-weight:800;color:#86efac">
+              <span>★ Shared Expert（常驻托底：通用微操 / 采集 / 寻路）</span>
+              <span>100% ON</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:100%;background:#22c55e"></div></div>
+          </div>
+        `;
+        EXPERTS.forEach((name, idx) => {
+          const pos = sw.top.indexOf(idx);
+          const active = pos !== -1;
+          const pct = active ? Math.round(sw.w[pos] * 100) : Math.round(3 + ((idx * 7 + archRace * 3) % 6));
+          html += `
+            <div class="expert-box ${active ? "active" : "inactive"}">
+              <div style="display:flex;justify-content:space-between;font-weight:700">
+                <span>${name}</span>
+                <span style="color:${active ? "#7dd3fc" : "#64748b"}">${active ? pct + "%" : "—"}</span>
+              </div>
+              <div class="bar-track"><div class="bar-fill" style="width:${active ? pct : 0}%"></div></div>
+            </div>
+          `;
+        });
+        grid.innerHTML = html;
+
+        document.querySelectorAll("#l1RaceRow .race-box").forEach(el => {
+          el.classList.toggle("on", Number(el.dataset.r) === archRace);
+        });
+
+        const cmd = RACE_COMMANDS[archRace][archScene];
+        document.getElementById("decoderOutput").innerHTML = `
+          <div class="decoder-line"><span class="decoder-k">1. action_type</span><span class="decoder-v">${cmd.act}</span></div>
+          <div class="decoder-line"><span class="decoder-k">2. delay</span><span class="decoder-v">${cmd.delay}</span></div>
+          <div class="decoder-line"><span class="decoder-k">3. queued</span><span class="decoder-v">${cmd.q}</span></div>
+          <div class="decoder-line"><span class="decoder-k">4. selected_units (Pointer)</span><span class="decoder-v">${cmd.sel}</span></div>
+          <div class="decoder-line"><span class="decoder-k">5. target_unit (Pointer)</span><span class="decoder-v">${cmd.tgt}</span></div>
+          <div class="decoder-line"><span class="decoder-k">6. target_xy (16×16+4×4)</span><span class="decoder-v">${cmd.xy}</span></div>
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.18);color:#94a3b8;font-family:sans-serif;font-size:12px">
+            💡 <b>战术意图</b>：${cmd.note}
+          </div>
+        `;
+      }
+      document.querySelectorAll("#archRaceTabs .tab-btn").forEach(b => {
+        b.onclick = () => {
+          document.querySelectorAll("#archRaceTabs .tab-btn").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
+          archRace = Number(b.dataset.race);
+          renderArch();
+        };
+      });
+      document.querySelectorAll("#archSceneTabs .tab-btn").forEach(b => {
+        b.onclick = () => {
+          document.querySelectorAll("#archSceneTabs .tab-btn").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
+          archScene = b.dataset.scene;
+          renderArch();
+        };
+      });
+      renderArch();
+
+      // Model variant switcher
+      const VARIANTS = {
+        base: {
+          title: "SC-MoE-Former-Base（8×H100 BF16 主训练模型）",
+          total: "35.50M", active: "29.75M", patch: "4×4 (256 ViT Tokens)",
+          layers: "6L 感知 + 4L 时序 (W=64) + 2L 动作解码器 · D=384",
+          latency: "H100 Batched (B=64): < 2.0 ms / batch",
+          bar: 100
+        },
+        tiny: {
+          title: "SC-MoE-Former-Tiny（全三族蒸馏版 · Random 马甲）",
+          total: "6.44M", active: "5.63M", patch: "8×8 (64 ViT Tokens)",
+          layers: "4L 感知 + 2L 时序 (W=32) + 1L 动作解码器 · D=192",
+          latency: "CPU FP32 (B=1): ~19.1 ms | ONNX INT8: ~10 ms",
+          bar: 22
+        },
+        pruned: {
+          title: "SC-MoE-Former-Tiny（单族静态裁剪版 · AI Arena 主战）",
+          total: "5.99M", active: "5.63M", patch: "8×8 (64 ViT Tokens)",
+          layers: "自动裁剪另两族 Race Expert，无损精度（atol=1e-6 单测已验证）",
+          latency: "本机实测纯 FP32 CPU: 18.42 ms/step | ONNX INT8 目标 < 9.5 ms",
+          bar: 17
+        }
+      };
+      function renderVariant(key) {
+        const v = VARIANTS[key];
+        document.getElementById("variantCard").innerHTML = `
+          <div style="font-weight:800;color:#fff;margin-bottom:6px">${v.title}</div>
+          <div>参数量：<b style="color:#7dd3fc">${v.total} 总参</b> / <b style="color:#c084fc">${v.active} 单步激活</b></div>
+          <div>结构：${v.layers} · ${v.patch}</div>
+          <div>延迟：<b style="color:#4ade80">${v.latency}</b></div>
+          <div class="bar-track" style="height:8px;margin-top:8px"><div class="bar-fill" style="width:${v.bar}%"></div></div>
+        `;
+      }
+      document.querySelectorAll("#modelVariantTabs .tab-btn").forEach(b => {
+        b.onclick = () => {
+          document.querySelectorAll("#modelVariantTabs .tab-btn").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
+          renderVariant(b.dataset.var);
+        };
+      });
+      renderVariant("base");
+
+      // =========================
+      // 3. INTERACTIVE 64x64 TACTICAL SANDBOX
+      // =========================
+      const tCanvas = document.getElementById("tacticalCanvas");
+      const tCtx = tCanvas.getContext("2d");
+      const GRID = 64;
+      let simRace = 0;
+      let simStep = 0;
+      let autoTimer = null;
+      let hoverCell = null;
+      let lastActionViz = null;
+
+      const RACE_COLORS = ["#a855f7", "#38bdf8", "#fbbf24"];
+      const RACE_UNIT_NAMES = [
+        ["Zergling", "Roach", "Hydralisk", "Queen", "Baneling"],
+        ["Marine", "Marauder", "SiegeTank", "Medivac", "SCV"],
+        ["Zealot", "Stalker", "Immortal", "HighTemplar", "Probe"]
+      ];
+      const RACE_ACTION_POOL = [
+        ["Attack_Move_pt", "Effect_InjectLarva", "Morph_Baneling", "Build_CreepTumor", "Focus_Fire_unit"],
+        ["Stimpack_Attack", "SiegeMode_Tank", "Medivac_Drop_pt", "Calldown_MULE", "Focus_Fire_unit"],
+        ["WarpIn_Stalker_pt", "Effect_Blink_pt", "Effect_PsiStorm_pt", "ChronoBoost_unit", "Focus_Fire_unit"]
+      ];
+
+      let units = [];
+      function resetSandbox() {
+        simStep = 0;
+        lastActionViz = null;
+        units = [];
+        // Friendly squad (bottom-left)
+        for (let i = 0; i < 12; i++) {
+          units.push({
+            id: i + 1,
+            team: 0,
+            x: 10 + (i % 4) * 3.5 + Math.random() * 2,
+            y: 44 + Math.floor(i / 4) * 3.5 + Math.random() * 2,
+            hp: 1.0,
+            kind: RACE_UNIT_NAMES[simRace][i % 5]
+          });
+        }
+        // Enemy squad (top-right)
+        const enemyRace = (simRace + 1) % 3;
+        for (let i = 0; i < 10; i++) {
+          units.push({
+            id: 50 + i,
+            team: 1,
+            x: 38 + (i % 4) * 4 + Math.random() * 2,
+            y: 12 + Math.floor(i / 4) * 4 + Math.random() * 2,
+            hp: 1.0,
+            kind: RACE_UNIT_NAMES[enemyRace][i % 5]
+          });
+        }
+        updateMaskStrip();
+        document.getElementById("simStepCounter").textContent = "Step #0";
+        document.getElementById("simDetailGrid").innerHTML = `
+          <div class="mini-stat"><div class="k">Selected Units (Pointer)</div><div class="v" style="font-size:13px">等待决策…</div></div>
+          <div class="mini-stat"><div class="k">Target XY (16×16 + 4×4)</div><div class="v" style="font-size:13px">悬停或点击执行</div></div>
+        `;
+        drawSandbox();
+      }
+
+      function updateMaskStrip() {
+        const names = ["ZERG", "TERRAN", "PROTOSS"];
+        document.getElementById("maskRaceLabel").textContent = names[simRace] + " ACTIVE";
+        document.querySelectorAll("#maskStrip .mask-seg").forEach(seg => {
+          const s = seg.dataset.seg;
+          if (s === "shared") return;
+          const isOpen = Number(s) === simRace;
+          seg.className = "mask-seg " + (isOpen ? "open" : "closed");
+          seg.innerHTML = seg.innerHTML.replace(/OPEN|MASKED \(-1e9\)/, isOpen ? "OPEN" : "MASKED (-1e9)");
+        });
+      }
+
+      function stepSandbox(forcedXY = null) {
+        simStep++;
+        const friends = units.filter(u => u.team === 0 && u.hp > 0);
+        const enemies = units.filter(u => u.team === 1 && u.hp > 0);
+        if (!friends.length || !enemies.length) {
+          resetSandbox();
+          return;
+        }
+        // Pick 3~5 friendly units via simulated Pointer Attention
+        const kPick = Math.min(friends.length, 3 + (simStep % 3));
+        const selected = [...friends].sort(() => Math.random() - 0.5).slice(0, kPick);
+        const tgtEnemy = enemies[simStep % enemies.length];
+        const tx = forcedXY ? forcedXY.x : Math.max(2, Math.min(61, Math.round(tgtEnemy.x + (Math.random() - 0.5) * 4)));
+        const ty = forcedXY ? forcedXY.y : Math.max(2, Math.min(61, Math.round(tgtEnemy.y + (Math.random() - 0.5) * 4)));
+
+        // Move selected units toward target and enemies slightly toward center
+        selected.forEach(u => {
+          const dx = tx - u.x, dy = ty - u.y;
+          const dist = Math.hypot(dx, dy) + 1e-5;
+          u.x = Math.max(2, Math.min(61, u.x + (dx / dist) * 2.8));
+          u.y = Math.max(2, Math.min(61, u.y + (dy / dist) * 2.8));
+        });
+        enemies.forEach(e => {
+          e.x = Math.max(4, Math.min(60, e.x + (26 - e.x) * 0.05 + (Math.random() - 0.5) * 1.4));
+          e.y = Math.max(4, Math.min(60, e.y + (34 - e.y) * 0.05 + (Math.random() - 0.5) * 1.4));
+        });
+        if (!forcedXY) tgtEnemy.hp = Math.max(0.15, tgtEnemy.hp - 0.22);
+
+        const cx = Math.floor(tx / 4), cy = Math.floor(ty / 4);
+        const fx = tx % 4, fy = ty % 4;
+        const actName = RACE_ACTION_POOL[simRace][simStep % RACE_ACTION_POOL[simRace].length];
+        const conf = (74 + ((simStep * 13) % 21)).toFixed(1);
+        const pair = simStep % 2 === 0 ? "E5 局部微操 (59%) + E2 暴兵 (41%)" : "E6 多线骚扰 (54%) + E3 防快攻 (46%)";
+
+        lastActionViz = { selected, tx, ty, cx, cy, fx, fy, tgtEnemy, actName };
+        document.getElementById("simStepCounter").textContent = "Step #" + simStep;
+        document.getElementById("simActiveExpert").textContent = "L2: " + pair;
+        document.getElementById("simDetailGrid").innerHTML = `
+          <div class="mini-stat">
+            <div class="k">ActionType &amp; 置信度</div>
+            <div class="v" style="font-size:13px;color:${RACE_COLORS[simRace]}">${actName} (${conf}%)</div>
+          </div>
+          <div class="mini-stat">
+            <div class="k">ViT Coarse + Fine 解码</div>
+            <div class="v" style="font-size:13px">C(${cx},${cy}) + F(${fx},${fy}) → (${tx},${ty})</div>
+          </div>
+          <div class="mini-stat">
+            <div class="k">Pointer 选中单位 (K=${selected.length})</div>
+            <div class="v" style="font-size:12px;color:#e2e8f0">${selected.map(u => u.kind + "#" + u.id).join(", ")}</div>
+          </div>
+          <div class="mini-stat">
+            <div class="k">KV-Cache 滑动窗口</div>
+            <div class="v" style="font-size:13px;color:#4ade80">${Math.min(simStep, 64) * 4} / 256 Tokens</div>
+          </div>
+        `;
+
+        const feed = document.getElementById("simLogFeed");
+        const row = document.createElement("div");
+        row.className = "log-item";
+        row.innerHTML = `<b>[Step ${simStep}]</b> ${actName} · Sel[${selected.length} units] → (${tx},${ty}) <span style="color:#64748b">C(${cx},${cy}) F(${fx},${fy})</span>`;
+        feed.prepend(row);
+        while (feed.children.length > 18) feed.removeChild(feed.lastChild);
+        drawSandbox();
+      }
+
+      function drawSandbox() {
+        const W = tCanvas.width, H = tCanvas.height;
+        const cell = W / GRID;
+        tCtx.clearRect(0, 0, W, H);
+
+        // Background terrain
+        tCtx.fillStyle = "#070e1d";
+        tCtx.fillRect(0, 0, W, H);
+
+        // High-ground plateaus
+        tCtx.fillStyle = "rgba(30, 41, 59, 0.55)";
+        tCtx.fillRect(2 * cell, 44 * cell, 18 * cell, 18 * cell);
+        tCtx.fillRect(44 * cell, 2 * cell, 18 * cell, 18 * cell);
+
+        // Race-flavored territory glow around home base
+        const grad = tCtx.createRadialGradient(11 * cell, 53 * cell, 8, 11 * cell, 53 * cell, 120);
+        grad.addColorStop(0, simRace === 0 ? "rgba(168,85,247,0.28)" : simRace === 1 ? "rgba(56,189,248,0.24)" : "rgba(251,191,36,0.24)");
+        grad.addColorStop(1, "transparent");
+        tCtx.fillStyle = grad;
+        tCtx.fillRect(0, 0, W, H);
+
+        // 16x16 ViT Coarse Patch grid
+        tCtx.strokeStyle = "rgba(148, 163, 184, 0.13)";
+        tCtx.lineWidth = 1;
+        for (let g = 0; g <= 16; g++) {
+          const p = g * 4 * cell;
+          tCtx.beginPath(); tCtx.moveTo(p, 0); tCtx.lineTo(p, H); tCtx.stroke();
+          tCtx.beginPath(); tCtx.moveTo(0, p); tCtx.lineTo(W, p); tCtx.stroke();
+        }
+
+        // Bases
+        tCtx.fillStyle = RACE_COLORS[simRace];
+        tCtx.fillRect(7 * cell, 51 * cell, 5 * cell, 5 * cell);
+        tCtx.fillStyle = "#ef4444";
+        tCtx.fillRect(51 * cell, 7 * cell, 5 * cell, 5 * cell);
+
+        // Mineral fields
+        tCtx.fillStyle = "#38bdf8";
+        for (let m = 0; m < 6; m++) {
+          tCtx.fillRect((4 + m * 1.4) * cell, 58 * cell, cell, cell * 1.2);
+          tCtx.fillRect((50 + m * 1.4) * cell, 4 * cell, cell, cell * 1.2);
+        }
+
+        // Hover ViT Coarse + Fine highlight
+        if (hoverCell) {
+          const hcx = Math.floor(hoverCell.x / 4), hcy = Math.floor(hoverCell.y / 4);
+          tCtx.fillStyle = "rgba(56, 189, 248, 0.16)";
+          tCtx.fillRect(hcx * 4 * cell, hcy * 4 * cell, 4 * cell, 4 * cell);
+          tCtx.strokeStyle = "#38bdf8";
+          tCtx.lineWidth = 1.5;
+          tCtx.strokeRect(hcx * 4 * cell, hcy * 4 * cell, 4 * cell, 4 * cell);
+          tCtx.fillStyle = "#fff";
+          tCtx.fillRect(hoverCell.x * cell, hoverCell.y * cell, cell, cell);
+        }
+
+        // Last AI decision visualization (Coarse patch + Pointer beams)
+        if (lastActionViz) {
+          const { selected, tx, ty, cx, cy } = lastActionViz;
+          tCtx.fillStyle = "rgba(250, 204, 21, 0.18)";
+          tCtx.fillRect(cx * 4 * cell, cy * 4 * cell, 4 * cell, 4 * cell);
+          tCtx.strokeStyle = "#facc15";
+          tCtx.lineWidth = 1.6;
+          tCtx.strokeRect(cx * 4 * cell, cy * 4 * cell, 4 * cell, 4 * cell);
+
+          selected.forEach(u => {
+            tCtx.strokeStyle = "rgba(125, 211, 252, 0.72)";
+            tCtx.lineWidth = 1.4;
+            tCtx.setLineDash([4, 3]);
+            tCtx.beginPath();
+            tCtx.moveTo(u.x * cell, u.y * cell);
+            tCtx.lineTo(tx * cell, ty * cell);
+            tCtx.stroke();
+            tCtx.setLineDash([]);
+          });
+
+          // Target reticle
+          tCtx.strokeStyle = "#facc15";
+          tCtx.lineWidth = 2;
+          tCtx.beginPath();
+          tCtx.arc(tx * cell, ty * cell, 7, 0, Math.PI * 2);
+          tCtx.stroke();
+        }
+
+        // Units
+        units.forEach(u => {
+          const px = u.x * cell, py = u.y * cell;
+          const isSel = lastActionViz && lastActionViz.selected.includes(u);
+          if (isSel) {
+            tCtx.strokeStyle = "#4ade80";
+            tCtx.lineWidth = 2;
+            tCtx.beginPath();
+            tCtx.arc(px, py, 7.5, 0, Math.PI * 2);
+            tCtx.stroke();
+          }
+          tCtx.fillStyle = u.team === 0 ? RACE_COLORS[simRace] : "#f87171";
+          tCtx.beginPath();
+          tCtx.arc(px, py, 4.3, 0, Math.PI * 2);
+          tCtx.fill();
+        });
+      }
+
+      tCanvas.addEventListener("mousemove", e => {
+        const rect = tCanvas.getBoundingClientRect();
+        const x = Math.max(0, Math.min(63, Math.floor(((e.clientX - rect.left) / rect.width) * 64)));
+        const y = Math.max(0, Math.min(63, Math.floor(((e.clientY - rect.top) / rect.height) * 64)));
+        hoverCell = { x, y };
+        document.getElementById("hoverCoordText").textContent =
+          `Cell(${x}, ${y}) = ViT Coarse(${Math.floor(x / 4)}, ${Math.floor(y / 4)}) + Fine(${x % 4}, ${y % 4})`;
+        drawSandbox();
+      });
+      tCanvas.addEventListener("mouseleave", () => { hoverCell = null; drawSandbox(); });
+      tCanvas.addEventListener("click", () => { if (hoverCell) stepSandbox(hoverCell); });
+
+      document.getElementById("btnStepSim").onclick = () => stepSandbox();
+      document.getElementById("btnResetSim").onclick = () => {
+        if (autoTimer) { clearInterval(autoTimer); autoTimer = null; document.getElementById("btnAutoSim").textContent = "⚡ 开启自动推演"; }
+        resetSandbox();
+      };
+      document.getElementById("btnAutoSim").onclick = () => {
+        if (autoTimer) {
+          clearInterval(autoTimer);
+          autoTimer = null;
+          document.getElementById("btnAutoSim").textContent = "⚡ 开启自动推演";
+        } else {
+          autoTimer = setInterval(() => stepSandbox(), 650);
+          document.getElementById("btnAutoSim").textContent = "⏸ 暂停自动推演";
+        }
+      };
+      document.querySelectorAll("#sandboxRaceTabs .tab-btn").forEach(b => {
+        b.onclick = () => {
+          document.querySelectorAll("#sandboxRaceTabs .tab-btn").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
+          simRace = Number(b.dataset.sr);
+          resetSandbox();
+        };
+      });
+      resetSandbox();
+
+      // =========================
+      // 4. INTERACTIVE CLUSTER CALCULATOR
+      // =========================
+      const rngCpu = document.getElementById("rngCpu");
+      const rngGpu = document.getElementById("rngGpu");
+      let calcMode = "all";
+      function renderCalc() {
+        const cpu = Number(rngCpu.value);
+        const gpu = Number(rngGpu.value);
+        document.getElementById("lblCpu").textContent = cpu + " 核";
+        document.getElementById("lblGpu").textContent = gpu + " 张";
+
+        const workers = Math.max(8, Math.round(cpu * 0.85));
+        const sps = Math.round(workers * 36); // ~36 agent steps/s per headless SC2 worker
+        const gyDual = (workers * 10 * 2) / 365;
+        const slDays = Math.max(1.2, (3.8 * (8 / gpu))).toFixed(1);
+        const masterTargetGY = calcMode === "all" ? 90 : 32; // All-race vs 70%-tilted single-race sprint
+        const effectiveGY = calcMode === "all" ? gyDual * 0.85 : gyDual * 0.65;
+        const masterDays = Math.max(2.5, masterTargetGY / effectiveGY).toFixed(1);
+        const ratioStatus = workers / gpu >= 16 ? "均衡高效 ✅" : "偏 GPU 富余 ⚠️";
+
+        document.getElementById("calcOutputs").innerHTML = `
+          <div class="mini-stat"><div class="k">并发无头 SC2 实例</div><div class="v">${workers} 个</div></div>
+          <div class="mini-stat"><div class="k">整机采样吞吐</div><div class="v">${sps.toLocaleString()} sps</div></div>
+          <div class="mini-stat"><div class="k">双视角自博弈产出</div><div class="v">${gyDual.toFixed(1)} 游戏年/天</div></div>
+          <div class="mini-stat"><div class="k">Phase 1 全族 SL</div><div class="v">${slDays} 天</div></div>
+          <div class="mini-stat"><div class="k">Phase 2 冲大师级</div><div class="v">${masterDays} 天</div></div>
+          <div class="mini-stat"><div class="k">CPU / GPU 配比评估</div><div class="v" style="font-size:14px;color:${workers / gpu >= 16 ? "#4ade80" : "#fbbf24"}">${ratioStatus}</div></div>
+        `;
+      }
+      rngCpu.oninput = renderCalc;
+      rngGpu.oninput = renderCalc;
+      document.querySelectorAll("#calcModeTabs .tab-btn").forEach(b => {
+        b.onclick = () => {
+          document.querySelectorAll("#calcModeTabs .tab-btn").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
+          calcMode = b.dataset.cm;
+          renderCalc();
+        };
+      });
+      renderCalc();
+
+      // =========================
+      // 5. INTERACTIVE CANVAS CHARTS & 3x3 MATRIX
+      // =========================
+      const mCanvas = document.getElementById("metricChart");
+      const mCtx = mCanvas.getContext("2d");
+      const tooltip = document.getElementById("chartTooltip");
+      let activeChart = "sl";
+      let hoverIdx = -1;
+
+      function getChartSpec(key) {
+        if (key === "sl") {
+          const s = PREVIEW.sl_curve;
+          return {
+            type: "line",
+            xLabels: s.steps.map(v => (v / 1000).toFixed(1) + "k"),
+            yMin: 0, yMax: 14,
+            series: [
+              { name: "Zerg BC Loss", color: "#a855f7", data: s.loss_zerg },
+              { name: "Terran BC Loss", color: "#38bdf8", data: s.loss_terran },
+              { name: "Protoss BC Loss", color: "#fbbf24", data: s.loss_protoss },
+              { name: "ActionTop1 (÷10 %)", color: "#22c55e", data: s.action_top1_pct.map(x => +(x / 10).toFixed(2)) }
+            ],
+            refLines: [{ y: 2.0, label: "钻石级 SL 收敛区 (~2.0)", color: "rgba(34,197,94,0.45)" }]
+          };
+        }
+        if (key === "elo") {
+          const r = PREVIEW.rl_curve;
+          return {
+            type: "line",
+            xLabels: r.days.map(d => "D" + d),
+            yMin: 1300, yMax: 2100,
+            series: [
+              { name: "Unified SC-MoE-Former Elo", color: "#38bdf8", data: r.elo }
+            ],
+            refLines: [
+              { y: 1500, label: "AI Arena 前 40% / SL 钻石起点 (1500)", color: "rgba(148,163,184,0.45)" },
+              { y: 1750, label: "AI Arena 前 20% / 大师门槛 (1750)", color: "rgba(168,85,247,0.55)" },
+              { y: 1950, label: "冲榜目标：AI Arena Top 10% (1950)", color: "rgba(251,191,36,0.65)" }
+            ]
+          };
+        }
+        if (key === "rl_stab") {
+          const r = PREVIEW.rl_curve;
+          return {
+            type: "line",
+            xLabels: r.days.map(d => "D" + d),
+            yMin: 0, yMax: 105,
+            series: [
+              { name: "vs Built-in Elite 胜率 (%)", color: "#22c55e", data: r.elite_winrate_pct },
+              { name: "vs 开源强 Bot 胜率 (%)", color: "#a855f7", data: r.external_bot_winrate_pct },
+              { name: "KL-to-SL (×1000)", color: "#fbbf24", data: r.kl_to_sl.map(v => +(v * 1000).toFixed(1)) }
+            ],
+            refLines: [{ y: 65, label: "开源强 Bot 65% 验收线", color: "rgba(168,85,247,0.5)" }]
+          };
+        }
+        // MoE bar comparison
+        const m = PREVIEW.moe_evolution;
+        return {
+          type: "bar",
+          xLabels: m.labels,
+          yMin: 0, yMax: 20,
+          series: [
+            { name: "SL 初期 (%)", color: "#64748b", data: m.sl_start },
+            { name: "SL 结束 (%)", color: "#38bdf8", data: m.sl_end },
+            { name: "League Day 14 (%)", color: "#a855f7", data: m.rl_day14 }
+          ],
+          refLines: [{ y: 12.5, label: "理想均衡基准 12.5% (1/8)", color: "rgba(34,197,94,0.55)" }]
+        };
+      }
+
+      function drawMetricChart() {
+        const spec = getChartSpec(activeChart);
+        const dpr = window.devicePixelRatio || 1;
+        const rect = mCanvas.getBoundingClientRect();
+        mCanvas.width = Math.max(600, rect.width * dpr);
+        mCanvas.height = 330 * dpr;
+        mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const W = rect.width, H = 330;
+        const pad = { l: 54, r: 22, t: 36, b: 40 };
+        const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+
+        mCtx.clearRect(0, 0, W, H);
+
+        // Legend
+        let lx = pad.l;
+        mCtx.font = "600 12px -apple-system, sans-serif";
+        spec.series.forEach(s => {
+          mCtx.fillStyle = s.color;
+          mCtx.fillRect(lx, 11, 12, 8);
+          mCtx.fillStyle = "#e2e8f0";
+          mCtx.fillText(s.name, lx + 17, 19);
+          lx += mCtx.measureText(s.name).width + 34;
+        });
+
+        // Y grid
+        const yTicks = 5;
+        mCtx.font = "11px ui-monospace, monospace";
+        for (let i = 0; i <= yTicks; i++) {
+          const val = spec.yMin + ((spec.yMax - spec.yMin) * i) / yTicks;
+          const y = pad.t + ch - (ch * i) / yTicks;
+          mCtx.strokeStyle = "rgba(148,163,184,0.12)";
+          mCtx.beginPath(); mCtx.moveTo(pad.l, y); mCtx.lineTo(W - pad.r, y); mCtx.stroke();
+          mCtx.fillStyle = "#64748b";
+          mCtx.fillText(val.toFixed(spec.yMax > 100 ? 0 : 1), 8, y + 4);
+        }
+
+        // Reference lines
+        (spec.refLines || []).forEach(rf => {
+          const y = pad.t + ch - ((rf.y - spec.yMin) / (spec.yMax - spec.yMin)) * ch;
+          mCtx.strokeStyle = rf.color;
+          mCtx.setLineDash([6, 4]);
+          mCtx.beginPath(); mCtx.moveTo(pad.l, y); mCtx.lineTo(W - pad.r, y); mCtx.stroke();
+          mCtx.setLineDash([]);
+          mCtx.fillStyle = rf.color;
+          mCtx.fillText(rf.label, pad.l + 8, y - 5);
+        });
+
+        const n = spec.xLabels.length;
+        if (spec.type === "line") {
+          spec.series.forEach(s => {
+            mCtx.strokeStyle = s.color;
+            mCtx.lineWidth = 2.4;
+            mCtx.beginPath();
+            s.data.forEach((v, i) => {
+              const x = pad.l + (cw * i) / Math.max(1, n - 1);
+              const y = pad.t + ch - ((v - spec.yMin) / (spec.yMax - spec.yMin)) * ch;
+              if (i === 0) mCtx.moveTo(x, y); else mCtx.lineTo(x, y);
+            });
+            mCtx.stroke();
+          });
+
+          // X labels
+          mCtx.fillStyle = "#64748b";
+          const stepLbl = Math.max(1, Math.floor(n / 8));
+          for (let i = 0; i < n; i += stepLbl) {
+            const x = pad.l + (cw * i) / Math.max(1, n - 1);
+            mCtx.fillText(spec.xLabels[i], x - 12, H - 14);
+          }
+
+          // Hover crosshair
+          if (hoverIdx >= 0 && hoverIdx < n) {
+            const hx = pad.l + (cw * hoverIdx) / Math.max(1, n - 1);
+            mCtx.strokeStyle = "rgba(255,255,255,0.3)";
+            mCtx.beginPath(); mCtx.moveTo(hx, pad.t); mCtx.lineTo(hx, pad.t + ch); mCtx.stroke();
+            spec.series.forEach(s => {
+              const v = s.data[hoverIdx];
+              const hy = pad.t + ch - ((v - spec.yMin) / (spec.yMax - spec.yMin)) * ch;
+              mCtx.fillStyle = s.color;
+              mCtx.beginPath(); mCtx.arc(hx, hy, 4.5, 0, Math.PI * 2); mCtx.fill();
+            });
+          }
+        } else {
+          // Grouped bar chart for MoE load balance
+          const groupW = cw / n;
+          const barW = Math.min(18, (groupW - 14) / spec.series.length);
+          spec.xLabels.forEach((lbl, i) => {
+            const gx = pad.l + i * groupW + (groupW - barW * spec.series.length) / 2;
+            spec.series.forEach((s, si) => {
+              const v = s.data[i];
+              const bh = ((v - spec.yMin) / (spec.yMax - spec.yMin)) * ch;
+              mCtx.fillStyle = s.color;
+              mCtx.fillRect(gx + si * barW, pad.t + ch - bh, barW - 2, bh);
+            });
+            mCtx.fillStyle = "#94a3b8";
+            mCtx.fillText(lbl.slice(0, 6), pad.l + i * groupW + 6, H - 14);
+          });
+        }
+      }
+
+      mCanvas.addEventListener("mousemove", e => {
+        const spec = getChartSpec(activeChart);
+        const rect = mCanvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const padL = 54, padR = 22;
+        const cw = rect.width - padL - padR;
+        const n = spec.xLabels.length;
+        const rel = Math.max(0, Math.min(1, (mx - padL) / cw));
+        hoverIdx = Math.round(rel * (n - 1));
+        drawMetricChart();
+
+        tooltip.style.display = "block";
+        tooltip.style.left = Math.min(rect.width - 190, Math.max(12, mx + 14)) + "px";
+        tooltip.style.top = "44px";
+        tooltip.innerHTML = `<div style="font-weight:800;margin-bottom:4px;color:#7dd3fc">${spec.xLabels[hoverIdx]}</div>` +
+          spec.series.map(s => `<div style="display:flex;justify-content:space-between;gap:12px"><span style="color:${s.color}">● ${s.name}</span><b>${s.data[hoverIdx]}</b></div>`).join("");
+      });
+      mCanvas.addEventListener("mouseleave", () => { hoverIdx = -1; tooltip.style.display = "none"; drawMetricChart(); });
+
+      document.querySelectorAll("#chartTabs .tab-btn").forEach(b => {
+        b.onclick = () => {
+          document.querySelectorAll("#chartTabs .tab-btn").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
+          activeChart = b.dataset.chart;
+          drawMetricChart();
+        };
+      });
+      window.addEventListener("resize", drawMetricChart);
+      drawMetricChart();
+
+      // 3x3 Winrate Matrix
+      function renderMatrix(stageKey) {
+        const m = PREVIEW.winrate_matrices[stageKey];
+        document.getElementById("matrixTitle").textContent = m.title;
+        document.getElementById("matrixNote").textContent = m.note;
+        const races = ["🟣 Zerg", "🔵 Terran", "🟡 Protoss"];
+        let html = `<tr><th>我方 \\ 对手</th>${races.map(r => `<th>${r}</th>`).join("")}</tr>`;
+        m.matrix.forEach((row, i) => {
+          html += `<tr><th>${races[i]}</th>`;
+          row.forEach(val => {
+            const bg = val >= 54 ? "rgba(34,197,94,0.28)" : val >= 50 ? "rgba(56,189,248,0.2)" : "rgba(245,158,11,0.2)";
+            const col = val >= 54 ? "#86efac" : val >= 50 ? "#bae6fd" : "#fde68a";
+            html += `<td style="background:${bg};color:${col}">${val.toFixed(1)}%</td>`;
+          });
+          html += "</tr>";
+        });
+        document.getElementById("winrateMatrix").innerHTML = html;
+
+        const eliteWrap = document.getElementById("eliteBenchBars");
+        eliteWrap.innerHTML = races.map((r, i) => `
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:4px">
+              <span>${r} vs Built-in AI Elite</span>
+              <span style="color:#4ade80">${m.vs_elite[i].toFixed(1)}%</span>
+            </div>
+            <div class="bar-track" style="height:8px"><div class="bar-fill" style="width:${m.vs_elite[i]}%;background:linear-gradient(90deg,${RACE_COLORS[i]},#22c55e)"></div></div>
+          </div>
+        `).join("");
+      }
+      document.querySelectorAll("#matrixStageTabs .tab-btn").forEach(b => {
+        b.onclick = () => {
+          document.querySelectorAll("#matrixStageTabs .tab-btn").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
+          renderMatrix(b.dataset.ms);
+        };
+      });
+      renderMatrix("sl_end");
+
+      // Copy buttons
+      document.querySelectorAll(".copy-btn").forEach(btn => {
+        btn.onclick = () => {
+          const box = document.getElementById(btn.dataset.copy);
+          const text = box.innerText.replace(/^复制\n?/, "");
+          navigator.clipboard?.writeText(text);
+          btn.textContent = "已复制 ✓";
+          setTimeout(() => { btn.textContent = "复制"; }, 1600);
+        };
+      });
+    })();
+  </script>
+</body>
+</html>

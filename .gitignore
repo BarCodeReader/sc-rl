@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# OS
+.DS_Store
+
+# Experiment outputs (keep structure, ignore large binaries by default)
+checkpoints/*.pt
+checkpoints/*.pth
+checkpoints/*.ckpt
+results/*.tfevents*
+videos/*.mp4
+videos/*.SC2Replay
+logs/
+wandb/

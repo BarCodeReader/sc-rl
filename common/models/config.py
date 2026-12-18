@@ -1,0 +1,138 @@
+"""Configuration dataclasses for SC-MoE-Former (Base and Tiny presets)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+@dataclass
+class SCMoEFormerConfig:
+    # Input observation dimensions
+    scalar_dim: int = 128
+    privileged_dim: int = 128
+    spatial_channels: int = 24
+    spatial_size: int = 64
+    vit_patch_size: int = 4  # 64/4 = 16 -> 16x16 = 256 spatial tokens
+    entity_dim: int = 64
+    entity_max_count: int = 256
+
+    # Races (0=Zerg, 1=Terran, 2=Protoss; opponent can also be 3=Unknown)
+    num_races: int = 3
+    num_opp_races: int = 4
+
+    # Transformer backbone
+    d_model: int = 384
+    n_heads: int = 6
+    mlp_ratio: float = 2.67
+    dropout: float = 0.0
+    scalar_tokens: int = 4
+    register_tokens: int = 4
+    spatial_entity_layers: int = 6
+    temporal_layers: int = 4
+    temporal_window: int = 64
+    action_decoder_layers: int = 2
+
+    # Dual-level lightweight MoE
+    race_expert_hidden_mult: float = 2.0
+    moe_num_shared: int = 1
+    moe_num_routed: int = 8
+    moe_top_k: int = 2
+    moe_expert_hidden_mult: float = 1.5
+    moe_balance_loss_coef: float = 0.01
+    moe_z_loss_coef: float = 0.001
+
+    # AlphaStar / DI-star compatible Raw action space
+    num_action_types: int = 564
+    num_delays: int = 128
+    num_queued: int = 2
+    selected_units_max_k: int = 16
+
+    # Critic
+    asymmetric_critic: bool = True
+
+    def __post_init__(self) -> None:
+        if self.spatial_size % self.vit_patch_size != 0:
+            raise ValueError(
+                f"spatial_size ({self.spatial_size}) must be divisible by vit_patch_size ({self.vit_patch_size})"
+            )
+        if self.d_model % self.n_heads != 0:
+            raise ValueError(f"d_model ({self.d_model}) must be divisible by n_heads ({self.n_heads})")
+        if self.moe_top_k > self.moe_num_routed:
+            raise ValueError(f"moe_top_k ({self.moe_top_k}) cannot exceed moe_num_routed ({self.moe_num_routed})")
+
+    @property
+    def coarse_grid_size(self) -> int:
+        return self.spatial_size // self.vit_patch_size
+
+    @property
+    def num_spatial_tokens(self) -> int:
+        g = self.coarse_grid_size
+        return g * g
+
+    @property
+    def fine_grid_size(self) -> int:
+        return self.vit_patch_size
+
+    @property
+    def num_fine_cells(self) -> int:
+        return self.fine_grid_size * self.fine_grid_size
+
+    @classmethod
+    def base(cls) -> "SCMoEFormerConfig":
+        """H100 training model (~68M total / ~30M active per step)."""
+        return cls()
+
+    @classmethod
+    def tiny(cls) -> "SCMoEFormerConfig":
+        """Distilled AI Arena CPU model (~15M total / ~8M single-race pruned / ~5.5M active)."""
+        return cls(
+            vit_patch_size=8,  # 8x8 = 64 spatial tokens
+            entity_max_count=192,
+            d_model=192,
+            n_heads=4,
+            spatial_entity_layers=4,
+            temporal_layers=2,
+            temporal_window=32,
+            action_decoder_layers=1,
+            moe_num_shared=1,
+            moe_num_routed=4,
+            moe_top_k=2,
+            selected_units_max_k=16,
+        )
+
+    @classmethod
+    def from_yaml(cls, path: str | Path) -> "SCMoEFormerConfig":
+        import yaml
+
+        data: dict[str, Any] = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        m = data.get("model", {})
+        moe = m.get("moe", {})
+        arch = m.get("arch", "sc_moe_former_base")
+        cfg = cls.tiny() if "tiny" in arch else cls.base()
+        mapping = {
+            "d_model": m.get("d_model"),
+            "n_heads": m.get("n_heads"),
+            "scalar_tokens": m.get("scalar_tokens"),
+            "register_tokens": m.get("register_tokens"),
+            "spatial_size": m.get("spatial_size"),
+            "vit_patch_size": m.get("vit_patch_size"),
+            "entity_max_count": m.get("entity_max_count"),
+            "spatial_entity_layers": m.get("spatial_entity_layers"),
+            "temporal_layers": m.get("temporal_layers"),
+            "temporal_window": m.get("temporal_window"),
+            "action_decoder_layers": m.get("action_decoder_layers"),
+            "selected_units_max_k": m.get("selected_units_max_k"),
+            "asymmetric_critic": m.get("asymmetric_critic"),
+            "moe_num_shared": moe.get("shared_experts"),
+            "moe_num_routed": moe.get("routed_experts"),
+            "moe_top_k": moe.get("top_k"),
+            "moe_balance_loss_coef": moe.get("balance_loss_coef"),
+            "moe_z_loss_coef": moe.get("z_loss_coef"),
+        }
+        for key, val in mapping.items():
+            if val is not None:
+                setattr(cfg, key, val)
+        cfg.__post_init__()
+        return cfg

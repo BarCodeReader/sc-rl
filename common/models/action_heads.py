@@ -1,0 +1,398 @@
+"""Autoregressive Transformer Action Decoder (FP32 heads) and Asymmetric Privileged Critic."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from .blocks import RMSNorm, SwiGLU, _round_up_multiple
+from .config import SCMoEFormerConfig
+
+MASK_NEG_INF = -1e9
+
+
+@dataclass
+class ActionMasks:
+    """Legal action masks for All-Race Raw StarCraft II actions (bool, True = legal)."""
+
+    action_type: torch.Tensor  # (N, num_action_types)
+    selected_units: torch.Tensor  # (N, N_e) valid selectable own units
+    target_unit: torch.Tensor  # (N, N_e) valid targetable units
+    target_xy_coarse: torch.Tensor | None = None  # (N, coarse*coarse) optional
+    # Flags indicating whether chosen action_type uses each argument (bool (N,))
+    use_selected_units: torch.Tensor | None = None
+    use_target_unit: torch.Tensor | None = None
+    use_target_xy: torch.Tensor | None = None
+
+
+@dataclass
+class ActionSample:
+    """Structured 6-step factorized StarCraft II Raw action."""
+
+    action_type: torch.Tensor  # (N,) long
+    delay: torch.Tensor  # (N,) long
+    queued: torch.Tensor  # (N,) long
+    selected_units: torch.Tensor  # (N, K_max) long, values in [0, N_e] where N_e == EOF
+    target_unit: torch.Tensor  # (N,) long in [0, N_e-1]
+    target_xy_coarse: torch.Tensor  # (N,) long in [0, coarse^2 - 1]
+    target_xy_fine: torch.Tensor  # (N,) long in [0, fine^2 - 1]
+
+    def to_xy(self, coarse_grid: int, fine_grid: int) -> tuple[torch.Tensor, torch.Tensor]:
+        """Decode (coarse, fine) indices into exact (x, y) in [0, spatial_size-1]^2."""
+        cy = self.target_xy_coarse // coarse_grid
+        cx = self.target_xy_coarse % coarse_grid
+        fy = self.target_xy_fine // fine_grid
+        fx = self.target_xy_fine % fine_grid
+        return cx * fine_grid + fx, cy * fine_grid + fy
+
+
+@dataclass
+class PolicyOutput:
+    actions: ActionSample
+    total_log_prob: torch.Tensor  # (N,) FP32
+    head_log_probs: dict[str, torch.Tensor]  # each (N,) FP32
+    entropy: torch.Tensor  # (N,) FP32
+
+
+def _masked_categorical(logits: torch.Tensor, mask: torch.Tensor | None) -> torch.distributions.Categorical:
+    """Builds a numerically safe FP32 Categorical distribution with legal-action masking."""
+    logits_f = logits.float()
+    if mask is not None:
+        # Guard against all-False edge masks by enabling index 0 as safe no-op fallback
+        any_valid = mask.any(dim=-1, keepdim=True)
+        safe_mask = torch.where(any_valid, mask, torch.zeros_like(mask))
+        if not bool(any_valid.all()):
+            safe_mask = safe_mask.clone()
+            safe_mask[~any_valid.squeeze(-1), 0] = True
+        logits_f = logits_f.masked_fill(~safe_mask, MASK_NEG_INF)
+    return torch.distributions.Categorical(logits=logits_f)
+
+
+class CrossAttnDecoderBlock(nn.Module):
+    """Lightweight Transformer Decoder block: query cross-attends to context + SwiGLU."""
+
+    def __init__(self, d_model: int, n_heads: int, mlp_ratio: float = 2.0) -> None:
+        super().__init__()
+        self.d_model = d_model
+        self.n_heads = n_heads
+        self.head_dim = d_model // n_heads
+
+        self.norm_q = RMSNorm(d_model)
+        self.norm_kv = RMSNorm(d_model)
+        self.q_proj = nn.Linear(d_model, d_model, bias=False)
+        self.kv_proj = nn.Linear(d_model, d_model * 2, bias=False)
+        self.out_proj = nn.Linear(d_model, d_model, bias=False)
+
+        hidden_dim = _round_up_multiple(int(d_model * mlp_ratio), 64)
+        self.norm2 = RMSNorm(d_model)
+        self.ffn = SwiGLU(d_model, hidden_dim)
+
+    def forward(self, q_in: torch.Tensor, context: torch.Tensor) -> torch.Tensor:
+        """q_in: (N, Q, D), context: (N, C, D) -> (N, Q, D)."""
+        n, q_len, d = q_in.shape
+        c_len = context.shape[1]
+        q = self.q_proj(self.norm_q(q_in)).view(n, q_len, self.n_heads, self.head_dim).transpose(1, 2)
+        k, v = self.kv_proj(self.norm_kv(context)).chunk(2, dim=-1)
+        k = k.view(n, c_len, self.n_heads, self.head_dim).transpose(1, 2)
+        v = v.view(n, c_len, self.n_heads, self.head_dim).transpose(1, 2)
+        out = F.scaled_dot_product_attention(q, k, v, is_causal=False)
+        out = out.transpose(1, 2).contiguous().view(n, q_len, d)
+        q_in = q_in + self.out_proj(out)
+        q_in = q_in + self.ffn(self.norm2(q_in))
+        return q_in
+
+
+class AutoregressiveActionDecoder(nn.Module):
+    """Pure-Transformer 6-step autoregressive action head (FP32 logits & masking).
+
+    Factorized joint policy:
+      action_type -> delay -> queued -> selected_units (Pointer Loop + EOF)
+      -> target_unit (Pointer) -> target_xy (16x16 Coarse + 4x4 Fine pure-linear head)
+    """
+
+    def __init__(self, cfg: SCMoEFormerConfig) -> None:
+        super().__init__()
+        self.cfg = cfg
+        d = cfg.d_model
+        self.scale = d**-0.5
+
+        self.decoder_blocks = nn.ModuleList(
+            [CrossAttnDecoderBlock(d, cfg.n_heads) for _ in range(cfg.action_decoder_layers)]
+        )
+        self.step_norm = RMSNorm(d)
+
+        # Autoregressive conditioning embeddings
+        self.action_type_emb = nn.Embedding(cfg.num_action_types, d)
+        self.delay_emb = nn.Embedding(cfg.num_delays, d)
+        self.queued_emb = nn.Embedding(cfg.num_queued, d)
+
+        # Scalar heads (evaluated in FP32)
+        self.action_type_head = nn.Linear(d, cfg.num_action_types)
+        self.delay_head = nn.Linear(d, cfg.num_delays)
+        self.queued_head = nn.Linear(d, cfg.num_queued)
+
+        # Pointer projections for SelectedUnits (with learnable EOF token) & TargetUnit
+        self.sel_query_proj = nn.Linear(d, d, bias=False)
+        self.sel_key_proj = nn.Linear(d, d, bias=False)
+        self.sel_eof_key = nn.Parameter(torch.randn(1, 1, d) * 0.02)
+        self.sel_step_update = nn.GRUCell(d, d)  # Lightweight state accumulator over K_max<=16 pointer steps
+
+        self.tgt_query_proj = nn.Linear(d, d, bias=False)
+        self.tgt_key_proj = nn.Linear(d, d, bias=False)
+
+        # Two-level pure-linear spatial head: Coarse (g x g) + Fine (p x p)
+        self.xy_coarse_query = nn.Linear(d, d, bias=False)
+        self.xy_coarse_key = nn.Linear(d, d, bias=False)
+        self.xy_fine_head = nn.Sequential(
+            nn.Linear(d * 2, d),
+            nn.SiLU(),
+            nn.Linear(d, cfg.num_fine_cells),
+        )
+
+    def _decode_state(self, query: torch.Tensor, context: torch.Tensor) -> torch.Tensor:
+        q = query.unsqueeze(1)
+        for blk in self.decoder_blocks:
+            q = blk(q, context)
+        return self.step_norm(q.squeeze(1))
+
+    def forward(
+        self,
+        policy_ctx: torch.Tensor,
+        entity_emb: torch.Tensor,
+        spatial_emb: torch.Tensor,
+        masks: ActionMasks,
+        given_actions: ActionSample | None = None,
+        deterministic: bool = False,
+    ) -> PolicyOutput:
+        """Sample actions or evaluate log_prob/entropy for given_actions (Teacher-Forcing)."""
+        n_batch = policy_ctx.shape[0]
+        n_ent = entity_emb.shape[1]
+        device = policy_ctx.device
+
+        # Seed autoregressive state from mean pooled policy_ctx
+        ar_state = policy_ctx.mean(dim=1)  # (N, D)
+
+        # 1. Action Type
+        h_type = self._decode_state(ar_state, policy_ctx)
+        dist_type = _masked_categorical(self.action_type_head(h_type), masks.action_type)
+        if given_actions is not None:
+            a_type = given_actions.action_type
+        elif deterministic:
+            a_type = dist_type.probs.argmax(dim=-1)
+        else:
+            a_type = dist_type.sample()
+        lp_type = dist_type.log_prob(a_type)
+        ent_type = dist_type.entropy()
+
+        # 2. Delay
+        ar_state = ar_state + self.action_type_emb(a_type)
+        h_delay = self._decode_state(ar_state, policy_ctx)
+        dist_delay = _masked_categorical(self.delay_head(h_delay), None)
+        if given_actions is not None:
+            a_delay = given_actions.delay
+        elif deterministic:
+            a_delay = dist_delay.probs.argmax(dim=-1)
+        else:
+            a_delay = dist_delay.sample()
+        lp_delay = dist_delay.log_prob(a_delay)
+        ent_delay = dist_delay.entropy()
+
+        # 3. Queued
+        ar_state = ar_state + self.delay_emb(a_delay)
+        h_queued = self._decode_state(ar_state, policy_ctx)
+        dist_queued = _masked_categorical(self.queued_head(h_queued), None)
+        if given_actions is not None:
+            a_queued = given_actions.queued
+        elif deterministic:
+            a_queued = dist_queued.probs.argmax(dim=-1)
+        else:
+            a_queued = dist_queued.sample()
+        lp_queued = dist_queued.log_prob(a_queued)
+        ent_queued = dist_queued.entropy()
+
+        ar_state = ar_state + self.queued_emb(a_queued)
+
+        # 4. Selected Units (Autoregressive Pointer Loop up to K_max with EOF index == n_ent)
+        eof_idx = n_ent
+        sel_keys = torch.cat(
+            [self.sel_key_proj(entity_emb), self.sel_eof_key.expand(n_batch, -1, -1)],
+            dim=1,
+        ).float()  # (N, N_e + 1, D)
+        eof_emb = self.sel_eof_key.expand(n_batch, 1, -1).squeeze(1)
+
+        # Active mask tracks which batch items haven't emitted EOF yet
+        active = torch.ones(n_batch, dtype=torch.bool, device=device)
+        if masks.use_selected_units is not None:
+            active = active & masks.use_selected_units.bool()
+
+        avail_units = masks.selected_units.bool().clone()  # (N, N_e)
+        sel_hidden = self._decode_state(ar_state, policy_ctx).float()
+        selected_list: list[torch.Tensor] = []
+        lp_sel = torch.zeros(n_batch, dtype=torch.float32, device=device)
+        ent_sel = torch.zeros(n_batch, dtype=torch.float32, device=device)
+        sel_summary = torch.zeros_like(ar_state)
+
+        for k in range(self.cfg.selected_units_max_k):
+            q_k = self.sel_query_proj(sel_hidden.to(ar_state.dtype)).float()  # (N, D)
+            logits_k = torch.einsum("nd,nmd->nm", q_k, sel_keys) * self.scale  # (N, N_e + 1)
+
+            # EOF is always legal after k >= 1, or at k == 0 if no selectable units exist
+            eof_ok = torch.ones((n_batch, 1), dtype=torch.bool, device=device)
+            if k == 0:
+                eof_ok = (~avail_units.any(dim=-1, keepdim=True))
+            step_mask = torch.cat([avail_units, eof_ok], dim=1)
+            dist_k = _masked_categorical(logits_k, step_mask)
+
+            if given_actions is not None:
+                pick = given_actions.selected_units[:, k]
+            elif deterministic:
+                pick = dist_k.probs.argmax(dim=-1)
+            else:
+                pick = dist_k.sample()
+            pick = torch.where(active, pick, torch.full_like(pick, eof_idx))
+            selected_list.append(pick)
+
+            active_f = active.float()
+            lp_sel = lp_sel + dist_k.log_prob(pick) * active_f
+            ent_sel = ent_sel + dist_k.entropy() * active_f
+
+            is_eof = pick == eof_idx
+            picked_clamped = pick.clamp(max=n_ent - 1)
+            picked_emb = entity_emb[torch.arange(n_batch, device=device), picked_clamped]
+            picked_emb = torch.where(is_eof.unsqueeze(-1), eof_emb.to(picked_emb.dtype), picked_emb)
+
+            sel_summary = sel_summary + picked_emb * (active & ~is_eof).unsqueeze(-1).to(picked_emb.dtype)
+            sel_hidden = self.sel_step_update(picked_emb.float(), sel_hidden)
+
+            # Prevent selecting the same unit twice in one command
+            valid_pick = active & ~is_eof
+            if valid_pick.any():
+                b_ids = valid_pick.nonzero(as_tuple=False).squeeze(-1)
+                avail_units[b_ids, picked_clamped[b_ids]] = False
+
+            active = active & ~is_eof
+            if not active.any() and given_actions is None:
+                # Pad remaining slots with EOF for uniform tensor shape
+                for _ in range(k + 1, self.cfg.selected_units_max_k):
+                    selected_list.append(torch.full((n_batch,), eof_idx, dtype=torch.long, device=device))
+                break
+
+        a_selected = torch.stack(selected_list, dim=1)  # (N, K_max)
+        ar_state = ar_state + sel_summary / float(max(1, self.cfg.selected_units_max_k))
+
+        # 5. Target Unit (Pointer Attention over Entity Embeddings)
+        h_tgt = self._decode_state(ar_state, policy_ctx)
+        q_tgt = self.tgt_query_proj(h_tgt).float()
+        k_tgt = self.tgt_key_proj(entity_emb).float()
+        logits_tgt = torch.einsum("nd,nmd->nm", q_tgt, k_tgt) * self.scale
+        dist_tgt = _masked_categorical(logits_tgt, masks.target_unit)
+        if given_actions is not None:
+            a_tgt = given_actions.target_unit
+        elif deterministic:
+            a_tgt = dist_tgt.probs.argmax(dim=-1)
+        else:
+            a_tgt = dist_tgt.sample()
+        use_tgt_f = masks.use_target_unit.float() if masks.use_target_unit is not None else torch.ones(n_batch, device=device)
+        lp_tgt = dist_tgt.log_prob(a_tgt) * use_tgt_f
+        ent_tgt = dist_tgt.entropy() * use_tgt_f
+
+        # 6. Target XY (Two-Level Coarse 16x16 + Fine 4x4 pure-linear head)
+        h_xy = self._decode_state(ar_state, policy_ctx)
+        q_xy = self.xy_coarse_query(h_xy).float()
+        k_xy = self.xy_coarse_key(spatial_emb).float()
+        logits_coarse = torch.einsum("nd,nmd->nm", q_xy, k_xy) * self.scale  # (N, g*g)
+        dist_coarse = _masked_categorical(logits_coarse, masks.target_xy_coarse)
+        if given_actions is not None:
+            a_coarse = given_actions.target_xy_coarse
+        elif deterministic:
+            a_coarse = dist_coarse.probs.argmax(dim=-1)
+        else:
+            a_coarse = dist_coarse.sample()
+
+        chosen_patch = spatial_emb[torch.arange(n_batch, device=device), a_coarse]  # (N, D)
+        logits_fine = self.xy_fine_head(torch.cat([h_xy, chosen_patch], dim=-1))  # (N, p*p)
+        dist_fine = _masked_categorical(logits_fine, None)
+        if given_actions is not None:
+            a_fine = given_actions.target_xy_fine
+        elif deterministic:
+            a_fine = dist_fine.probs.argmax(dim=-1)
+        else:
+            a_fine = dist_fine.sample()
+
+        use_xy_f = masks.use_target_xy.float() if masks.use_target_xy is not None else torch.ones(n_batch, device=device)
+        lp_xy = (dist_coarse.log_prob(a_coarse) + dist_fine.log_prob(a_fine)) * use_xy_f
+        ent_xy = (dist_coarse.entropy() + dist_fine.entropy()) * use_xy_f
+
+        head_log_probs = {
+            "action_type": lp_type,
+            "delay": lp_delay,
+            "queued": lp_queued,
+            "selected_units": lp_sel,
+            "target_unit": lp_tgt,
+            "target_xy": lp_xy,
+        }
+        total_log_prob = lp_type + lp_delay + lp_queued + lp_sel + lp_tgt + lp_xy
+        total_entropy = ent_type + ent_delay + ent_queued + ent_sel + ent_tgt + ent_xy
+
+        return PolicyOutput(
+            actions=ActionSample(
+                action_type=a_type,
+                delay=a_delay,
+                queued=a_queued,
+                selected_units=a_selected,
+                target_unit=a_tgt,
+                target_xy_coarse=a_coarse,
+                target_xy_fine=a_fine,
+            ),
+            total_log_prob=total_log_prob,
+            head_log_probs=head_log_probs,
+            entropy=total_entropy,
+        )
+
+
+class AsymmetricPrivilegedCritic(nn.Module):
+    """Value head supporting optional fog-free privileged global state during RL training."""
+
+    def __init__(self, cfg: SCMoEFormerConfig) -> None:
+        super().__init__()
+        self.cfg = cfg
+        d = cfg.d_model
+        self.priv_proj = nn.Sequential(
+            nn.Linear(cfg.privileged_dim, d),
+            nn.SiLU(),
+            nn.Linear(d, d),
+        )
+        in_dim = d * 3  # temporal_summary + matchup_emb + privileged_emb (zeros when absent)
+        self.head = nn.Sequential(
+            RMSNorm(in_dim),
+            nn.Linear(in_dim, d),
+            nn.SiLU(),
+            nn.Linear(d, 1),
+        )
+
+    def forward(
+        self,
+        policy_ctx: torch.Tensor,
+        matchup_emb: torch.Tensor,
+        privileged_state: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Returns FP32 value estimates of shape (N,)."""
+        summary = policy_ctx.mean(dim=1)
+        if privileged_state is not None and self.cfg.asymmetric_critic:
+            priv_emb = self.priv_proj(privileged_state.to(summary.dtype))
+        else:
+            priv_emb = torch.zeros_like(summary)
+        feat = torch.cat([summary, matchup_emb, priv_emb], dim=-1)
+        # Value head evaluated strictly in FP32 even inside H100 BF16 autocast
+        dev_type = feat.device.type if feat.device.type in ("cuda", "cpu", "mps") else "cpu"
+        with torch.amp.autocast(device_type=dev_type, enabled=False):
+            x = feat.float()
+            for layer in self.head:
+                if isinstance(layer, nn.Linear):
+                    x = F.linear(x, layer.weight.float(), layer.bias.float() if layer.bias is not None else None)
+                else:
+                    x = layer(x)
+            return x.squeeze(-1)
