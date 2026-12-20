@@ -2241,9 +2241,9 @@ for race_id, expert in enumerate(self.experts):
           leftTitle: "📦 大规模数据链路：99.87% 解码突破 + 15× LZ4 内存压缩",
           leftIntro: "在 8×H100 + 188 核集群上把 3,000~60,000 盘星际录像高效喂进显存，我们实战踩平了四个最致命的工程深坑（全部已实测闭环）：",
           leftList: [
-            "<b>1. 暴雪官方零 Mod 3.16.1-Pack_1 + Classic Depot `.s2ma` 自动缓存器（实测 99.87% 解码率！）</b>：暴雪官方包自带 ~60,000 盘纯净天梯 1v1，其地图与平衡 Mod 句柄（<code>s2ma + region + sha256</code>）藏在 <code>replay.details.backup</code> / <code>replay.initData.backup</code> 中。<code>scripts/prepare_dataset.py</code> 启动前自动批量拉取 <code>https://{reg}-s2-depot.classic.blizzard.com/{hash}.s2ma</code> 并软链所有隔离 SC2 版本，<b>3,000 盘双视角实测解出 5,992 / 6,000 轨（8,324,922 步 / 56.47 GB），0 missing_map、0 LaunchError: 7</b>！",
-            "<b>2. 统一持久化 NAS 根目录（<code>SC_RL_STORAGE</code>，零 `/opt` 依赖）</b>：SC2 二进制、官方图包、<code>.s2ma</code> 缓存、原始录像与分片备份全部落在持久化 ByteNAS（默认 <code>&lt;repo&gt;/data</code>），容器重启自动秒级恢复进 <code>/dev/shm</code>。",
-            "<b>3. 为什么必须用 Chunk 级 LZ4 压缩常驻内存（1.25 TB → 60 GB，直降 15×）？</b>：56.47 GB 压缩分片全量解压成未压缩 NumPy 高达 <b>1.25 TB</b>（实测直接触发容器 OOM `SIGKILL -9`）。改用 <b>64 步 Chunk 级 LZ4 压缩驻留 RAM</b> 后，8 卡总内存直降到 <b>~60 GB（仅 ~7.5 GB/卡）</b>；LZ4 单核解压高达 3~4 GB/s，6 个 DataLoader 线程在线解压单块仅需 <b>~2.5 ms</b>，8×H100 满载零掉速！",
+            "<b>1. 暴雪官方零 Mod 3.16.1-Pack_1 + Classic Depot <code>.s2ma</code> 自动缓存器（实测 99.87% 解码率！）</b>：暴雪官方包自带 ~60,000 盘纯净天梯 1v1，其地图与平衡 Mod 句柄（<code>s2ma + region + sha256</code>）藏在 <code>replay.details.backup</code> / <code>replay.initData.backup</code> 中。<code>scripts/prepare_dataset.py</code> 启动前自动批量拉取 <code>https://{reg}-s2-depot.classic.blizzard.com/{hash}.s2ma</code> 并软链所有隔离 SC2 版本，<b>3,000 盘双视角实测解出 5,992 / 6,000 轨（8,324,922 步 / 56.47 GB），0 missing_map、0 LaunchError: 7</b>！",
+            "<b>2. 统一持久化 NAS 根目录（<code>SC_RL_STORAGE</code>，零 <code>/opt</code> 依赖）</b>：SC2 二进制、官方图包、<code>.s2ma</code> 缓存、原始录像与分片备份全部落在持久化 ByteNAS（默认 <code>&lt;repo&gt;/data</code>），容器重启自动秒级恢复进 <code>/dev/shm</code>。",
+            "<b>3. 为什么必须用 Chunk 级 LZ4 压缩常驻内存（1.25 TB → 60 GB，直降 15×）？</b>：56.47 GB 压缩分片全量解压成未压缩 NumPy 高达 <b>1.25 TB</b>（实测直接触发容器 OOM <code>SIGKILL -9</code>）。改用 <b>64 步 Chunk 级 LZ4 压缩驻留 RAM</b> 后，8 卡总内存直降到 <b>~60 GB（仅 ~7.5 GB/卡）</b>；LZ4 单核解压高达 3~4 GB/s，6 个 DataLoader 线程在线解压单块仅需 <b>~2.5 ms</b>，8×H100 满载零掉速！",
             "<b>4. 8 线程并行加载 + Rank 0 单次遍历同时切分 Train/Val</b>：每卡启用 <code>ThreadPoolExecutor(8)</code>（全机 64 核并发）加载分片，Rank 0 一次遍历同时按完整 Episode 切出 90% Train + 10% 盲测 Val（杜绝同局相邻帧泄露，且 8 卡同秒加载完零 NCCL 超时），配合 30 分钟 NCCL 超时保护。"
           ],
           rightTitle: "🗂️ 真实特征张量预算 & 实战工程踩坑总表",
@@ -2664,7 +2664,7 @@ pos    = Linear(384, 384)(SiLU()(Linear(66, 384)(feat)))  # ViT & Entity 共享�
                     </table>
                   </div>
                   <div class="dd-callout warn" style="margin-top:12px">
-                    <b>真实避坑细节（<code>_ensure_given_legal</code>）</b>：在 SL 模仿学习计算交叉熵时，如果某一帧是 NO-OP 或 `<EOF>` 导致静态 Mask 全为 False，<code>logits.masked_fill(~mask, -1e9)</code> 会直接让 Loss 爆到 <code>5.5e8</code>！源码中 <code>_ensure_given_legal()</code> 与全 False 兜底索引 0 彻底杜绝了这一数值爆炸。
+                    <b>真实避坑细节（<code>_ensure_given_legal</code>）</b>：在 SL 模仿学习计算交叉熵时，如果某一帧是 NO-OP 或 <code>&lt;EOF&gt;</code> 导致静态 Mask 全为 False，<code>logits.masked_fill(~mask, -1e9)</code> 会直接让 Loss 爆到 <code>5.5e8</code>！源码中 <code>_ensure_given_legal()</code> 与全 False 兜底索引 0 彻底杜绝了这一数值爆炸。
                   </div>
                 </div>
               </div>
@@ -2851,7 +2851,7 @@ pos    = Linear(384, 384)(SiLU()(Linear(66, 384)(feat)))  # ViT & Entity 共享�
                   <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
                     <button class="btn btn-primary" id="btnPtrNext" style="padding:7px 14px;font-size:12.5px">${finished ? "↺ 重新推演" : `▶ 执行 Pointer 步 k = ${curK}`}</button>
                     <button class="btn" id="btnPtrReset" style="padding:7px 12px;font-size:12.5px">重置 k=0</button>
-                    <span class="dd-code-pill">状态: ${finished ? "已输出 <EOF> 结束选兵 ✓" : `正在决策第 k=${curK} 步 (ar_state + GRUCell)`}</span>
+                    <span class="dd-code-pill">状态: ${finished ? "已输出 &lt;EOF&gt; 结束选兵 ✓" : `正在决策第 k=${curK} 步 (ar_state + GRUCell)`}</span>
                   </div>
                   <canvas id="ptrCanvas" class="dd-lab-canvas" width="460" height="230" style="cursor:default"></canvas>
                   <div style="margin-top:10px;font-size:12px;color:#94a3b8"><b>Step 4 实时 Pointer Softmax 概率分布（<code>q_k · sel_keys^T / √384</code>，含动态防重选掩码）：</b></div>
