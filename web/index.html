@@ -1118,6 +1118,142 @@
       font-size: 11.5px;
       font-weight: 700;
     }
+    /* Expanded Long-Form Technical Essay & Publication SVG Diagrams */
+    .side-nav a.sub-item {
+      padding: 6px 12px 6px 26px;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .side-nav a.sub-item .side-num {
+      font-size: 10.5px;
+      min-width: 24px;
+      color: #64748b;
+    }
+    .side-nav a.sub-item.active {
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .dd-toc-box {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px 18px;
+      padding: 18px 22px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      margin-bottom: 32px;
+    }
+    @media (max-width: 820px) { .dd-toc-box { grid-template-columns: 1fr; } }
+    .dd-toc-box a {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 13.5px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      transition: all 0.16s;
+    }
+    .dd-toc-box a:hover { background: rgba(56, 189, 248, 0.12); color: #fff; }
+    .dd-toc-num {
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 800;
+      color: #38bdf8;
+      min-width: 30px;
+    }
+    .dd-chapter {
+      background: rgba(8, 14, 27, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 34px;
+      margin-bottom: 36px;
+      scroll-margin-top: 28px;
+    }
+    @media (max-width: 720px) { .dd-chapter { padding: 22px 18px; } }
+    .dd-ch-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 800;
+      color: #38bdf8;
+      letter-spacing: 0.8px;
+      margin-bottom: 8px;
+    }
+    .dd-chapter h3 {
+      margin: 0 0 14px;
+      font-size: 24px;
+      font-weight: 900;
+      color: #f8fafc;
+      line-height: 1.3;
+    }
+    .dd-chapter h4 {
+      margin: 22px 0 10px;
+      font-size: 16.5px;
+      font-weight: 800;
+      color: #7dd3fc;
+    }
+    .dd-prose {
+      font-size: 15px;
+      color: #cbd5e1;
+      line-height: 1.9;
+      margin: 0 0 14px;
+    }
+    .dd-prose b { color: #f8fafc; }
+    .dd-prose code {
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(56, 189, 248, 0.12);
+      color: #bae6fd;
+      font-size: 13px;
+    }
+    .dd-bridge {
+      margin-top: 22px;
+      padding: 14px 18px;
+      border-radius: 12px;
+      background: linear-gradient(90deg, rgba(124, 58, 237, 0.14), rgba(2, 132, 199, 0.1));
+      border-left: 3px solid #a855f7;
+      font-size: 14px;
+      color: #e2e8f0;
+      line-height: 1.75;
+    }
+    .dd-svg-frame {
+      margin: 20px 0 24px;
+      padding: 20px;
+      border-radius: 16px;
+      background: #040812;
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      overflow-x: auto;
+    }
+    .dd-svg-frame svg {
+      display: block;
+      margin: 0 auto;
+      max-width: 100%;
+      height: auto;
+    }
+    .dd-svg-caption {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #94a3b8;
+      text-align: center;
+      line-height: 1.6;
+    }
+    .dd-math-block {
+      margin: 16px 0;
+      padding: 16px 20px;
+      border-radius: 12px;
+      background: #050a14;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 13.5px;
+      color: #e0f2fe;
+      line-height: 1.85;
+      overflow-x: auto;
+      white-space: pre;
+    }
     .dd-card {
       background: rgba(8, 14, 27, 0.85);
       border: 1px solid var(--border);
@@ -1432,30 +1568,850 @@
       </div>
     </section>
 
-    <!-- SECTION 3: INTERACTIVE TECHNICAL DEEP-DIVE MANUAL -->
+    <!-- SECTION 3: FULL EXPANDED TECHNICAL DEEP-DIVE (NO HIDDEN TABS · 10 CHAPTERS + 4 SVG DIAGRAMS + 5 LIVE LABS) -->
     <section id="deep-dive">
       <div class="sec-head">
         <div>
-          <div class="sec-tag">SECTION 03 · DEEP ENGINEERING &amp; ALGORITHM INTERACTIVE MANUAL</div>
-          <h2 class="sec-title">🔬 核心技术原理深潜：9 大硬核专题 + 5 个实时交互实验室</h2>
-          <p class="sec-desc">完全基于真实源码（<code>embeddings.py / raw_extractor.py / action_heads.py / moe.py / rl_losses.py</code>）深度拆解：<b>全链路张量架构、同源 2D Fourier 位置编码热力场、游戏画面→24通道图与四重 Mask、GRU Pointer Loop 逐帧选兵、4-Register KV-Cache、大规模数据压缩、稳态更新，以及「当前 Reward 是否过于简单 &amp; 进阶 Reward 塑形」深度专题讨论</b>。</p>
+          <div class="sec-tag">SECTION 03 · COMPLETE TECHNICAL MONOGRAPH &amp; ARCHITECTURE DIAGRAMS</div>
+          <h2 class="sec-title">🔬 核心技术原理全文深潜：从星际引擎到纯 Transformer × MoE 端到端闭环</h2>
+          <p class="sec-desc">本节不再折叠隐藏任何内容，而是按照**数据流与决策流的真实顺序**，用 <b>10 个连贯长篇章节 + 4 张论文级矢量架构图（SVG） + 5 个常驻可交互实验室</b>，逐行对照真实源码把 SC-RL 的每一个设计决策、数学公式与工程深坑讲透。</p>
         </div>
       </div>
 
-      <div class="panel">
-        <div class="dd-tabs" id="deepDiveTabs">
-          <button class="dd-tab active" data-dd="motivation">🏛️ 1. 架构张量全景</button>
-          <button class="dd-tab" data-dd="fourier">🌊 2. 2D Fourier 位置编码 ✦实验室</button>
-          <button class="dd-tab" data-dd="obs_mask">🗺️ 3. 画面→特征与 Mask 图 ✦实验室</button>
-          <button class="dd-tab" data-dd="control">🎯 4. GRU Pointer 精准选兵 ✦实验室</button>
-          <button class="dd-tab" data-dd="kvcache">⚡ 5. 4-Register KV-Cache ✦实验室</button>
-          <button class="dd-tab" data-dd="data">📦 6. 数据解码与 15× LZ4 压缩</button>
-          <button class="dd-tab" data-dd="update">🔄 7. SL/RL 稳态更新与 MoE 护栏</button>
-          <button class="dd-tab" data-dd="reward">🏆 8. Reward 深度思辨与塑形 ✦实验室</button>
-          <button class="dd-tab" data-dd="inference">🚀 9. 推理与 AI Arena 裁剪</button>
-        </div>
-        <div id="deepDiveBody"></div>
+      <!-- Full Article Table of Contents -->
+      <div class="dd-toc-box">
+        <a href="#dd-obs"><span class="dd-toc-num">3.1</span><span>从星际引擎到网络输入：24 通道空间图、256 实体表与四重布尔 Mask ✦交互实验室</span></a>
+        <a href="#dd-fourier"><span class="dd-toc-num">3.2</span><span>空间坐标的统一语言：同源 2D Fourier 位置编码与相对距离核（含 SVG 信号流图 + ✦热力场实验室）</span></a>
+        <a href="#dd-arch"><span class="dd-toc-num">3.3</span><span>SC-MoE-Former 完整网络架构：Transformer 论文级矢量总图与 6 阶段张量拆解</span></a>
+        <a href="#dd-kvcache"><span class="dd-toc-num">3.4</span><span>跨帧战术记忆：4-Register 瓶颈与 Block-Causal 滑动 KV-Cache ✦交互实验室</span></a>
+        <a href="#dd-moe"><span class="dd-toc-num">3.5</span><span>全三族协同核心：L2 策略软路由 MoE × L1 确定性种族专家与无损静态裁剪</span></a>
+        <a href="#dd-pointer"><span class="dd-toc-num">3.6</span><span>精准操控每一个单位：6 步自回归解码器与 GRUCell Pointer Loop（含 SVG 架构图 + ✦逐帧选兵实验室）</span></a>
+        <a href="#dd-data"><span class="dd-toc-num">3.7</span><span>8×H100 大规模数据与内存工程：99.87% 解码突破、.s2ma 缓存与 15× Chunk LZ4 压缩</span></a>
+        <a href="#dd-update"><span class="dd-toc-num">3.8</span><span>模型稳态更新机制：Phase 1 全三族 SL 与 Phase 2 异步 V-trace/UPGO/KL-to-SL（含 SVG 闭环图）</span></a>
+        <a href="#dd-reward"><span class="dd-toc-num">3.9</span><span>深度思辨：当前 Reward 是否过于简单？PBRS 势能差分与多头退火塑形 ✦交互压力测试台</span></a>
+        <a href="#dd-infer"><span class="dd-toc-num">3.10</span><span>训练端批推理 vs AI Arena 纯 CPU 毫秒级部署与多马甲天梯闭环</span></a>
       </div>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.1: GAME ENGINE -> 24-CH SPATIAL + 256 ENTITIES + 4 MASKS -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-obs">
+        <div class="dd-ch-eyebrow">CHAPTER 3.1 · OBSERVATION &amp; ACTION MASKING PIPELINE <span class="dd-code-pill">envs/raw_extractor.py</span></div>
+        <h3>3.1 从星际引擎到网络输入：游戏画面如何变成 24 通道空间图、256 实体表与四重布尔 Mask？</h3>
+        <p class="dd-prose">
+          很多人初看星际争霸 AI，会误以为神经网络像人眼一样盯着 1920×1080 的 RGB 游戏画面做卷积。但在实时战略（RTS）里，3D 渲染像素不仅算力开销巨大，而且单块屏幕视野不到全图的 1/15，还存在严重的空地单位遮挡问题。SC-RL 直接对接暴雪官方的 <b>Raw + Feature Layer 双协议</b>（<code>s2clientprotocol.sc2api_pb2.ResponseObservation</code>），在每一决策步（<code>step_mul = 8</code>，约每秒 2.8 次决策）把纷繁复杂的星际战局无损翻译为<b>三路结构化张量 + 四重布尔 Mask 护栏</b>。
+        </p>
+
+        <h4>一、三路观测张量的精确物理含义（每一维都有源码对应）</h4>
+        <div class="dd-split">
+          <div>
+            <ul class="dd-list">
+              <li><b>1. 空间特征图 <code>spatial: (24, 64, 64) fp16</code>（地形 + 视野 + 单位密度）</b>：
+                前 7 个通道（<code>ch0..6</code>）由 <code>RawSC2Extractor</code> 把每个 Raw 单位按归一化坐标 <code>(nx, ny)</code> 光栅化到 64×64 网格中——<code>ch0/ch1</code> 为己方地面/空军密度（每单位 +0.2，上限 1.0），<code>ch2</code> 为格内己方最高血量比，<code>ch3/ch4/ch5</code> 对应敌方地面/空军/最高血量比，<code>ch6</code> 为矿点/气矿/中立岩石；通道 <code>ch8..14</code> 直接解码暴雪官方小地图 7 大核心图层：<b><code>height_map</code>（高地海拔）、<code>visibility_map</code>（未探/迷雾/当前视野）、<code>creep</code>（虫族菌毯）、<code>player_relative</code>（敌我归属）、<code>alerts</code>（受击与核弹警报）、<code>pathable</code>（地面可通行掩码）、<code>buildable</code>（可建造掩码）</b>。
+              </li>
+              <li><b>2. 结构化实体表 <code>entities: (256, 64) fp16</code> + 连续坐标 <code>entity_xy: (256, 2)</code></b>：
+                所有当前可见单位按严格优先级排序：<b>己方单位（alliance=1）→ 敌方可见单位（alliance=4）→ 中立矿点/气矿（alliance=3）</b>，最多保留 256 个槽位，不足部分补 0 并用 <code>entity_mask = False</code> 标记。每个单位编码 64 维特征：前 22 维为精确战斗与经济状态（<code>log1p(unit_type)</code>、敌我中立 3-hot、血量比、<code>log1p(hp)</code>、护盾比、能量比、建造进度、飞行/潜地/隐身/选中标志、武器冷却、矿区已分配/理想农民数、当前指令队列长度、朝向 <code>cos/sin(facing)</code>、残余矿/气量、运输机载重），后 32 维（<code>[32:64]</code>）为 <code>unit_type % 32</code> 哈希 One-Hot。
+              </li>
+              <li><b>3. 全局标量与整局侦察记忆 <code>scalar: (128,) fp16</code></b>：
+                编码晶体矿、高能瓦斯、已用/上限/部队/农民人口、闲置农民、折跃门数、虫卵数、归一化对局时间、上一动作 ID、己方与当前可见敌方兵种直方图；特别地，<code>scalar[80:112]</code> 维护一条<b>整局累计侦察记忆 <code>seen_enemy_types</code></b>——只要你的农民或房子在第 3 分钟扫到过一次敌方隐刀塔或飞龙塔，哪怕随后侦察兵阵亡、视野重归战争迷雾，该位也会整局保持为 <code>1.0</code>，彻底防止 AI 遗忘关键科技情报！
+              </li>
+            </ul>
+          </div>
+          <div>
+            <div class="dd-math-block"># envs/raw_extractor.py 真实单帧张量布局 (step_mul = 8)
+Observation (严格遵守战争迷雾 -> 输入策略网络 π_θ):
+  ├─ scalar          : fp16 [128]         (矿/气/人口/虫卵/累计侦察[80:112])
+  ├─ spatial         : fp16 [24, 64, 64]  (ch0..6 单位密度 + ch8..14 官方图层)
+  ├─ entities        : fp16 [256, 64]     (22 精确物理属性 + 32 哈希兵种)
+  ├─ entity_xy       : fp16 [256, 2]      (精确连续坐标 [0.0, 1.0]²)
+  └─ self/opp_race   : int8 scalar        (0=Zerg, 1=Terran, 2=Protoss)
+
+Privileged State (仅训练期送入非对称 Critic V_priv，部署时丢弃):
+  └─ privileged_state: fp16 [128]         (scalar + 采集率/累计击杀单位与建筑价值)
+
+Four Hard Boolean Masks (FP32 下 logits.masked_fill(~mask, -1e9)):
+  1. token_mask          [520] : 4 Scalar + 256 ViT + entity_mask(256) + 4 Reg
+  2. action_type_mask    [564] : [0..63] Shared + 仅开放 self_race 对应区间
+  3. selected_units_mask [256] : 仅 alliance==1 己方有效单位为 True
+  4. target_unit_mask    [256] : 仅可见有效实体为 True (含敌方/己方/矿点)</div>
+            <div class="dd-callout warn">
+              <b>为什么 Mask 必须全链路 FP32 且需要 <code>_ensure_given_legal()</code> 保护？</b><br>
+              神经网络的 Linear 动作头输出的是无界实数 logits，如果我们不对非法动作施加硬掩码，虫族模型在初期就会白白把概率浪费在「砸矿骡」「折跃追猎」等非法技能上。我们在 <code>common/models/action_heads.py</code> 中统一强制在 <b>FP32</b> 下执行 <code>logits.masked_fill(~safe_mask, -1e9)</code>（避免 BF16 截断导致软泄露），单测实证跨种族非法动作概率严格为 <code>0.000000</code>。<br>
+              同时我们在 <code>sl_allrace_v1</code> 实测踩过一个隐蔽大坑：当人类录像某帧是 NO-OP 或选兵为空时，若真值索引恰好落在 mask 为 False 的位置，交叉熵直接取到 <code>-(-1e9)</code> 使 Loss 瞬间飙至 <code>5.5×10⁸</code>！因此 <code>_ensure_given_legal()</code> 在教师强制计算 Loss 时确保真值位合法，且全 False 兜底开放索引 0，彻底根治数值爆炸。
+            </div>
+          </div>
+        </div>
+
+        <h4>二、ViT 4×4 零卷积切片：如何把 24×64×64 空间图直接变成 256 个 Transformer Token？</h4>
+        <p class="dd-prose">
+          在 <code>common/models/embeddings.py</code> 中，我们<b>一行 <code>Conv2d</code> 都没写</b>：直接把 <code>(N, 24, 64, 64)</code> 的空间图沿高宽各切 16 刀（每块 4×4 像素），通过一次纯张量重排 <code>view(N, 24, 16, 4, 16, 4).permute(0, 2, 4, 1, 3, 5).reshape(N, 256, 384)</code>，每块恰好包含 <code>24 × 4 × 4 = 384</code> 维原始局部地形与兵力信息，再经一层全连接 <code>Linear(384 → 384)</code> 投影为 256 个空间 Token。这样在 H100 上全部转为高密度 GEMM 矩阵乘，Tensor Core 利用率拉满！
+        </p>
+
+        <!-- Always-visible Live Lab #2: Obs & 4-Mask Inspector -->
+        <div id="labObsMaskMount"></div>
+
+        <div class="dd-bridge">
+          <b>🔗 承上启下（进入 3.2）</b>：现在我们手里有了 <b>256 个规则排布的 ViT 地形 Patch</b> 和 <b>256 个散落在地图任意连续坐标的 Raw 实体单位</b>。问题来了：如果把它们直接拼成一条 520 长度的序列丢进 Transformer，注意力机制怎么知道「第 37 号单位（一条毒爆）恰好站在第 118 号高地 Patch 上，且离第 92 号敌方枪兵只有 1.5 格」？这就是下一节 <b>同源 2D Fourier 位置编码</b> 要彻底解决的核心几何问题！
+        </div>
+      </article>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.2: SHARED 2D FOURIER POSITIONAL ENCODING -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-fourier">
+        <div class="dd-ch-eyebrow">CHAPTER 3.2 · CONTINUOUS GEOMETRIC ALIGNMENT <span class="dd-code-pill">common/models/embeddings.py::Fourier2DPosEncoder</span></div>
+        <h3>3.2 空间坐标的统一语言：同源 2D Fourier 位置编码如何让网络“看见”精确距离？</h3>
+        <p class="dd-prose">
+          在 2019 年的 AlphaStar 中，为了把「单位实体列表」和「2D 地图特征」融合到一起，DeepMind 采用了一种叫 <b>Scatter（散射投射）</b> 的操作：把每个单位的向量强行塞进它所在坐标的 2D 网格像素里（同一格多个单位就求和或取平均），再用 ResNet 做 2D 卷积。这种做法存在三个根本缺陷：① <b>信息覆盖</b>——星际团战里十几条小狗、毒爆、枪兵挤在同一个 4×4 格子里时，Scatter 把它们混成一团浆糊，丢失个体差异；② <b>亚格子精度丢失</b>——连续世界坐标被硬截断成整数像素；③ <b>硬件不友好</b>——不规则显存 Scatter/Gather 在 H100 上极慢。
+        </p>
+        <p class="dd-prose">
+          在 <b>SC-MoE-Former</b> 中，我们完全抛弃 Scatter，让 <b>256 个 ViT Patch 中心坐标</b> 和 <b>256 个 Raw Entity 精确连续坐标</b> 共用<b>同一个 <code>Fourier2DPosEncoder</code> 模块实例</b>。下面这张信号流图完整展示了它从 2 维坐标 <code>(x, y)</code> 到 384 维空间位置向量、再到 Self-Attention 相对距离核的精确数学链路：
+        </p>
+
+        <!-- SVG FIGURE 2: FOURIER 2D POSITIONAL ENCODER SIGNAL FLOW -->
+        <div class="dd-svg-frame">
+          <svg viewBox="0 0 1080 315" width="1080" height="315" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arrB" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+              </marker>
+              <marker id="arrP" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#a855f7"/>
+              </marker>
+              <marker id="arrG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#4ade80"/>
+              </marker>
+            </defs>
+
+            <!-- Background Title -->
+            <text x="20" y="24" fill="#7dd3fc" font-size="13" font-weight="800" font-family="ui-monospace, monospace">Figure 2 · Shared Fourier2DPosEncoder Signal Flow &amp; Relative-Distance Kernel Alignment</text>
+
+            <!-- Left Inputs: ViT Patch Center & Raw Entity XY -->
+            <rect x="20" y="48" width="195" height="82" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+            <text x="117" y="72" text-anchor="middle" fill="#7dd3fc" font-size="12.5" font-weight="800">ViT 4×4 Patch 中心 (256)</text>
+            <text x="117" y="92" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="ui-monospace, monospace">patch_xy = ((gx+0.5)/16,</text>
+            <text x="117" y="109" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="ui-monospace, monospace">            (gy+0.5)/16)</text>
+
+            <rect x="20" y="168" width="195" height="82" rx="10" fill="#0f172a" stroke="#4ade80" stroke-width="1.8"/>
+            <text x="117" y="192" text-anchor="middle" fill="#86efac" font-size="12.5" font-weight="800">Raw Entity 精确坐标 (256)</text>
+            <text x="117" y="212" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="ui-monospace, monospace">entity_xy = (u.pos.x / W,</text>
+            <text x="117" y="229" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="ui-monospace, monospace">             u.pos.y / H)</text>
+
+            <!-- Arrows into Shared Fourier Box -->
+            <path d="M 215 89 L 258 130" stroke="#38bdf8" stroke-width="2" fill="none" marker-end="url(#arrB)"/>
+            <path d="M 215 209 L 258 168" stroke="#4ade80" stroke-width="2" fill="none" marker-end="url(#arrG)"/>
+
+            <!-- Shared Encoder Dashed Container -->
+            <rect x="262" y="44" width="490" height="218" rx="14" fill="rgba(56,189,248,0.06)" stroke="#38bdf8" stroke-dasharray="6,4" stroke-width="1.6"/>
+            <text x="278" y="65" fill="#fde047" font-size="11.5" font-weight="800" font-family="ui-monospace, monospace">★ 同一套共享权重实例 self.pos_2d (三角函数严格 FP32 计算)</text>
+
+            <!-- Freq Multiply -->
+            <rect x="280" y="84" width="160" height="118" rx="10" fill="#0b1325" stroke="#60a5fa" stroke-width="1.5"/>
+            <text x="360" y="106" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">16 组对数频率带</text>
+            <text x="360" y="126" text-anchor="middle" fill="#93c5fd" font-size="11" font-family="ui-monospace, monospace">f_k = 2^(6k/15) · π</text>
+            <text x="360" y="145" text-anchor="middle" fill="#94a3b8" font-size="10.5">k = 0..15 (跨 6 倍频程)</text>
+            <text x="360" y="164" text-anchor="middle" fill="#7dd3fc" font-size="10.5">1π (全图) → 64π (亚格)</text>
+            <text x="360" y="185" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">angles = xy · f_k</text>
+
+            <path d="M 440 143 L 468 143" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrB)"/>
+
+            <!-- Sin/Cos Concat 66d -->
+            <rect x="472" y="84" width="126" height="118" rx="10" fill="#0b1325" stroke="#a855f7" stroke-width="1.5"/>
+            <text x="535" y="106" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">多频展开拼接</text>
+            <text x="535" y="128" text-anchor="middle" fill="#fbbf24" font-size="11" font-family="ui-monospace, monospace">[x, y] (2)</text>
+            <text x="535" y="147" text-anchor="middle" fill="#7dd3fc" font-size="11" font-family="ui-monospace, monospace">sin(x·f, y·f) (32)</text>
+            <text x="535" y="166" text-anchor="middle" fill="#c084fc" font-size="11" font-family="ui-monospace, monospace">cos(x·f, y·f) (32)</text>
+            <text x="535" y="188" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="800" font-family="ui-monospace, monospace">Total = 66 dim</text>
+
+            <path d="M 598 143 L 626 143" stroke="#a855f7" stroke-width="2" marker-end="url(#arrP)"/>
+
+            <!-- MLP 66 -> 384 -> 384 -->
+            <rect x="630" y="84" width="108" height="118" rx="10" fill="#0b1325" stroke="#4ade80" stroke-width="1.5"/>
+            <text x="684" y="108" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">坐标投影 MLP</text>
+            <text x="684" y="131" text-anchor="middle" fill="#86efac" font-size="11" font-family="ui-monospace, monospace">Linear(66→384)</text>
+            <text x="684" y="150" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="ui-monospace, monospace">SiLU()</text>
+            <text x="684" y="169" text-anchor="middle" fill="#86efac" font-size="11" font-family="ui-monospace, monospace">Linear(384→384)</text>
+            <text x="684" y="190" text-anchor="middle" fill="#94a3b8" font-size="10.5">输出 D = 384</text>
+
+            <text x="507" y="246" text-anchor="middle" fill="#94a3b8" font-size="11">同格重叠的 12 条小狗保留 12 个独立 Entity Token，零 Scatter 信息覆盖！</text>
+
+            <!-- Output Arrows to Self-Attention Kernel Box -->
+            <path d="M 738 143 L 784 143" stroke="#4ade80" stroke-width="2.2" marker-end="url(#arrG)"/>
+
+            <!-- Self-Attention Dot Product Mathematical Property -->
+            <rect x="788" y="48" width="272" height="202" rx="12" fill="#0f172a" stroke="#fbbf24" stroke-width="1.8"/>
+            <text x="924" y="74" text-anchor="middle" fill="#fde047" font-size="12.5" font-weight="800">Stage A Self-Attention 内积性质</text>
+            <text x="924" y="100" text-anchor="middle" fill="#e2e8f0" font-size="11.5" font-family="ui-monospace, monospace">⟨φ(p₁), φ(p₂)⟩ = Σ_k [</text>
+            <text x="924" y="120" text-anchor="middle" fill="#7dd3fc" font-size="11.5" font-family="ui-monospace, monospace">  cos(f_k(x₁-x₂)) +</text>
+            <text x="924" y="140" text-anchor="middle" fill="#c084fc" font-size="11.5" font-family="ui-monospace, monospace">  cos(f_k(y₁-y₂)) ]</text>
+            <line x1="806" y1="158" x2="1042" y2="158" stroke="rgba(148,163,184,0.28)" stroke-width="1"/>
+            <text x="924" y="180" text-anchor="middle" fill="#86efac" font-size="11.5" font-weight="700">✓ 仅依赖相对位移 (Δx, Δy) — 平移不变!</text>
+            <text x="924" y="201" text-anchor="middle" fill="#cbd5e1" font-size="11">• 低频带：感知敌方基地大方向</text>
+            <text x="924" y="220" text-anchor="middle" fill="#cbd5e1" font-size="11">• 高频带：分辨 1.5 格毒爆包夹距</text>
+            <text x="924" y="239" text-anchor="middle" fill="#cbd5e1" font-size="11">• ViT 高地 Patch ↔ 单位自然对齐</text>
+          </svg>
+          <div class="dd-svg-caption"><b>图 2</b>：<code>Fourier2DPosEncoder</code> 如何把连续 2D 坐标映射到 6 个倍频程的正余弦频谱，使 ViT 地形块与 Raw 单位在 Self-Attention 中自动产生多尺度相对距离核。</div>
+        </div>
+
+        <h4>为什么必须用 16 组对数倍频程（<code>1π → 64π</code>），而不是直接把 <code>(x, y)</code> 两个数喂进线性层？</h4>
+        <p class="dd-prose">
+          神经网络存在著名的<b>频谱偏置（Spectral Bias，Rahaman et al. 2019 / Tancik et al. NeurIPS 2020 Fourier Features）</b>：普通 MLP 直接输入低维标量 <code>(x, y)</code> 时，极难拟合高频空间变化（比如高地悬崖边 1 格之差，或者毒爆撞枪兵的 1.5 格射程边界）。把 <code>(x, y)</code> 投影到 <code>2⁰π, 2^{0.4}π, ..., 2⁶π</code> 这 16 个对数等比频率的 <code>sin/cos</code> 基底后，<b>低频分量让注意力跨越整张 200×200 地图关注对面主矿，高频分量则在局部团战里把空间相似度锐化成针尖般精准的径向峰</b>。你可以直接在下面的实时实验室拖动单位并调节频段数亲自感受：
+        </p>
+
+        <!-- Always-visible Live Lab #1: 2D Fourier Kernel Heatmap & 66-dim Spectrum -->
+        <div id="labFourierMount"></div>
+
+        <div class="dd-bridge">
+          <b>🔗 承上启下（进入 3.3）</b>：至此，四路输入全部对齐到了同一个 <code>D = 384</code> 的几何语义空间，拼接成了形状 <code>(B×T, 520, 384)</code> 的统一 Token 序列。接下来，让我们看 <b>SC-MoE-Former 完整论文级网络结构总图（Figure 1）</b>，看这 520 个 Token 如何一层层穿过感知、时序记忆、双层 MoE 与 6 步动作解码器！
+        </div>
+      </article>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.3: COMPLETE SC-MOE-FORMER ARCHITECTURE (TRANSFORMER PAPER FIGURE 1) -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-arch">
+        <div class="dd-ch-eyebrow">CHAPTER 3.3 · END-TO-END NEURAL ARCHITECTURE <span class="dd-code-pill">common/models/sc_moe_former.py</span></div>
+        <h3>3.3 SC-MoE-Former 完整网络架构：Transformer 论文级模块总图与精确张量流</h3>
+        <p class="dd-prose">
+          下面是 <b>SC-MoE-Former-Base（35.50M 总参 / 29.75M 单步激活，<code>D=384, H=6, d_head=64</code>）</b> 的完整端到端架构总图（参照《Attention Is All You Need》Figure 1 风格绘制）。图中每一条连线都标明了训练态（<code>B=16, T=64, N=B×T=1024</code>）的精确 Tensor Shape，并清晰标出了 <b>BF16 高吞吐区</b> 与 <b>FP32 数值安全护栏区</b> 的边界，以及训练期与线上部署期的裁剪虚线：
+        </p>
+
+        <!-- SVG FIGURE 1: PUBLICATION-GRADE SC-MOE-FORMER END-TO-END ARCHITECTURE DIAGRAM -->
+        <div class="dd-svg-frame">
+          <svg viewBox="0 0 1120 880" width="1120" height="880" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="aSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
+              <marker id="aGrn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#4ade80"/></marker>
+              <marker id="aPur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#c084fc"/></marker>
+              <marker id="aAmb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#fbbf24"/></marker>
+              <marker id="aRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#f87171"/></marker>
+            </defs>
+
+            <!-- Title & Legend -->
+            <text x="20" y="26" fill="#f8fafc" font-size="14.5" font-weight="900" font-family="-apple-system, sans-serif">Figure 1 · SC-MoE-Former 完整网络模块结构图（Pure Transformer + 4-Register KV-Cache + Dual-Level MoE）</text>
+            <rect x="735" y="11" width="12" height="12" rx="3" fill="rgba(56,189,248,0.25)" stroke="#38bdf8"/><text x="753" y="21" fill="#94a3b8" font-size="11">BF16 主干</text>
+            <rect x="822" y="11" width="12" height="12" rx="3" fill="rgba(251,191,36,0.2)" stroke="#fbbf24"/><text x="840" y="21" fill="#fde047" font-size="11">强制 FP32 护栏</text>
+            <rect x="945" y="11" width="12" height="12" rx="3" fill="none" stroke="#f87171" stroke-dasharray="3,2"/><text x="963" y="21" fill="#fca5a5" font-size="11">部署可裁剪 / 仅训练</text>
+
+            <!-- ===== ROW 1: 4 MULTIMODAL INPUTS (TOP) ===== -->
+            <!-- Input 1: Scalar + Matchup -->
+            <rect x="24" y="48" width="210" height="72" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="129" y="70" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="800">① Scalar + Matchup</text>
+            <text x="129" y="88" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">scalar(N,128) + RaceEmb(Z/T/P)</text>
+            <text x="129" y="106" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="ui-monospace, monospace">MLP → 4 Tokens (N, 4, 384)</text>
+
+            <!-- Input 2: Spatial ViT -->
+            <rect x="254" y="48" width="235" height="72" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="371" y="70" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="800">② Spatial 24×64×64 → ViT 4×4</text>
+            <text x="371" y="88" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">Patchify (零Conv) → Linear(384→384)</text>
+            <text x="371" y="106" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="ui-monospace, monospace">+ pos_2d(patch_xy) → (N, 256, 384)</text>
+
+            <!-- Input 3: Entities -->
+            <rect x="509" y="48" width="235" height="72" rx="10" fill="#0f172a" stroke="#4ade80" stroke-width="1.6"/>
+            <text x="626" y="70" text-anchor="middle" fill="#86efac" font-size="12" font-weight="800">③ Raw Entities (≤256 单位)</text>
+            <text x="626" y="88" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">entities(N,256,64) → MLP(64→384)</text>
+            <text x="626" y="106" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="ui-monospace, monospace">+ pos_2d(entity_xy) · entity_mask</text>
+
+            <!-- Input 4: Learnable Registers -->
+            <rect x="764" y="48" width="180" height="72" rx="10" fill="#0f172a" stroke="#c084fc" stroke-width="1.6"/>
+            <text x="854" y="70" text-anchor="middle" fill="#e9d5ff" font-size="12" font-weight="800">④ Learnable Registers</text>
+            <text x="854" y="88" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">4 个可学习全局摘要槽</text>
+            <text x="854" y="106" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="ui-monospace, monospace">expand → (N, 4, 384)</text>
+
+            <!-- Shared 2D Fourier Pill floating between Spatial & Entities -->
+            <rect x="405" y="132" width="185" height="28" rx="14" fill="rgba(251,191,36,0.16)" stroke="#fbbf24" stroke-width="1.4"/>
+            <text x="497" y="150" text-anchor="middle" fill="#fde047" font-size="11" font-weight="800">共享 Fourier2DPosEncoder (FP32)</text>
+            <path d="M 452 132 L 415 120" stroke="#fbbf24" stroke-width="1.4" marker-end="url(#aAmb)"/>
+            <path d="M 542 132 L 580 120" stroke="#fbbf24" stroke-width="1.4" marker-end="url(#aAmb)"/>
+
+            <!-- Concat Bar -->
+            <rect x="24" y="172" width="920" height="32" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="484" y="192" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="800" font-family="ui-monospace, monospace">Concat + Modality Embedding(0..3)  ⟶  Unified Token Sequence X₀ : (N = B×T, L = 520, D = 384)</text>
+            <path d="M 129 120 L 129 172" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#aSky)"/>
+            <path d="M 371 120 L 371 172" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#aSky)"/>
+            <path d="M 626 120 L 626 172" stroke="#4ade80" stroke-width="1.6" marker-end="url(#aGrn)"/>
+            <path d="M 854 120 L 854 172" stroke="#c084fc" stroke-width="1.6" marker-end="url(#aPur)"/>
+
+            <!-- ===== ROW 2: STAGE A (6x PRE-LN TRANSFORMER ENCODER - EXPANDED INTERNALS) ===== -->
+            <path d="M 484 204 L 484 226" stroke="#38bdf8" stroke-width="2" marker-end="url(#aSky)"/>
+            <rect x="24" y="228" width="920" height="130" rx="14" fill="rgba(56,189,248,0.06)" stroke="#38bdf8" stroke-width="1.8"/>
+            <text x="42" y="250" fill="#7dd3fc" font-size="13" font-weight="900">STAGE A · 全三族共享空间-实体感知主干（Transformer Encoder Block × 6 层 · BF16）</text>
+            <text x="926" y="250" text-anchor="end" fill="#94a3b8" font-size="11.5" font-family="ui-monospace, monospace">~10.7M Params · 3× Cross-Race Transfer</text>
+
+            <!-- Internal Sub-blocks of Pre-LN Transformer Block -->
+            <rect x="46" y="274" width="96" height="44" rx="8" fill="#0f172a" stroke="#60a5fa"/><text x="94" y="300" text-anchor="middle" fill="#e2e8f0" font-size="11.5" font-weight="700">RMSNorm</text>
+            <path d="M 142 296 L 166 296" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#aSky)"/>
+            <rect x="170" y="266" width="215" height="60" rx="8" fill="#0b1830" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="277" y="290" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">Multi-Head FlashAttention</text>
+            <text x="277" y="310" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-family="ui-monospace, monospace">6H × 64d + key_padding_mask</text>
+            <path d="M 385 296 L 414 296" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#aSky)"/>
+            <!-- Residual Add 1 -->
+            <circle cx="430" cy="296" r="14" fill="#1e293b" stroke="#4ade80" stroke-width="1.6"/><text x="430" y="301" text-anchor="middle" fill="#4ade80" font-size="15" font-weight="900">+</text>
+            <path d="M 40 296 L 40 342 L 430 342 L 430 310" stroke="#4ade80" stroke-width="1.4" stroke-dasharray="4,3" fill="none" marker-end="url(#aGrn)"/>
+            <text x="235" y="337" text-anchor="middle" fill="#86efac" font-size="10">Residual Skip Connection</text>
+
+            <path d="M 444 296 L 474 296" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#aSky)"/>
+            <rect x="478" y="274" width="96" height="44" rx="8" fill="#0f172a" stroke="#60a5fa"/><text x="526" y="300" text-anchor="middle" fill="#e2e8f0" font-size="11.5" font-weight="700">RMSNorm</text>
+            <path d="M 574 296 L 598 296" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#aSky)"/>
+            <rect x="602" y="266" width="215" height="60" rx="8" fill="#0b1830" stroke="#a855f7" stroke-width="1.6"/>
+            <text x="709" y="290" text-anchor="middle" fill="#fff" font-size="12" font-weight="800">SwiGLU Feed-Forward</text>
+            <text x="709" y="310" text-anchor="middle" fill="#e9d5ff" font-size="10.5" font-family="ui-monospace, monospace">384 → 1024 (gate⊙up) → 384</text>
+            <path d="M 817 296 L 844 296" stroke="#c084fc" stroke-width="1.6" marker-end="url(#aPur)"/>
+            <!-- Residual Add 2 -->
+            <circle cx="860" cy="296" r="14" fill="#1e293b" stroke="#4ade80" stroke-width="1.6"/><text x="860" y="301" text-anchor="middle" fill="#4ade80" font-size="15" font-weight="900">+</text>
+            <path d="M 458 296 L 458 342 L 860 342 L 860 310" stroke="#4ade80" stroke-width="1.4" stroke-dasharray="4,3" fill="none" marker-end="url(#aGrn)"/>
+            <text x="908" y="300" text-anchor="middle" fill="#fde047" font-size="13" font-weight="900">× 6</text>
+
+            <!-- ===== SLICE & SPLIT ARROWS FROM STAGE A ===== -->
+            <!-- Left bypass highway: spatial_emb (256) straight to Stage D -->
+            <path d="M 110 358 L 110 734 L 222 734" stroke="#38bdf8" stroke-width="2.2" fill="none" marker-end="url(#aSky)"/>
+            <rect x="34" y="510" width="152" height="44" rx="8" fill="#081224" stroke="#38bdf8"/>
+            <text x="110" y="529" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">spatial_emb</text>
+            <text x="110" y="545" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="ui-monospace, monospace">(N, 256, 384) → XY头</text>
+
+            <!-- Second bypass highway: entity_emb (256) straight to Stage D Pointer -->
+            <path d="M 225 358 L 225 696 L 265 696" stroke="#4ade80" stroke-width="2.2" fill="none" marker-end="url(#aGrn)"/>
+            <rect x="155" y="575" width="142" height="44" rx="8" fill="#081c18" stroke="#4ade80"/>
+            <text x="226" y="594" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">entity_emb</text>
+            <text x="226" y="610" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="ui-monospace, monospace">(N, 256, 384) → 指针</text>
+
+            <!-- Center main highway: ONLY 4 register_emb go into Stage B! -->
+            <path d="M 590 358 L 590 390" stroke="#c084fc" stroke-width="2.6" marker-end="url(#aPur)"/>
+            <text x="720" y="378" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="700" font-family="ui-monospace, monospace">仅切片最后 4 个 Register: (B, T=64, R=4, 384) — 压缩 128×</text>
+
+            <!-- ===== ROW 3: STAGE B (4L BOTTLENECK CAUSAL TEMPORAL + KV-CACHE) ===== -->
+            <rect x="315" y="392" width="540" height="96" rx="14" fill="rgba(168,85,247,0.09)" stroke="#a855f7" stroke-width="1.8"/>
+            <text x="333" y="416" fill="#e9d5ff" font-size="13" font-weight="900">STAGE B · 瓶颈因果时序 Transformer（× 4 层 · 替代 LSTM）</text>
+            <text x="333" y="438" fill="#cbd5e1" font-size="11.5">展平 64 帧 × 4 Reg = 256 Tokens · Block-Causal Mask (0.0 / -1e9 浮点加性偏置)</text>
+            <text x="333" y="458" fill="#94a3b8" font-size="11" font-family="ui-monospace, monospace">训练: 100% 并行 SDPA  |  推理: step_online() 环状滑动 KV-Cache (仅 1.5 MB/环境)</text>
+            <text x="835" y="446" text-anchor="end" fill="#fde047" font-size="13" font-weight="900">× 4</text>
+
+            <!-- KV-Cache Loop Box on Right -->
+            <rect x="885" y="400" width="210" height="80" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-dasharray="5,3" stroke-width="1.5"/>
+            <text x="990" y="422" text-anchor="middle" fill="#7dd3fc" font-size="11.5" font-weight="800">环状 KV-Cache (推理态)</text>
+            <text x="990" y="441" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">[2, 4L, B, 6H, ≤256, 64]</text>
+            <text x="990" y="460" text-anchor="middle" fill="#86efac" font-size="10.5">覆盖最近 ~23 秒战术记忆</text>
+            <path d="M 855 426 L 885 426" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#aSky)"/>
+            <path d="M 885 456 L 855 456" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#aSky)"/>
+
+            <!-- ===== ROW 4: STAGE C (DUAL-LEVEL LIGHTWEIGHT MoE: L2 + L1) ===== -->
+            <path d="M 590 488 L 590 512" stroke="#c084fc" stroke-width="2.2" marker-end="url(#aPur)"/>
+            <rect x="315" y="514" width="780" height="132" rx="14" fill="rgba(251,191,36,0.06)" stroke="#fbbf24" stroke-width="1.8"/>
+            <text x="333" y="536" fill="#fde047" font-size="13" font-weight="900">STAGE C · 轻量双层 MoE（L2 局势软路由 × L1 确定性种族专家）</text>
+
+            <!-- L2 Strategy MoE Box -->
+            <rect x="333" y="548" width="420" height="84" rx="10" fill="#0b1325" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="348" y="568" fill="#fbbf24" font-size="12" font-weight="800">L2 · StrategyMoELayer (DeepSeek-MoE)</text>
+            <rect x="348" y="578" width="122" height="42" rx="7" fill="rgba(251,191,36,0.16)" stroke="#fbbf24"/>
+            <text x="409" y="596" text-anchor="middle" fill="#fde047" font-size="10.5" font-weight="800">FP32 Router Gate</text>
+            <text x="409" y="611" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="ui-monospace, monospace">Top-2 + Bal/Z-loss</text>
+
+            <rect x="482" y="578" width="115" height="42" rx="7" fill="rgba(34,197,94,0.16)" stroke="#4ade80"/>
+            <text x="539" y="596" text-anchor="middle" fill="#86efac" font-size="10.5" font-weight="800">1 Shared Expert</text>
+            <text x="539" y="611" text-anchor="middle" fill="#cbd5e1" font-size="9.5">100% 常驻托底</text>
+
+            <rect x="608" y="578" width="132" height="42" rx="7" fill="rgba(56,189,248,0.14)" stroke="#38bdf8"/>
+            <text x="674" y="596" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="800">8 Routed Experts</text>
+            <text x="674" y="611" text-anchor="middle" fill="#cbd5e1" font-size="9.5">每步激活 Top-2</text>
+
+            <path d="M 753 590 L 782 590" stroke="#fbbf24" stroke-width="2" marker-end="url(#aAmb)"/>
+
+            <!-- L1 Race Experts Box -->
+            <rect x="786" y="548" width="294" height="84" rx="10" fill="#0b1325" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="800" y="568" fill="#e9d5ff" font-size="12" font-weight="800">L1 · RaceConditionedExperts</text>
+            <rect x="800" y="578" width="84" height="42" rx="7" fill="rgba(168,85,247,0.22)" stroke="#a855f7"/>
+            <text x="842" y="596" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="800">🟣 Zerg</text>
+            <text x="842" y="611" text-anchor="middle" fill="#cbd5e1" font-size="9.5">SwiGLU(768)</text>
+            <rect x="892" y="578" width="84" height="42" rx="7" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-dasharray="3,2"/>
+            <text x="934" y="596" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">🔵 Terran</text>
+            <text x="934" y="611" text-anchor="middle" fill="#fca5a5" font-size="9">可静态裁剪</text>
+            <rect x="984" y="578" width="84" height="42" rx="7" fill="rgba(251,191,36,0.14)" stroke="#fbbf24" stroke-dasharray="3,2"/>
+            <text x="1026" y="596" text-anchor="middle" fill="#fde047" font-size="11" font-weight="800">🟡 Protoss</text>
+            <text x="1026" y="611" text-anchor="middle" fill="#fca5a5" font-size="9">可静态裁剪</text>
+
+            <!-- ===== ROW 5: STAGE D (AUTOREGRESSIVE ACTION DECODER + ASYMMETRIC CRITIC) ===== -->
+            <path d="M 650 646 L 650 676" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#aAmb)"/>
+            <text x="735" y="666" fill="#fde047" font-size="11" font-family="ui-monospace, monospace">policy_ctx: (N, 4, 384)</text>
+
+            <!-- Left/Center: Stage D Policy Decoder -->
+            <rect x="226" y="678" width="590" height="176" rx="14" fill="rgba(34,197,94,0.07)" stroke="#4ade80" stroke-width="1.8"/>
+            <text x="244" y="702" fill="#86efac" font-size="13" font-weight="900">STAGE D · 6 步条件自回归动作解码器（2× CrossAttnDecoder · 全程 FP32 Mask）</text>
+
+            <!-- 6 Autoregressive Steps Flow -->
+            <rect x="244" y="718" width="82" height="54" rx="8" fill="#0f172a" stroke="#fbbf24"/><text x="285" y="741" text-anchor="middle" fill="#fde047" font-size="11" font-weight="800">1. Action</text><text x="285" y="758" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="ui-monospace, monospace">564 + Mask</text>
+            <path d="M 326 745 L 340 745" stroke="#4ade80" stroke-width="1.5" marker-end="url(#aGrn)"/>
+            <rect x="342" y="718" width="68" height="54" rx="8" fill="#0f172a" stroke="#38bdf8"/><text x="376" y="741" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">2. Delay</text><text x="376" y="758" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="ui-monospace, monospace">128 档</text>
+            <path d="M 410 745 L 424 745" stroke="#4ade80" stroke-width="1.5" marker-end="url(#aGrn)"/>
+            <rect x="426" y="718" width="66" height="54" rx="8" fill="#0f172a" stroke="#38bdf8"/><text x="459" y="741" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">3. Shift</text><text x="459" y="758" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="ui-monospace, monospace">0 / 1</text>
+            <path d="M 492 745 L 506 745" stroke="#4ade80" stroke-width="1.5" marker-end="url(#aGrn)"/>
+            <rect x="508" y="718" width="102" height="54" rx="8" fill="#092119" stroke="#4ade80" stroke-width="1.6"/><text x="559" y="739" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">4. Select Units</text><text x="559" y="756" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="ui-monospace, monospace">GRU Ptr ≤16+EOF</text>
+            <path d="M 610 745 L 624 745" stroke="#4ade80" stroke-width="1.5" marker-end="url(#aGrn)"/>
+            <rect x="626" y="718" width="84" height="54" rx="8" fill="#092119" stroke="#4ade80"/><text x="668" y="739" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">5. Target</text><text x="668" y="756" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="ui-monospace, monospace">Entity Ptr</text>
+            <path d="M 710 745 L 724 745" stroke="#4ade80" stroke-width="1.5" marker-end="url(#aGrn)"/>
+            <rect x="726" y="718" width="76" height="54" rx="8" fill="#0b1830" stroke="#38bdf8" stroke-width="1.6"/><text x="764" y="739" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">6. XY</text><text x="764" y="756" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="ui-monospace, monospace">16²+4²</text>
+
+            <rect x="244" y="788" width="558" height="48" rx="9" fill="#050a14" stroke="rgba(74,222,128,0.4)"/>
+            <text x="523" y="809" text-anchor="middle" fill="#86efac" font-size="12" font-weight="800">输出原生 SC2 Raw 协议：ActionRawUnitCommand { ability_id, unit_tags[], target_unit_tag, (world_x, world_y) }</text>
+            <text x="523" y="826" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="ui-monospace, monospace">total_log_prob = lp_type + lp_delay + lp_queued + Σ lp_sel_k + lp_tgt + lp_xy_coarse + lp_xy_fine  (严格 FP32)</text>
+
+            <!-- Right Side: Asymmetric Privileged Critic (Training Only) -->
+            <path d="M 930 646 L 930 676" stroke="#f87171" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#aRed)"/>
+            <rect x="838" y="678" width="257" height="176" rx="14" fill="rgba(239,68,68,0.06)" stroke="#f87171" stroke-dasharray="6,4" stroke-width="1.8"/>
+            <text x="966" y="704" text-anchor="middle" fill="#fca5a5" font-size="12.5" font-weight="900">Asymmetric Privileged Critic</text>
+            <text x="966" y="723" text-anchor="middle" fill="#94a3b8" font-size="10.5">（仅 Phase 2 RL 训练期启用 · 部署丢弃）</text>
+            <rect x="856" y="738" width="221" height="46" rx="8" fill="#0f172a" stroke="#f87171"/>
+            <text x="966" y="758" text-anchor="middle" fill="#e2e8f0" font-size="11">输入: [mean(policy_ctx), privileged(128)]</text>
+            <text x="966" y="774" text-anchor="middle" fill="#fca5a5" font-size="10">无迷雾敌方采集率 / 战损 / 兵力差</text>
+            <path d="M 966 784 L 966 802" stroke="#f87171" stroke-width="1.5" marker-end="url(#aRed)"/>
+            <rect x="856" y="804" width="221" height="34" rx="8" fill="#1e1b2e" stroke="#fbbf24"/>
+            <text x="966" y="825" text-anchor="middle" fill="#fde047" font-size="11.5" font-weight="800">V_priv(s_t) ∈ ℝ (FP32, TD(λ=0.95))</text>
+          </svg>
+          <div class="dd-svg-caption"><b>图 1</b>：<code>SC-MoE-Former</code> 端到端完整网络结构总图（对应 <code>common/models/sc_moe_former.py</code>）。注意 <code>spatial_emb</code> 与 <code>entity_emb</code> 绕过 Stage B/C 直通 Stage D 供空间/指针头使用，而仅有 4 个 <code>register_emb</code> 经时序与双层 MoE 调制，实现 128× 计算压缩。</div>
+        </div>
+
+        <h4>为什么选 RMSNorm + SwiGLU + Pre-LN？以及点击下表逐阶段检查源码</h4>
+        <p class="dd-prose">
+          所有 Transformer 层均采用与现代大语言模型（LLaMA / DeepSeek）一致的 <b>Pre-LN + RMSNorm + SwiGLU</b> 组合：Pre-LN 让梯度直接沿残差高速路回传到 Tokenizer，无需敏感的 Warmup 也能在 8×H100 BF16 下稳定收敛；RMSNorm 省去均值计算降低显存带宽开销；SwiGLU（门控线性单元 <code>SiLU(W_g x) ⊙ (W_u x)</code>）在同等参数量下表达能力显著优于传统 ReLU/GELU FFN。点击下方 6 个阶段卡片，可逐一查看每一层的真实 PyTorch 代码与精确参数预算：
+        </p>
+
+        <!-- Interactive Stage Code & Shape Inspector (always visible) -->
+        <div id="archStageInspectorMount"></div>
+
+        <div class="dd-bridge">
+          <b>🔗 承上启下（进入 3.4）</b>：看图 1 中间那条紫色主干——Stage A 输出了 520 个 Token，为什么我们只把<b>最后 4 个 Register Token</b> 送进 Stage B 跨帧时序 Transformer？如果把 520 个全送进去会怎样？下一节我们算清这笔 128 倍显存与延迟账！
+        </div>
+      </article>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.4: 4-REGISTER BOTTLENECK KV-CACHE -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-kvcache">
+        <div class="dd-ch-eyebrow">CHAPTER 3.4 · BOTTLENECK CAUSAL TEMPORAL MEMORY <span class="dd-code-pill">common/models/blocks.py::BottleneckTemporalTransformer</span></div>
+        <h3>3.4 跨帧战术记忆：4-Register 瓶颈与 Block-Causal 滑动 KV-Cache</h3>
+        <p class="dd-prose">
+          星际争霸是典型的<b>部分可观测马尔可夫决策过程（POMDP）</b>：对手 15 秒前在你二矿晃过一队隐身女妖、或者你刚侦察到对面在造双飞机场，这些信息在当前帧已经消失在战争迷雾里。AlphaStar 为此在主干里塞了一层 384 维的深层 LSTM，但 LSTM 的致命弱点是<b>时间维 <code>T = 64</code> 必须严格串行循环</b>，在 H100 Tensor Core 上吞吐极差。
+        </p>
+        <p class="dd-prose">
+          如果直接改用标准 Causal Transformer 跨帧注意力，把每帧 520 个 Token 全部缓存 64 帧，序列长度就是 <code>64 × 520 = 33,280 Tokens</code>——注意力矩阵 <code>33280²</code> 会瞬间炸毁显存！我们的解法是借鉴 Vision Transformer Registers 思想的<b>「4-Register 瓶颈压缩」</b>：
+        </p>
+
+        <div class="dd-split">
+          <div>
+            <ul class="dd-list">
+              <li><b>1. 单帧 6 层汇聚 → 仅 4 个 Register 跨帧通信（128× 压缩）</b>：每帧在 520 Token 末尾附加 4 个可学习的 <code>register_tokens</code>。穿过 Stage A 的 6 层全注意力后，这 4 个向量已经吸收了全局经济、高地地形、部队态势与敌方动向。Stage B 只对这 4 个 Register 做 4 层 Causal Self-Attention，64 帧展平后仅 <b><code>64 × 4 = 256 Tokens</code></b>！</li>
+              <li><b>2. 精确显存账：单环境仅 1.5 MB（160 并发仅 240 MB）</b>：每环境 KV-Cache 张量形状仅为 <code>[2 (K/V), 4 层, 6 头, 256 Tokens, 64 d_head] × 2 Bytes (BF16) = 1.57 MB</code>。若不压缩直接缓存 520 Token，160 个并发环境光 KV-Cache 就要吃掉 <b>32 GB 显存</b>！</li>
+              <li><b>3. 块因果掩码（Block-Causal Mask）实现训练/推理数学严格等价</b>：离线训练把 <code>T = 64</code> 帧的 256 个 Register 一次性并行送入 FlashAttention，掩码规则是<b>同帧的 4 个 Register 互相可见，且帧 <code>t</code> 只能看历史帧 <code>0..t</code></b>；在线 <code>step_online()</code> 每步把新帧的 4 个 Register 拼入环状缓存尾部、超长时淘汰最旧 4 个 Token。单测 <code>test_kv_cache_step_parity_with_parallel_sequence</code> 验证二者逐元素最大误差 <code>atol &lt; 1e-4</code>！</li>
+              <li><b>4. 隐蔽的 PyTorch 数值陷阱修复</b>：PyTorch SDPA 在部分后端（如 Apple MPS）传入 <code>bool</code> 类型 <code>attn_mask</code> 遇到全 False 行会产生 <code>NaN</code>；我们在 <code>blocks.py</code> 中显式构造<b>浮点加性偏置矩阵（允许位 <code>0.0</code> / 屏蔽位 <code>-1e9</code>）</b>，确保 CUDA / MPS / CPU 三端数值完全一致。</li>
+            </ul>
+          </div>
+          <div>
+            <div class="dd-lab-shell" style="margin-top:0">
+              <div style="font-weight:800;font-size:15px;color:#fff;margin-bottom:6px">🧪 交互实验室 #4：4-Register 64 帧滑动环状 KV-Cache 模拟器</div>
+              <p style="font-size:13px;color:#94a3b8;margin:0 0 10px">切换「在线推理模式」与「离线并行训练模式」，拖动当前步数 <code>t</code> 实时观察滑窗淘汰、活跃 Token 数与显存压缩比：</p>
+              <div id="labKVCacheMount"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dd-bridge">
+          <b>🔗 承上启下（进入 3.5）</b>：经过 Stage B，4 个 Register 向量已经同时携带了「当前战场空间布局」与「过去 23 秒的时序战术记忆」。现在进入最关键的分流十字路口：我们的模型要<b>同时精通虫族、人族、神族三个截然不同的种族</b>，还要应对开局、运营、防快攻、多线骚扰、后期决战等截然不同的局势——怎么避免不同种族和局势在参数里互相“打架”？看下一节的 <b>轻量双层 MoE</b>！
+        </div>
+      </article>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.5: DUAL-LEVEL LIGHTWEIGHT MoE (L2 STRATEGY + L1 RACE) -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-moe">
+        <div class="dd-ch-eyebrow">CHAPTER 3.5 · DUAL-LEVEL LIGHTWEIGHT MIXTURE OF EXPERTS <span class="dd-code-pill">common/models/moe.py</span></div>
+        <h3>3.5 全三族协同核心：L2 策略软路由 MoE × L1 确定性种族专家</h3>
+        <p class="dd-prose">
+          做全三族星际 AI 有两条极端路线：要么训 3 个完全独立的单族模型（丢失了 3× 跨族空间数据迁移，且维护 3 套权重成本翻倍），要么硬塞进一个 Dense 模型（虫族注卵、人族砸矿骡、神族折跃门的梯度在高层 FFN 里激烈冲突）。我们在 Stage C 引入了<b>专为 RL 稳态设计的轻量双层 MoE</b>：
+        </p>
+
+        <div class="dd-split">
+          <div>
+            <ul class="dd-list">
+              <li><b>1. L2 · Step-Level DeepSeek-MoE（1 Shared + 8 Routed, Top-2）</b>：
+                与 LLM 里“每个 Token 单独路由”不同，星际每一步动作共享同一个全局局势（例如“此刻正在防对手 12D 快攻”），因此我们做 <b>Step-Level 路由</b>：把当前步 4 个 Register 的均值与对阵嵌入拼接 <code>step_repr = [mean(h), matchup_emb] (768 维)</code>，强制在 <b><code>torch.amp.autocast(enabled=False)</code> 的 FP32 精度</b>下计算 8 个专家的 Softmax 概率并选出 Top-2 重归一化加权，再叠加上 <b>1 个 100% 常驻的 Shared Expert</b>（兜底所有局势都要用的基本采集、移动、拉扯微操）。
+              </li>
+              <li><b>2. 为什么实测 8×H100 路由熵能稳在 <code>H = 0.99</code> 零塌缩？</b>：
+                MoE 在 RL 和 SL 中最容易出现「赢家通吃」——1 号专家稍微好用一点，梯度就让所有样本都涌向它，其他 7 个专家彻底死掉。我们在总 Loss 中加入两项 FP32 辅助正则：
+                ① <b>Switch Balance Loss</b> <code>0.01 · N · Σ(f_i · P_i)</code>（其中 <code>f_i</code> 是实际分到第 i 个专家的样本占比，<code>P_i</code> 是 Router 输出平均概率，完全均衡时最小值为 1.0）；
+                ② <b>Router Z-Loss</b> <code>0.001 · mean((log Σ e^{z_i})²)</code>，直接惩罚 Router logits 的绝对幅值漂移，防止 BF16/RL 下 Softmax 饱和梯度消失。
+              </li>
+              <li><b>3. L1 · 确定性种族专家（零 RL 路由抖动 + <code>torch.compile</code> 无断图）</b>：
+                L2 之后紧接 3 个专属 SwiGLU 种族专家（Zerg / Terran / Protoss），严格按已知的 <code>self_race ∈ {0, 1, 2}</code> 确定性路由——没有不可微的离散选择，在 RL 里绝对不会抖动！源码里我们特别用 <b>Branchless One-Hot 加权求和</b> 替代 Python <code>if/else</code> 分支，消除了 <code>torch.compile</code> 的 graph break，让 8×H100 吞吐直接飙到 <b>13,932 steps/s</b>！
+              </li>
+              <li><b>4. AI Arena 上线无损静态裁剪（<code>prune_for_race(r)</code>）</b>：
+                上线公开天梯打单族马甲时，调用 <code>model.prune_for_race(race_id)</code> 直接从计算图中物理删除另两个种族的 SwiGLU 权重，Tiny 模型从 6.44M 瞬间瘦身到 <b>5.99M</b>，单测验证裁剪前后输出误差 <code>atol = 1e-6</code> 完全无损！
+              </li>
+            </ul>
+          </div>
+          <div>
+            <div class="dd-math-block"># common/models/moe.py 核心数学定义 (FP32 路由门控)
+# 1. L2 Strategy MoE Router (强制 FP32 防数值漂移)
+step_repr = cat([mean(h, dim=1), matchup_emb], dim=-1).float()  # (N, 768)
+logits    = F.linear(step_repr, W_router.float())               # (N, 8)
+probs     = softmax(logits, dim=-1)
+top2_p, top2_idx = topk(probs, k=2)
+top2_w    = top2_p / (sum(top2_p, dim=-1, keepdim=True) + 1e-8)
+
+# 2. 防路由塌缩两项正则 (实测 8×H100 MoE 归一化熵 H = 0.99!)
+L_bal = 8 * sum_i( f_i * mean(probs[:, i]) )    # 理想均衡 = 1.0
+L_z   = mean( logsumexp(logits, dim=-1) ** 2 )  # 锁死 logits 幅值
+
+# 3. 残差合成输出
+moe_out = x + SharedExpert(h) + Σ_{k=1..2} top2_w_k * RoutedExpert[idx_k](h)
+
+# 4. L1 Deterministic Race Expert (Branchless compile-friendly)
+race_oh    = one_hot(self_race, num_classes=3)
+policy_ctx = moe_out + Σ_{r=0..2} race_oh[:, r] * RaceExpert[r](norm(moe_out))</div>
+            <div class="dd-callout good">
+              <b>8×H100 实训验证结果</b>：在 <code>sl_allrace_v2</code> 全三族实训中，8 个 L2 策略专家的负载始终保持在 <b>7%~16%</b> 健康区间，归一化路由熵 <b><code>H = 0.99</code></b>（满分 1.0），无任何专家死亡，且 Zerg / Terran / Protoss 三个种族的 Loss 同步平滑下降！
+            </div>
+          </div>
+        </div>
+
+        <div class="dd-bridge">
+          <b>🔗 承上启下（进入 3.6）</b>：现在 <code>policy_ctx: (N, 4, 384)</code> 已经凝结了「当前视野 + 23 秒记忆 + 局势策略专家 + 本族专属机制」的全部决策意图。下一步，也是星际 AI 最考验精度的最后一公里：<b>怎么把这 4 个抽象向量，精准解码成「选哪 3 只毒爆、拉哪 1 台巨像、点在 64×64 地图的哪一格」？</b>
+        </div>
+      </article>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.6: 6-STEP AUTOREGRESSIVE DECODER & GRU POINTER LOOP -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-pointer">
+        <div class="dd-ch-eyebrow">CHAPTER 3.6 · AUTOREGRESSIVE ACTION DECODING &amp; UNIT POINTER <span class="dd-code-pill">common/models/action_heads.py</span></div>
+        <h3>3.6 精准操控每一个单位：6 步条件自回归解码器与 GRUCell Pointer Loop</h3>
+        <p class="dd-prose">
+          星际争霸单步的联合动作空间是天文数字（564 种技能 × 128 档延迟 × 2 Shift × 256 个单位的任意子集 × 256 个目标单位 × 4096 个空间坐标 ≈ <code>10²⁰+</code>）。神经网络不可能在一个扁平 Softmax 里枚举所有组合，而是按照链式法则将其分解为 <b>6 步条件自回归决策链</b>：每做完一步决定，就把刚刚采样的动作嵌入残差加回决策态 <code>ar_state ← ar_state + Emb(a_i)</code>，再经过 2 层 <code>CrossAttnDecoderBlock</code> 向 <code>policy_ctx</code> 查询下一步决策！
+        </p>
+
+        <!-- SVG FIGURE 3: AUTOREGRESSIVE ACTION DECODER & GRU POINTER LOOP -->
+        <div class="dd-svg-frame">
+          <svg viewBox="0 0 1100 410" width="1100" height="410" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="pSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
+              <marker id="pGrn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#4ade80"/></marker>
+              <marker id="pAmb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#fbbf24"/></marker>
+              <marker id="pRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#f87171"/></marker>
+            </defs>
+
+            <text x="20" y="24" fill="#86efac" font-size="13.5" font-weight="900" font-family="ui-monospace, monospace">Figure 3 · AutoregressiveActionDecoder &amp; GRUCell Pointer Loop (common/models/action_heads.py)</text>
+
+            <!-- Top Context Bus: policy_ctx -->
+            <rect x="20" y="42" width="1060" height="30" rx="8" fill="rgba(168,85,247,0.14)" stroke="#a855f7"/>
+            <text x="550" y="61" text-anchor="middle" fill="#e9d5ff" font-size="11.5" font-weight="800" font-family="ui-monospace, monospace">policy_ctx (N, 4, 384)  —  每一步均通过 2× CrossAttnDecoderBlock(ar_state, policy_ctx) 提炼上下文</text>
+
+            <!-- Main Residual Spine: ar_state -->
+            <rect x="20" y="96" width="128" height="66" rx="10" fill="#0f172a" stroke="#fbbf24" stroke-width="1.6"/>
+            <text x="84" y="118" text-anchor="middle" fill="#fde047" font-size="11.5" font-weight="800">Step 1: Action</text>
+            <text x="84" y="135" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">564 维 + 族掩码</text>
+            <text x="84" y="151" text-anchor="middle" fill="#86efac" font-size="9.5">+ Emb(a_type)</text>
+
+            <path d="M 148 129 L 172 129" stroke="#4ade80" stroke-width="2" marker-end="url(#pGrn)"/>
+
+            <rect x="176" y="96" width="112" height="66" rx="10" fill="#0f172a" stroke="#38bdf8"/>
+            <text x="232" y="118" text-anchor="middle" fill="#7dd3fc" font-size="11.5" font-weight="800">Step 2: Delay</text>
+            <text x="232" y="135" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">128 档帧间隔</text>
+            <text x="232" y="151" text-anchor="middle" fill="#86efac" font-size="9.5">+ Emb(a_delay)</text>
+
+            <path d="M 288 129 L 312 129" stroke="#4ade80" stroke-width="2" marker-end="url(#pGrn)"/>
+
+            <rect x="316" y="96" width="108" height="66" rx="10" fill="#0f172a" stroke="#38bdf8"/>
+            <text x="370" y="118" text-anchor="middle" fill="#7dd3fc" font-size="11.5" font-weight="800">Step 3: Queued</text>
+            <text x="370" y="135" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">Shift 队列 0/1</text>
+            <text x="370" y="151" text-anchor="middle" fill="#86efac" font-size="9.5">+ Emb(a_queued)</text>
+
+            <path d="M 424 129 L 452 129" stroke="#4ade80" stroke-width="2.2" marker-end="url(#pGrn)"/>
+
+            <!-- STEP 4: EXPANDED GRU POINTER LOOP BOX -->
+            <rect x="456" y="88" width="336" height="296" rx="14" fill="rgba(34,197,94,0.07)" stroke="#4ade80" stroke-width="2"/>
+            <text x="624" y="110" text-anchor="middle" fill="#86efac" font-size="12.5" font-weight="900">Step 4 · GRUCell Pointer Loop (k = 0 .. 15)</text>
+
+            <!-- Query Proj & Dot Product -->
+            <rect x="476" y="124" width="296" height="58" rx="9" fill="#0b1325" stroke="#4ade80"/>
+            <text x="624" y="144" text-anchor="middle" fill="#fff" font-size="11.5" font-weight="800">Scaled Dot-Product Pointer (FP32)</text>
+            <text x="624" y="164" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-family="ui-monospace, monospace">logits_k = q_k · [W_k(entity_emb), sel_eof_key]ᵀ / √384</text>
+
+            <path d="M 624 182 L 624 204" stroke="#4ade80" stroke-width="1.8" marker-end="url(#pGrn)"/>
+
+            <!-- Dynamic Mask + Sample -->
+            <rect x="476" y="206" width="296" height="56" rx="9" fill="#17101f" stroke="#fbbf24"/>
+            <text x="624" y="226" text-anchor="middle" fill="#fde047" font-size="11.5" font-weight="800">动态防重选硬掩码 (FP32 -1e9)</text>
+            <text x="624" y="246" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">step_mask = [avail_units(256), eof_ok(k≥1)] → sample pick_k</text>
+
+            <!-- Feedback arrow: avail_units[pick_k] = False -->
+            <path d="M 772 234 L 784 234 L 784 282 L 750 282" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4,2" fill="none"/>
+            <path d="M 624 262 L 624 286" stroke="#4ade80" stroke-width="1.8" marker-end="url(#pGrn)"/>
+
+            <!-- GRUCell Update -->
+            <rect x="476" y="288" width="296" height="54" rx="9" fill="#0b1830" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="624" y="309" text-anchor="middle" fill="#7dd3fc" font-size="11.5" font-weight="800">sel_hidden = GRUCell(picked_emb, sel_hidden)</text>
+            <text x="624" y="328" text-anchor="middle" fill="#fca5a5" font-size="10" font-family="ui-monospace, monospace">avail_units[b, pick_k] = False  (已选单位立刻禁选!)</text>
+
+            <!-- Loop back arrow -->
+            <path d="M 476 315 L 465 315 L 465 153 L 476 153" stroke="#4ade80" stroke-width="1.8" fill="none" marker-end="url(#pGrn)"/>
+            <text x="624" y="368" text-anchor="middle" fill="#86efac" font-size="10.5">直到命中 &lt;EOF&gt; (idx=256) 或 k=15 ⟶ ar_state += mean(picked_embs)</text>
+
+            <!-- Arrow from Step 4 to Step 5 & 6 -->
+            <path d="M 792 150 L 822 150" stroke="#4ade80" stroke-width="2.2" marker-end="url(#pGrn)"/>
+
+            <!-- STEP 5: TARGET UNIT POINTER -->
+            <rect x="826" y="96" width="254" height="106" rx="12" fill="#0f172a" stroke="#4ade80" stroke-width="1.6"/>
+            <text x="953" y="120" text-anchor="middle" fill="#86efac" font-size="12" font-weight="800">Step 5 · Target Unit Pointer</text>
+            <text x="953" y="141" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">logits = q_tgt · K(entity_emb)ᵀ / √384</text>
+            <text x="953" y="160" text-anchor="middle" fill="#fde047" font-size="10.5">masked_fill(~target_unit_mask, -1e9)</text>
+            <text x="953" y="182" text-anchor="middle" fill="#94a3b8" font-size="10">锁定精确敌方/己方 target_unit_tag</text>
+
+            <path d="M 953 202 L 953 230" stroke="#38bdf8" stroke-width="2" marker-end="url(#pSky)"/>
+
+            <!-- STEP 6: COARSE + FINE SPATIAL HEAD -->
+            <rect x="826" y="234" width="254" height="150" rx="12" fill="#0b1830" stroke="#38bdf8" stroke-width="1.8"/>
+            <text x="953" y="258" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="800">Step 6 · 两级纯线性空间头 (零反卷积)</text>
+            <rect x="842" y="270" width="222" height="44" rx="7" fill="#0f172a" stroke="#60a5fa"/>
+            <text x="953" y="288" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">6a. Coarse 16×16 (256 类)</text>
+            <text x="953" y="304" text-anchor="middle" fill="#7dd3fc" font-size="10" font-family="ui-monospace, monospace">q_xy · K(spatial_emb)ᵀ → (cx, cy)</text>
+            <rect x="842" y="324" width="222" height="48" rx="7" fill="#0f172a" stroke="#c084fc"/>
+            <text x="953" y="343" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">6b. Fine 4×4 (16 类局部偏移)</text>
+            <text x="953" y="360" text-anchor="middle" fill="#e9d5ff" font-size="10" font-family="ui-monospace, monospace">MLP([h_xy, spatial_emb[c]]) → (fx,fy)</text>
+
+            <!-- Bottom External Inputs into Step 4/5/6 -->
+            <rect x="20" y="220" width="395" height="164" rx="12" fill="#070d1a" stroke="rgba(148,163,184,0.28)"/>
+            <text x="38" y="246" fill="#7dd3fc" font-size="12" font-weight="800">为什么这套机制能做到“像素零遮挡”精准微操？</text>
+            <text x="38" y="272" fill="#cbd5e1" font-size="11.5">• 传统框选：40 条小狗+毒爆混在一起，鼠标框选无法剥离。</text>
+            <text x="38" y="296" fill="#cbd5e1" font-size="11.5">• Pointer 直接检索 Stage A 的 256 个 entity_emb，每个单位有</text>
+            <text x="38" y="316" fill="#cbd5e1" font-size="11.5">  独立 64 维属性（血量/能量/兵种）+ 2D Fourier 精确坐标。</text>
+            <text x="38" y="340" fill="#86efac" font-size="11.5">• GRUCell 记忆已选编队构成，决定继续加兵还是发 &lt;EOF&gt;。</text>
+            <text x="38" y="364" fill="#fde047" font-size="11.5">• 最终坐标 tx = cx·4 + fx，线性映射回星际世界坐标 (world_x,y)。</text>
+          </svg>
+          <div class="dd-svg-caption"><b>图 3</b>：<code>AutoregressiveActionDecoder</code> 内部 6 步条件自回归链路与 <code>GRUCell Pointer Loop</code> 动态防重选选兵机制。</div>
+        </div>
+
+        <!-- Always-visible Live Lab #3: GRU Pointer Loop Stepper -->
+        <div id="labPointerMount"></div>
+
+        <div class="dd-bridge">
+          <b>🔗 承上启下（进入 3.7）</b>：至此，整套 <code>SC-MoE-Former</code> 神经网络的前向计算闭环（观测 → 2D Fourier → 6L 感知 → 4-Register KV-Cache → 双层 MoE → 6 步自回归选兵）已经全部讲清。但再强的模型没有高质量、喂得饱 8×H100 的大规模数据也是空谈——下一节我们看怎么把暴雪 60,000 盘官方录像以 <b>99.87% 解码率 + 15× LZ4 内存压缩</b> 送进显存！
+        </div>
+      </article>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.7: LARGE-SCALE DATA PIPELINE & 15x CHUNK LZ4 COMPRESSION -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-data">
+        <div class="dd-ch-eyebrow">CHAPTER 3.7 · DATA ENGINEERING &amp; MEMORY ARCHITECTURE <span class="dd-code-pill">scripts/prepare_dataset.py</span> <span class="dd-code-pill">data/shard_dataset.py</span></div>
+        <h3>3.7 8×H100 大规模数据工程：99.87% 解码率突破、.s2ma 自动缓存与 15× LZ4 内存压缩</h3>
+        <p class="dd-prose">
+          在把项目真正推上 8×H100 + 188 核 + 1.6 TB RAM 节点实训的过程中，数据管线先后遇到了四个极其硬核的底层工程难题——每一个我们都找到了根因并彻底写成了自动化代码：
+        </p>
+
+        <div class="dd-split">
+          <div>
+            <ul class="dd-list">
+              <li><b>1. 突破 <code>LaunchError: 7</code> — Classic Depot <code>.s2ma</code> 自动缓存器（解码率飙至 99.87%！）</b>：
+                最初用 2019 职业比赛录像时，大量录像因内嵌自定义 OBS 观测 Mod 在无头 Linux 客户端下报 <code>LaunchError: 7</code>；切换到暴雪官方零 Mod 大包 <code>3.16.1-Pack_1-fix.zip</code>（~60,000 盘天梯 1v1）后，又发现 3.16.1 录像的地图/平衡 Mod 句柄（<code>s2ma + region + sha256</code>）藏在 MPQ 的 <code>replay.details.backup</code> 与 <code>replay.initData.backup</code> 中。我们在 <code>prepare_dataset.py</code> 里实现了<b>全自动 `.s2ma` Classic Depot 缓存器</b>：解码前先 32 核批量扫描提取全部唯一哈希，并发直连暴雪官方 CDN <code>https://{reg}-s2-depot.classic.blizzard.com/{hash}.s2ma</code> 写入共享缓存并软链至所有隔离 SC2 版本的 <code>Battle.net/Cache</code> 与 <code>Battle.net\Cache</code>。<b>3,000 盘双视角实测解出 5,992 / 6,000 轨（8,324,922 步 / 56.47 GB），0 missing_map、0 LaunchError: 7！</b>
+              </li>
+              <li><b>2. 统一持久化 NAS 存储根（<code>SC_RL_STORAGE</code>，告别 `/opt` 丢失）</b>：
+                云端 GPU 容器重启后 <code>/opt</code> 临时盘会清空；现在所有 SC2 二进制、图包、<code>.s2ma</code> 缓存、原始录像、以及解码分片备份全部落在持久化 ByteNAS（默认 <code>&lt;repo&gt;/data</code>），训练启动时发现 <code>/dev/shm</code> 为空会自动秒级从 NAS 恢复。
+              </li>
+              <li><b>3. 攻克 Rank 0 <code>SIGKILL (-9)</code> OOM — T=64 Chunk 级 LZ4 常驻内存（1.25 TB → 60 GB）</b>：
+                56.47 GB 的 LZ4 压缩分片如果全量解压为未压缩 NumPy，会瞬间膨胀 22 倍到 <b>1.25 TB</b>，直接打爆容器内存触发 OOM Kill！我们改造 <code>InRAMShardDataset</code>：当数据集 &gt; 4 GB 时自动启用 <b>64 步 Chunk 级 LZ4 压缩常驻 RAM</b>，8 卡总内存直降至 <b>~60 GB（仅 ~7.5 GB/卡）</b>；利用 LZ4 单核 3~4 GB/s 的内存带宽级解压速度，6 个 DataLoader 线程在线解压单块仅需 <b>~2.5 ms</b>，8×H100 吞吐完全不掉速！
+              </li>
+              <li><b>4. 攻克 10 分钟 NCCL 超时 — 8 线程并行加载 + Rank 0 单次遍历同产 Train/Val</b>：
+                单线程重压 72 GB/卡需要 ~11 分钟，且 Rank 0 原本要额外重扫一遍验证集导致其他 7 张卡等超 10 分钟触发 NCCL 超时。现已升级为<b>每卡 8 线程并行（全机 64 核并发）</b> + <b>Rank 0 单次遍历同时按完整 Episode 切出 90% Train 与 10% 盲测 Val</b>（0 数据泄露、8 卡同秒完工）+ 30 分钟 NCCL 超时保护！
+              </li>
+            </ul>
+          </div>
+          <div>
+            <div class="dd-math-block"># 实测数据管线吞吐与内存账 (3,000 盘官方 3.16.1 零 Mod 天梯)
+原始录像   : 3,000 盘 (.SC2Replay, 全地图全语种)
+  └─ .s2ma CDN 自动缓存 -> 解码成功率 5,992 / 6,000 = 99.87%!
+  └─ 种族分布: Zerg 2,138 (35.7%) | Terran 2,361 (39.4%) | Protoss 1,493 (24.9%)
+  └─ 总有效步: 8,324,922 steps (~15.8× 大于 v2 的 378 轨)
+
+压缩前后内存对比:
+  ├─ 原始未压缩 (150 KB/步 × 8.32M 步)  ≈  1,250 GB  ❌ 容器 OOM SIGKILL
+  ├─ LZ4 整局分片 (188 shards on NAS)   =   56.47 GB ✅ 22× 压缩比
+  └─ Chunk 级 LZ4 常驻 RAM (8 卡均分)   ≈    7.5 GB/卡 ✅ 2.5ms 在线解压</div>
+            <table class="dd-table">
+              <thead><tr><th>工程故障实录</th><th>真实根因</th><th>已上线永久解法</th></tr></thead>
+              <tbody>
+                <tr><td><code>LaunchError: 7</code></td><td>无头客户端缺失地图/Mod <code>.s2ma</code> 缓存</td><td><b>提取 .backup 哈希直拉 Classic Depot CDN</b></td></tr>
+                <tr><td>Rank 0 <code>SIGKILL (-9)</code></td><td>56.47 GB 全量解压膨胀为 1.25 TB</td><td><b>T=64 Chunk 级 LZ4 常驻内存（省 15×）</b></td></tr>
+                <tr><td>Rank 5 10m NCCL 超时</td><td>单线程压缩慢 + Rank 0 重复扫全量分片</td><td><b>8 线程并行 + Rank 0 单次同产 Train/Val</b></td></tr>
+                <tr><td>小数据集 89 epoch 记忆化</td><td>v2 仅 378 轨，7,950 步背下全部答案</td><td><b>扩至 5,992 轨零 Mod 大包 + 90/10 盲测 Val</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="dd-bridge">
+          <b>🔗 承上启下（进入 3.8）</b>：数据已经以 <code>~7.5 GB/卡</code>、<code>2.5ms</code> 解压速度稳稳进入 8×H100。接下来，模型在 Phase 1 监督学习和 Phase 2 强化学习联盟中到底是怎么一步步安全更新参数的？尤其是如何防止异步 RL 把辛辛苦苦训好的 SL 基础彻底学崩？
+        </div>
+      </article>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.8: SL & RL STABLE UPDATE MECHANISMS (SVG FIGURE 4) -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-update">
+        <div class="dd-ch-eyebrow">CHAPTER 3.8 · STABLE OPTIMIZATION &amp; ASYNC ACTOR-LEARNER <span class="dd-code-pill">algos/sl_train.py</span> <span class="dd-code-pill">algos/rl_losses.py</span></div>
+        <h3>3.8 模型稳态更新机制：Phase 1 全三族 SL 与 Phase 2 异步 V-trace / UPGO / KL-to-SL</h3>
+        <p class="dd-prose">
+          从零随机初始化直接跑星际 RL 几乎不可能探索出「采矿 → 造兵营 → 攀科技 → 暴兵推平」的长链路，因此我们采用经过验证的 <b>两阶段课程</b>：<b>Phase 1</b> 用 8×H100 DDP 全三族行为克隆（Behavior Cloning）打下钻石级运营与交战底子，再在 <b>Phase 2</b> 启动 160 核异步 Actor-Learner + PFSP 联盟自博弈突破人类上限。
+        </p>
+
+        <!-- SVG FIGURE 4: ASYNC ACTOR-LEARNER + V-TRACE / UPGO / KL / PBRS DIAGRAM -->
+        <div class="dd-svg-frame">
+          <svg viewBox="0 0 1080 355" width="1080" height="355" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="uSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
+              <marker id="uGrn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#4ade80"/></marker>
+              <marker id="uPur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#c084fc"/></marker>
+              <marker id="uAmb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#fbbf24"/></marker>
+            </defs>
+
+            <text x="20" y="24" fill="#7dd3fc" font-size="13.5" font-weight="900" font-family="ui-monospace, monospace">Figure 4 · Phase 2 异步 Actor-Learner 闭环与 FP32 稳态更新架构（8×H100 + 188 CPU）</text>
+
+            <!-- Left Column: 160-Core SC2 + PFSP -->
+            <rect x="20" y="48" width="220" height="130" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+            <text x="130" y="72" text-anchor="middle" fill="#7dd3fc" font-size="12.5" font-weight="800">160 核无头 SC2 进程池</text>
+            <text x="130" y="94" text-anchor="middle" fill="#cbd5e1" font-size="11">全 6 大对阵双视角产数据</text>
+            <text x="130" y="114" text-anchor="middle" fill="#86efac" font-size="11" font-family="ui-monospace, monospace">~7.5 游戏年/天 · 5,000+ sps</text>
+            <text x="130" y="136" text-anchor="middle" fill="#94a3b8" font-size="10.5">CPU 亲和性绑定 + Watchdog</text>
+            <text x="130" y="156" text-anchor="middle" fill="#fde047" font-size="10.5">输出: obs + priv_state + reward</text>
+
+            <rect x="20" y="204" width="220" height="118" rx="12" fill="#0f172a" stroke="#a855f7" stroke-width="1.6"/>
+            <text x="130" y="228" text-anchor="middle" fill="#e9d5ff" font-size="12.5" font-weight="800">PFSP 联盟对手池</text>
+            <text x="130" y="249" text-anchor="middle" fill="#cbd5e1" font-size="10.5">• 历史 Main 快照 (防遗忘)</text>
+            <text x="130" y="268" text-anchor="middle" fill="#fca5a5" font-size="10.5">• Exploiter 漏洞猎手 (专攻弱点)</text>
+            <text x="130" y="287" text-anchor="middle" fill="#fde047" font-size="10.5">• 25% AI Arena 开源强 Bot</text>
+            <text x="130" y="307" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-family="ui-monospace, monospace">抽样权重 f(p) = (1 - p)²</text>
+            <path d="M 130 204 L 130 178" stroke="#c084fc" stroke-width="1.8" marker-end="url(#uPur)"/>
+
+            <!-- Middle Column: GPU 0-1 Actor Batch Inference -->
+            <path d="M 240 94 L 278 94" stroke="#38bdf8" stroke-width="2" marker-end="url(#uSky)"/>
+            <path d="M 278 134 L 240 134" stroke="#4ade80" stroke-width="2" marker-end="url(#uGrn)"/>
+            <rect x="282" y="58" width="210" height="110" rx="12" fill="#0b1830" stroke="#4ade80" stroke-width="1.8"/>
+            <text x="387" y="82" text-anchor="middle" fill="#86efac" font-size="12.5" font-weight="800">GPU 0–1 · 批推理 Actor</text>
+            <text x="387" y="103" text-anchor="middle" fill="#cbd5e1" font-size="11">策略 μ_old (BF16 + KV-Cache)</text>
+            <text x="387" y="123" text-anchor="middle" fill="#7dd3fc" font-size="11" font-family="ui-monospace, monospace">Batch=64 &lt; 2.0 ms</text>
+            <text x="387" y="146" text-anchor="middle" fill="#94a3b8" font-size="10.5">记录 behavior_log_prob μ(a|s)</text>
+
+            <!-- ZMQ Queue -->
+            <path d="M 492 113 L 534 113" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#uAmb)"/>
+            <rect x="538" y="82" width="112" height="62" rx="10" fill="#17101f" stroke="#fbbf24" stroke-width="1.6"/>
+            <text x="594" y="108" text-anchor="middle" fill="#fde047" font-size="11.5" font-weight="800">ZMQ 轨迹队列</text>
+            <text x="594" y="128" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">(B, T=64) 切片</text>
+
+            <!-- Right Column: GPU 2-7 DDP Learner -->
+            <path d="M 650 113 L 686 113" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#uAmb)"/>
+            <rect x="690" y="48" width="370" height="274" rx="14" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-width="2"/>
+            <text x="875" y="74" text-anchor="middle" fill="#7dd3fc" font-size="13" font-weight="900">GPU 2–7 · 6×H100 DDP Learner (FP32 Loss)</text>
+
+            <rect x="708" y="90" width="160" height="58" rx="9" fill="#0f172a" stroke="#4ade80"/>
+            <text x="788" y="112" text-anchor="middle" fill="#86efac" font-size="11.5" font-weight="800">V-trace + UPGO</text>
+            <text x="788" y="132" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">ρ=min(1,π/μ) 纠偏滞后</text>
+
+            <rect x="882" y="90" width="160" height="58" rx="9" fill="#0f172a" stroke="#f87171"/>
+            <text x="962" y="112" text-anchor="middle" fill="#fca5a5" font-size="11.5" font-weight="800">特权 Critic TD(λ)</text>
+            <text x="962" y="132" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">λ=0.95 · 降方差 3~5×</text>
+
+            <rect x="708" y="162" width="160" height="58" rx="9" fill="#0f172a" stroke="#a855f7"/>
+            <text x="788" y="184" text-anchor="middle" fill="#e9d5ff" font-size="11.5" font-weight="800">冻结 SL 锚点 KL_k3</text>
+            <text x="788" y="204" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">(r-1)-log(r) 防遗忘</text>
+
+            <rect x="882" y="162" width="160" height="58" rx="9" fill="#0f172a" stroke="#fbbf24"/>
+            <text x="962" y="184" text-anchor="middle" fill="#fde047" font-size="11.5" font-weight="800">MoE 3 重防崩塌护栏</text>
+            <text x="962" y="204" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">前1k冻Router · 0.1×LR</text>
+
+            <rect x="708" y="236" width="334" height="68" rx="9" fill="#050a14" stroke="rgba(56,189,248,0.4)"/>
+            <text x="875" y="258" text-anchor="middle" fill="#bae6fd" font-size="11" font-weight="800" font-family="ui-monospace, monospace">L_RL = L_vtrace + 0.5·L_upgo + 0.5·L_td(λ)</text>
+            <text x="875" y="278" text-anchor="middle" fill="#bae6fd" font-size="11" font-family="ui-monospace, monospace">     + β_kl·KL_k3 - 0.003·H(π) + L_moe_aux</text>
+            <text x="875" y="295" text-anchor="middle" fill="#86efac" font-size="10">AdamW(fused=True) + GradClip(1.0) → 周期推送最新权重回 GPU 0–1</text>
+
+            <!-- Weight Sync Return Arrow -->
+            <path d="M 690 270 L 387 270 L 387 168" stroke="#4ade80" stroke-width="2" stroke-dasharray="6,4" fill="none" marker-end="url(#uGrn)"/>
+            <text x="538" y="262" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">周期异步权重同步 θ_new ⟶ μ_old</text>
+          </svg>
+          <div class="dd-svg-caption"><b>图 4</b>：Phase 2 异步 Actor-Learner 训练闭环。采样与学习完全解耦，靠 FP32 V-trace 消除异步策略滞后，靠冻结 SL 锚点 + 特权 Critic + MoE 护栏防止策略崩塌。</div>
+        </div>
+
+        <div class="dd-split">
+          <div>
+            <h4>一、Phase 1 SL 满载训练与最佳检查点策略（<code>algos/sl_train.py</code>）</h4>
+            <ul class="dd-list">
+              <li><b>8×H100 满载压榨</b>：<code>BATCH_SIZE=16/卡 × 8卡 × T=64 = 8,192 步/更新</code>，配合 <code>BF16 + TF32 + torch.compile + Fused AdamW + gradient_as_bucket_view</code>，实测峰值 <b>13,932 steps/s（51.67 GB VRAM ×8）</b>。</li>
+              <li><b>完整 Cosine 调度 + 90/10 盲测 <code>best.pt</code></b>：默认关闭中途早停（<code>EARLY_STOP_PATIENCE=0</code>），跑满完整 30,000 步让学习率从 <code>4e-4</code> 平滑退火到 <code>3e-5</code>；每 500 步评估 10% 独立未见对局的 <code>val_loss</code>，全局最低点自动锁存为 <code>checkpoints/sl/best.pt</code> 供 Phase 2 热启动。</li>
+            </ul>
+          </div>
+          <div>
+            <h4>二、Phase 2 RL 四大核心算法为什么缺一不可？（<code>algos/rl_losses.py</code>）</h4>
+            <ul class="dd-list">
+              <li><b>V-trace（IMPALA）</b>：异步采样时 Actor 的旧策略 <code>μ</code> 与 Learner 当前策略 <code>π</code> 存在数步滞后，V-trace 用截断重要性权重 <code>ρ_t = min(1.0, π/μ)</code> 在不爆炸方差的前提下做精确离策略纠偏。</li>
+              <li><b>UPGO（Upgoing Policy Update）</b>：星际里 AI 偶尔靠探索打出一波神级包夹翻盘，标准 TD 容易把这次高回报平均掉；UPGO 只在真实后续回报 <code>Q ≥ V</code> 时向上回溯（否则截断回基线 <code>V</code>），专门放大好操作的正向梯度！</li>
+              <li><b>k3 无偏非负 KL-to-SL</b>：采用 Schulman k3 估计器 <code>(r - 1) - log(r) ≥ 0</code>（其中 <code>r = π_SL / π_θ</code>），保证 KL 项永不为负、零方差震荡，把 RL 策略稳稳牵引在人类运营流形周围。</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="dd-bridge">
+          <b>🔗 承上启下（进入 3.9）</b>：模型、数据、更新公式全部齐备——但现在有一个必须诚实面对的终极问题：<b>驱动 Phase 2 RL 进化的「Reward 奖励函数」，只给终局胜负 <code>+1 / -1</code> 会不会太简单了？在咱们的单台 8×H100 算力下，要不要设计更精细的 Reward 塑形？</b> 下一节展开最硬核的深度思辨！
+        </div>
+      </article>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.9: DEEP DISCUSSION ON REWARD SHAPING & PBRS + LIVE LAB #5 -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-reward">
+        <div class="dd-ch-eyebrow">CHAPTER 3.9 · CRITICAL ANALYSIS OF REWARD DESIGN <span class="dd-code-pill">algos/rl_losses.py</span></div>
+        <h3>3.9 深度思辨：当前纯终局 Reward 是否过于简单？如何科学设计进阶 Reward 塑形？</h3>
+        <p class="dd-prose">
+          如果只停留在口号层面说「纯稀疏 ±1 最好、绝不给稠密奖励」，在工程上是不够严谨的。我们必须把 <b>AlphaStar 的千卡 TPU 算力尺度</b> 与 <b>SC-RL 单台 8×H100 的真实算力尺度</b> 放在一起冷静算账，找出当前方案的真实隐患，再给出数学保底的进阶塑形方案。
+        </p>
+
+        <div id="labRewardMount"></div>
+
+        <div class="dd-bridge">
+          <b>🔗 承上启下（进入 3.10）</b>：当 Phase 2 在 PFSP League + 三段退火课程下把 35.50M Base 模型训到大师~宗师级战力后，最后一步就是把它无损塞进 <b>AI Arena 无 GPU 纯 CPU 容器</b>，同时派 4 个马甲去全球公开天梯真刀真枪打榜！
+        </div>
+      </article>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.10: DISTILLATION, STATIC RACE PRUNING & AI ARENA DEPLOY -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-infer">
+        <div class="dd-ch-eyebrow">CHAPTER 3.10 · DISTILLATION &amp; AI ARENA CPU DEPLOYMENT <span class="dd-code-pill">scripts/bench_model_throughput.py</span></div>
+        <h3>3.10 在线推理与 AI Arena 部署：训练端 H100 批推理 vs 天梯端 5.99M 毫秒级纯 CPU</h3>
+        <p class="dd-prose">
+          同一套 <code>SC-MoE-Former</code> 架构需要胜任两个极端不同的推理场景：训练期在 GPU 0–1 上给 160 个无头环境提供 <b>&lt; 2 ms/batch</b> 的高吞吐批推理；上线 AI Arena 公开天梯后，要在<b>无 GPU 的单核/少核纯 CPU 容器</b>里扛住严格的单步超时线（通常每步 &lt; 20~30 ms）。
+        </p>
+        <div class="dd-split">
+          <div>
+            <ul class="dd-list">
+              <li><b>1. 策略蒸馏（Base 35.50M → Tiny 6.44M）</b>：用大师级 Base 主模型作为 Teacher，在线生成 6 步动作 Logits 与 Pointer 分布，对 <code>SC-MoE-Former-Tiny</code>（<code>8×8 Patch = 64 Tokens</code>、4L 感知 + 2L 时序、<code>D=192</code>、<code>W=32</code>）做 KL 蒸馏，保留核心战术判断力。</li>
+              <li><b>2. 单族无损静态裁剪（6.44M → 5.99M，<code>atol = 1e-6</code>）</b>：调用 <code>model.prune_for_race(r)</code> 永久切除另两族 L1 Race Expert，并丢弃训练期专用的 <code>AsymmetricPrivilegedCritic</code>。</li>
+              <li><b>3. 本机实测纯 FP32 CPU 延迟拆解（18.42 ms → ONNX INT8 &lt; 10 ms）</b>：Tokenization (~2.1ms) + 4L 感知 (~7.8ms) + 2L KV-Cache (~2.4ms) + 双层 MoE (~2.6ms) + 6 步自回归头 (~3.5ms) = <b>18.42 ms/step</b>；导出 ONNX Runtime INT8 后目标压入 <b>10 ms 内</b>。</li>
+              <li><b>4. 一鱼四吃 + 败局回流飞轮</b>：一次全三族训练，最终同时派出 <b>Zerg / Terran / Protoss 三个单族极速 Bot + 1 个 Random 全族 Bot</b> 在 AI Arena 24/7 公开冲榜，定期拉回败局 <code>.SC2Replay</code> 把天梯克星加进 PFSP 池回炉微调！</li>
+            </ul>
+          </div>
+          <div>
+            <div class="dd-math-block">┌───────────────────────┬───────────────────────┬──────────────────────────┐
+│ 推理场景              │ 训练期 Actor 批推理   │ AI Arena 公开天梯在线推理 │
+├───────────────────────┼───────────────────────┼──────────────────────────┤
+│ 运行硬件              │ H100 80GB (GPU 0-1)   │ 纯 CPU (无 GPU 容器)      │
+│ 模型版本              │ Base (35.50M/29.75M)  │ Tiny 单族裁剪 (5.99M/5.63M)│
+│ 精度与后端            │ PyTorch BF16 + SDPA   │ FP32 (实测) -> ONNX INT8 │
+│ 时序记忆              │ KV-Cache W=64 (256tk) │ KV-Cache W=32 (128tk)    │
+│ 实测延迟 / 吞吐       │ &lt; 2.0 ms / batch(64)  │ 18.42 ms (FP32) -> &lt;10ms │
+│ Critic 价值头         │ 推理期不计算          │ 部署直接裁剪剔除          │
+└───────────────────────┴───────────────────────┴──────────────────────────┘</div>
+            <div class="dd-callout good">
+              <b>全链路闭环总结</b>：读完这 10 节，你就完整掌握了 SC-RL 从星际引擎原始协议到 AI Arena 公开冲榜的全部核心技术细节。下面进入 <b>Section 04「64×64 微型战术沙盘」</b>，亲手点击小地图体验一次完整的 AI 选兵与定位决策吧！
+            </div>
+          </div>
+        </div>
+      </article>
     </section>
 
     <!-- SECTION 4: INTERACTIVE 64x64 TACTICAL SANDBOX -->
@@ -2212,131 +3168,6 @@ for race_id, expert in enumerate(self.experts):
         }
       ];
 
-      const DEEP_DIVE = {
-        motivation: {
-          customFull: "arch_blueprint"
-        },
-        fourier: {
-          customFull: "fourier_lab"
-        },
-        obs_mask: {
-          customFull: "obs_mask_lab"
-        },
-        control: {
-          customFull: "pointer_lab"
-        },
-        kvcache: {
-          leftTitle: "⚡ 4-Register 瓶颈 KV-Cache：训练 100% 并行、推理 O(1) 延迟",
-          leftIntro: "星际争霸需要 20~30 秒级别的战术记忆（比如刚侦察到对手藏了隐刀塔、或者三矿刚被空投）。如果直接把每帧 520 个 Token 全塞进跨帧 Attention，64 帧就是 33,280 Token，显存和推理延迟都会爆炸。",
-          leftList: [
-            "<b>1. 为什么只缓存 4 个 Register Token？</b>：单帧感知主干（Stage A）末尾附加 <b>4 个可学习 Register Tokens</b>，经 6 层全注意力将 256 个 ViT Patch + 256 个单位浓缩为 4 个高密度战局摘要向量，跨帧时序 Transformer（Stage B）<b>只对这 4 个 Register 做因果自注意力</b>——KV-Cache 体积与计算量直降 <b>128 倍</b>！",
-            "<b>2. 精确 KV-Cache 显存占用</b>：形状仅为 <code>[2 (K/V), L=4 层, B, H=6 头, W×4=256, d_head=64]</code>。BF16 下单个环境完整 64 帧记忆仅占 <b>~1.5 MB</b>（160 个并发环境全加起来也才 ~240 MB；若不压缩要占 ~30 GB！）。",
-            "<b>3. 块因果掩码（Block-Causal Mask）保证训练与推理数学等价</b>：训练时把 <code>T=64</code> 帧的 4 个 Register 展平为 256 Token，掩码允许<b>同帧 4 个 Register 互相可见</b>、且只能看 <code>0..t</code> 帧；线上 <code>step_online()</code> 每步把最新 4 个 Register 拼到环状缓存尾部，超长时滑窗淘汰最旧 4 个 Token。",
-            "<b>4. 严格单测 + 数值陷阱修复</b>：<code>tests/test_sc_moe_former.py</code> 实测逐帧 KV-Cache 与整段并行前向最大误差 <code>atol &lt; 1e-4</code>；且我们显式改用<b>浮点加性偏置（0.0 / -1e9）</b>代替 bool mask，彻底修复 PyTorch MPS SDPA 的 NaN Bug。"
-          ],
-          rightTitle: "🎛️ 交互实验室 #4：拖动游戏步数 t，观察 64 帧滑动 KV-Cache & 显存压缩",
-          rightCustom: "kvcache_sim"
-        },
-        data: {
-          leftTitle: "📦 大规模数据链路：99.87% 解码突破 + 15× LZ4 内存压缩",
-          leftIntro: "在 8×H100 + 188 核集群上把 3,000~60,000 盘星际录像高效喂进显存，我们实战踩平了四个最致命的工程深坑（全部已实测闭环）：",
-          leftList: [
-            "<b>1. 暴雪官方零 Mod 3.16.1-Pack_1 + Classic Depot <code>.s2ma</code> 自动缓存器（实测 99.87% 解码率！）</b>：暴雪官方包自带 ~60,000 盘纯净天梯 1v1，其地图与平衡 Mod 句柄（<code>s2ma + region + sha256</code>）藏在 <code>replay.details.backup</code> / <code>replay.initData.backup</code> 中。<code>scripts/prepare_dataset.py</code> 启动前自动批量拉取 <code>https://{reg}-s2-depot.classic.blizzard.com/{hash}.s2ma</code> 并软链所有隔离 SC2 版本，<b>3,000 盘双视角实测解出 5,992 / 6,000 轨（8,324,922 步 / 56.47 GB），0 missing_map、0 LaunchError: 7</b>！",
-            "<b>2. 统一持久化 NAS 根目录（<code>SC_RL_STORAGE</code>，零 <code>/opt</code> 依赖）</b>：SC2 二进制、官方图包、<code>.s2ma</code> 缓存、原始录像与分片备份全部落在持久化 ByteNAS（默认 <code>&lt;repo&gt;/data</code>），容器重启自动秒级恢复进 <code>/dev/shm</code>。",
-            "<b>3. 为什么必须用 Chunk 级 LZ4 压缩常驻内存（1.25 TB → 60 GB，直降 15×）？</b>：56.47 GB 压缩分片全量解压成未压缩 NumPy 高达 <b>1.25 TB</b>（实测直接触发容器 OOM <code>SIGKILL -9</code>）。改用 <b>64 步 Chunk 级 LZ4 压缩驻留 RAM</b> 后，8 卡总内存直降到 <b>~60 GB（仅 ~7.5 GB/卡）</b>；LZ4 单核解压高达 3~4 GB/s，6 个 DataLoader 线程在线解压单块仅需 <b>~2.5 ms</b>，8×H100 满载零掉速！",
-            "<b>4. 8 线程并行加载 + Rank 0 单次遍历同时切分 Train/Val</b>：每卡启用 <code>ThreadPoolExecutor(8)</code>（全机 64 核并发）加载分片，Rank 0 一次遍历同时按完整 Episode 切出 90% Train + 10% 盲测 Val（杜绝同局相邻帧泄露，且 8 卡同秒加载完零 NCCL 超时），配合 30 分钟 NCCL 超时保护。"
-          ],
-          rightTitle: "🗂️ 真实特征张量预算 & 实战工程踩坑总表",
-          rightFormula: `暴雪官方 3.16.1-Pack_1 (3,000 盘实测 -> 5,992/6,000 轨 = 99.87%!)
-  │  ① mpyq 32核预检 + 提取 details(.backup)/initData(.backup) .s2ma 句柄
-  │  ② Classic Depot CDN 并发拉取 .s2ma -> NAS 共享 Battle.net/Cache
-  ▼
-RawSC2Extractor (envs/raw_extractor.py, 128 核并行 · 双视角 step_mul=8)
-  ├─ scalar        : fp16 [T, 128]        (256 B/步  · 矿/气/人口/累计侦察)
-  ├─ spatial       : fp16 [T, 24, 64, 64] (196 KB/步 · 7密度+7官方小地图层)
-  ├─ entities      : fp16 [T, 256, 64]    (32 KB/步  · 22精确属性+32哈希类型)
-  ├─ entity_xy     : fp16 [T, 256, 2]     (1 KB/步   · 连续归一化坐标 [0,1]²)
-  ├─ 4 Hard Masks  : bool (564 + 256 + 256 + 256 维合法动作/实体掩码)
-  ▼
-LZ4 整局分片 (56.47 GB, ~22× 压缩) -> NAS 持久化 <-> /dev/shm
-  ▼
-InRAMShardDataset (8线程并行切 T=64 Chunk LZ4 -> 仅 7.5 GB/卡, 2.5ms 解压)`,
-          rightExtraHtml: `<table class="dd-table">
-            <thead><tr><th>真实踩坑现场</th><th>根因分析</th><th>SC-RL 永久工程解法</th></tr></thead>
-            <tbody>
-              <tr><td><code>LaunchError: 7</code></td><td>3.16.1 / 比赛录像依赖未缓存的 <code>.s2ma</code> 地图与平衡 Mod</td><td><b>扫描 .backup 哈希直拉 Classic Depot CDN → 解码率 99.87%</b></td></tr>
-              <tr><td>Rank 0 <code>SIGKILL (-9)</code></td><td>56.47 GB 全量解压膨胀为 1.25 TB 打爆容器内存</td><td><b>T=64 Chunk 级 LZ4 常驻内存（1.25 TB → 60 GB）</b></td></tr>
-              <tr><td>Rank 5 10 分钟 NCCL 超时</td><td>单线程压块 11 分钟 + Rank 0 重复扫全量分片切 Val</td><td><b>8 线程并行加载 + Rank 0 单次遍历同产 Train/Val + 30m 超时</b></td></tr>
-              <tr><td>容器重启 <code>/opt</code> 清空</td><td>SC2 客户端与缓存装在临时根分区</td><td><b>统一持久化 <code>SC_RL_STORAGE</code> 落在 ByteNAS</b></td></tr>
-            </tbody>
-          </table>`,
-          rightCalloutCls: "good",
-          rightCallout: "<b>真实里程碑数据</b>：3,000 盘零 Mod 官方天梯局在 128 核上解出 <b>5,992 条全三族轨迹（Z:2,138 / T:2,361 / P:1,493 · 832 万步 · 56.47 GB）</b>，现已永久保存在 ByteNAS！"
-        },
-        update: {
-          leftTitle: "🔄 模型怎么稳态更新？从 Phase 1 满载 SL 到 Phase 2 强化自博弈",
-          leftIntro: "星际 RL 训练最怕两件事：一是 <b>SL 阶段多头 Loss 尺度失衡、小数据过拟合或 MoE 路由塌缩</b>；二是 <b>RL 阶段策略剧烈漂移把好不容易学会的运营全忘光</b>。我们分两阶段做了精细的数值稳态设计：",
-          leftList: [
-            "<b>Phase 1 · 8×H100 DDP 全三族监督学习 (<code>algos/sl_train.py</code>)</b>：<code>torchrun</code> 8 卡数据并行 + <b>BF16 前向 + Fused AdamW + FP32 Loss/Mask</b>（实测 <b>13,932 steps/s · 51.67 GB VRAM ×8 · MoE H=0.99</b>）；每 500 步评估 90/10 Episode 盲测验证集 <code>val_loss</code>，默认跑满完整 Cosine 衰减周期（<code>EARLY_STOP_PATIENCE=0</code>）并持续将 <code>val_loss</code> 全局最低的权重锁存为 <code>checkpoints/sl/best.pt</code>。",
-            "<b>Phase 2 · 异步 Actor-Learner 架构 (<code>algos/rl_league_train.py</code>)</b>：160 核 CPU 无头 SC2 并发采样 → GPU 0–1 批量推理生成轨迹 → ZMQ 队列 → GPU 2–7 DDP Learner 异步消费更新，采样与训练 100% 解耦。",
-            "<b>核心 RL 更新公式（全 FP32 计算，<code>algos/rl_losses.py</code>）</b>：<b>V-trace</b>（重要性截断 ρ̄=1.0, c̄=1.0）修正异步策略滞后；<b>UPGO</b> 仅在真实回报优于价值基线时向上回溯，保住偶然打出的神级微操；<b>TD(λ=0.95)</b> 训练非对称特权 Critic；<b>k3 无偏非负 KL-to-SL</b> <code>(r - 1) - log(r)</code> 把策略锚定在人类运营流形附近防崩塌。",
-            "<b>MoE 进 RL 的三大防崩塌护栏</b>：① RL 前 <b>1,000 次更新冻结 L2 Router</b>，等价值网络校准完再解冻；② Router 独立参数组，学习率恒为骨干的 <b>0.1×</b>；③ Router 门控全程强制 FP32 精度 + 梯度裁剪 <code>max_norm=1.0</code>。"
-          ],
-          rightTitle: "📐 Phase 1 & Phase 2 核心数学公式与源码对应",
-          rightFormula: `# Phase 1 (SL — 8xH100 DDP BF16 + FP32 Mask/Loss):
-L_SL = Σ_{k=1..6} (w_k · CE_k)
-     + 0.01 · N · Σ_i(f_i · P_i)            # Switch Load-Balance Loss
-     + 0.001 · mean((log Σ_i e^{z_i})²)     # Router Z-Loss (防 Logit 漂移)
-
-# Phase 2 (PFSP League RL — 全 FP32, algos/rl_losses.py):
-ρ_t = min(1.0, π(a_t|s_t) / μ(a_t|s_t)),    c_t = min(1.0, π / μ)
-v_s = V(x_s) + Σ_{t≥s} γ^{t-s} (Π c_i) · ρ_t (r_t + γ V(x_{t+1}) - V(x_t))
-KL_k3(π || π_SL) = mean( (π_SL/π - 1) - log(π_SL/π) )  >= 0  # 无偏非负
-
-L_RL = L_vtrace_pg + 0.5 · L_upgo
-     + 0.5 · || V_priv(x_t) - G_t^{TD(λ=0.95)} ||²
-     + β_kl · KL_k3(π_θ || π_SL_frozen) - 0.003 · H(π_θ)
-     + 0.01 · L_moe_balance + 0.001 · L_router_z`,
-          rightCalloutCls: "warn",
-          rightCallout: "<b>为什么要用「非对称特权 Critic」？</b>：训练时价值网络 <code>V_privileged</code> 额外输入 <code>privileged_state (128维)</code>（含无迷雾的采集率、累计击杀单位/建筑价值、双方经济科技差），把价值估计方差降低 3~5 倍；而策略网络 <code>π_θ</code> 严格遵守战争迷雾，部署时直接丢弃 Critic，零作弊且推理零开销！"
-        },
-        reward: {
-          customFull: "reward_lab"
-        },
-        inference: {
-          leftTitle: "🚀 怎么在线推理？训练端 H100 批推理 vs 天梯端单族毫秒 CPU 部署",
-          leftIntro: "同一套 SC-MoE-Former 架构要同时胜任两个截然不同的推理战场：训练期要服务 <b>160 个并发 SC2 环境的高吞吐批推理</b>，而上线 AI Arena 公开天梯后要在 <b>无 GPU 的纯 CPU 容器里扛住严格的单步时间上限</b>。",
-          leftList: [
-            "<b>1. 训练期 Actor 推理（GPU 0–1 专职批推理）</b>：160 个无头 SC2 环境异步步进，每凑满 <code>B = 32~64</code> 帧请求就打包送入 GPU 0–1，执行 <code>model.step_online()</code>（BF16 + 每环境独立 KV-Cache），单批耗时 <b>&lt; 2.0 ms</b>，轻松支撑 <b>5,000+ steps/s</b> 整机采样吞吐。",
-            "<b>2. Phase 3 策略蒸馏（Base 35.50M → Tiny 6.44M）</b>：League 训出大师~宗师级 Base 主模型后，通过在线行为 Logit + Pointer 分布 KL 蒸馏压缩至 <code>SC-MoE-Former-Tiny</code>（8×8 Patch、4L 感知 + 2L 时序、D=192），保留绝大部分实战强度。",
-            "<b>3. 静态种族无损裁剪（<code>model.prune_for_race(race_id)</code>）</b>：AI Arena 上按种族分马甲参赛，部署时直接从权重图中切除另两族的 L1 Race Expert，参数量降至 <b>5.99M 总参 / 5.63M 激活</b>（单测验证数值等价 <code>atol = 1e-6</code>，完全无损！）。",
-            "<b>4. 纯 CPU 毫秒级拆解（实测 18.42 ms → ONNX INT8 &lt; 10 ms）</b>：单步 FP32 CPU 延迟拆解为 Tokenization (~2.1ms) + 4L 感知 (~7.8ms) + 2L KV-Cache (~2.4ms) + 双层 MoE (~2.6ms) + 6 步自回归头 (~3.5ms) = <b>18.42 ms</b>；经 ONNX Runtime INT8 量化后可进一步压至 <b>&lt; 10 ms/step</b>。"
-          ],
-          rightTitle: "⚡ 双场景推理规格对照 & CPU 延迟拆解",
-          rightFormula: `┌───────────────────────┬───────────────────────┬──────────────────────────┐
-│ 推理场景              │ 训练期 Actor 批推理   │ AI Arena 公开天梯在线推理 │
-├───────────────────────┼───────────────────────┼──────────────────────────┤
-│ 运行硬件              │ H100 80GB (GPU 0-1)   │ 纯 CPU (无 GPU 容器)      │
-│ 模型版本              │ Base (35.50M/29.75M)  │ Tiny 单族裁剪 (5.99M/5.63M)│
-│ 精度与后端            │ PyTorch BF16 + SDPA   │ FP32 (实测) -> ONNX INT8 │
-│ 时序记忆              │ KV-Cache W=64 (256tk) │ KV-Cache W=32 (128tk)    │
-│ 实测延迟 / 吞吐       │ < 2.0 ms / batch(64)  │ 18.42 ms (FP32) -> <10ms │
-│ Critic 价值头         │ 推理期不计算          │ 部署直接裁剪剔除          │
-└───────────────────────┴───────────────────────┴──────────────────────────┘`,
-          rightExtraHtml: `<table class="dd-table">
-            <thead><tr><th>AI Arena 线上闭环阶段</th><th>动作</th><th>收益</th></tr></thead>
-            <tbody>
-              <tr><td>1. 多马甲出战</td><td>Zerg / Terran / Protoss 单族裁剪 + Random 全族</td><td>4 个账号同时检验全三族天梯战力</td></tr>
-              <tr><td>2. 败局自动回收</td><td>拉取公开 <code>.SC2Replay</code> 败局入库</td><td>精准定位针对性战术短板</td></tr>
-              <tr><td>3. 针对性回炉</td><td>将天梯克星对手加入 PFSP 池微调再蒸馏</td><td>形成持续进化的公开天梯飞轮</td></tr>
-            </tbody>
-          </table>`,
-          rightCalloutCls: "",
-          rightCallout: "<b>一鱼四吃彩蛋</b>：一次全三族训练，最终可以分别裁剪出 <b>Zerg / Terran / Protoss</b> 三个专属极速 Bot，再加一个不裁剪的 <b>Random 全族 Bot</b>，四个马甲同时在 AI Arena 天梯并肩冲榜！"
-        }
-      };
-
-      let activeDD = "motivation";
       let activeArchStage = 0;
 
       // --- Lab State: Fourier 2D ---
@@ -2368,9 +3199,8 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
         const st = ARCH_STAGES[activeArchStage];
         body.innerHTML = `
           <div class="dd-grid wide-lab">
-            <div class="dd-card">
-              <h3>🏛️ SC-MoE-Former 端到端全链路张量全景（点击任意阶段解剖真实源码、张量维度与精度边界）</h3>
-              <p>告别 2019 年 AlphaStar 的「ResNet + Scatter + Deep LSTM」异构缝合架构。点击下面 <b>6 个真实计算阶段</b>，查看 <code>B=16, T=64 (N=B×T=1024)</code> 在 8×H100 上的完整张量变换、BF16/FP32 精度隔离边界与参数量拆解：</p>
+            <div class="dd-card" style="padding:18px 20px;background:rgba(5,10,20,0.65)">
+              <div style="font-size:14px;font-weight:800;color:#7dd3fc;margin-bottom:4px">🎛️ 交互式 6 阶段张量与源码解剖器（点击切换 Stage 0 ~ Stage D）</div>
               <div class="dd-stage-chain" id="archStageChain">
                 ${ARCH_STAGES.map((s, idx) => `
                   <button class="dd-stage-node ${idx === activeArchStage ? "active" : ""}" data-st="${idx}">
@@ -2420,9 +3250,7 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
       function renderFourierLab(body) {
         body.innerHTML = `
           <div class="dd-grid wide-lab">
-            <div class="dd-card">
-              <h3>🌊 同源 2D Fourier 位置编码：为什么 Transformer 不靠 Scatter 也能精确感知距离与高地？</h3>
-              <p>源码见 <span class="dd-code-pill">common/models/embeddings.py::Fourier2DPosEncoder</span>。星际争霸最大的感知难题是<b>「256 个规则小地图 Patch」和「256 个任意连续坐标的单位」属于两种完全不同的坐标系</b>。AlphaStar (2019) 的做法是把单位特征 <code>Scatter</code> 散射进 2D 网格再用 ResNet 卷积，这有两个硬伤：① 多个单位挤在同格（如 8 条小狗包夹 1 辆坦克）时信息互相覆盖；② 离散网格丢失亚格子级走位精度且 CUDA Scatter 慢。</p>
+            <div class="dd-card" style="padding:18px 20px;background:rgba(5,10,20,0.65)">
               <div class="dd-split">
                 <div>
                   <ul class="dd-list">
@@ -2618,9 +3446,7 @@ pos    = Linear(384, 384)(SiLU()(Linear(66, 384)(feat)))  # ViT & Entity 共享�
         ];
         body.innerHTML = `
           <div class="dd-grid wide-lab">
-            <div class="dd-card">
-              <h3>🗺️ 游戏界面如何变成网络能理解的「24 通道空间图 + 256 实体 + 四重硬 Mask」？</h3>
-              <p>源码见 <span class="dd-code-pill">envs/raw_extractor.py::RawSC2Extractor</span> 与 <span class="dd-code-pill">common/models/action_heads.py::_masked_categorical</span>。星际争霸引擎给我们的不是 RGB 像素，而是 Protobuf <code>ResponseObservation</code>（包含精确单位列表 + 官方 64×64 小地图特征层）。网络靠<b>「三路结构化观测 + 四重布尔 Mask 护栏」</b>把复杂游戏界面无损翻译成数学张量：</p>
+            <div class="dd-card" style="padding:18px 20px;background:rgba(5,10,20,0.65)">
               <div class="dd-split">
                 <div class="dd-lab-shell" style="margin-top:0">
                   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
@@ -2837,9 +3663,7 @@ pos    = Linear(384, 384)(SiLU()(Linear(66, 384)(feat)))  # ViT & Entity 共享�
 
         body.innerHTML = `
           <div class="dd-grid wide-lab">
-            <div class="dd-card">
-              <h3>🎯 怎么精准选中任意单位编队？6 步条件自回归 + GRU Pointer Loop 逐帧解剖</h3>
-              <p>源码见 <span class="dd-code-pill">common/models/action_heads.py::AutoregressiveActionDecoder</span>。我们不用鼠标拉框（像素遮挡且容易框错兵），而是直接把 <b>Stage A 输出的 256 个 <code>entity_emb</code></b> 当作指针词表，通过 <b>条件残差流 + <code>GRUCell</code> 变长 Pointer Loop（最多 16 单位 + 可学习 <code>&lt;EOF&gt;</code>）</b> 逐个点名真实 <code>unit_tag</code>：</p>
+            <div class="dd-card" style="padding:18px 20px;background:rgba(5,10,20,0.65)">
               <div class="dd-split">
                 <div class="dd-lab-shell" style="margin-top:0">
                   <div style="font-weight:800;font-size:14.5px;color:#fff;margin-bottom:8px">🧪 交互实验室 #3：GRU Pointer Loop 逐步选兵推演器</div>
@@ -2955,10 +3779,7 @@ Step 6 target_xy   : ${sc.targetXY}
         };
         body.innerHTML = `
           <div class="dd-grid wide-lab">
-            <div class="dd-card">
-              <h3>🏆 深度思辨：我们当前的纯终局 Reward 是否过于简单？如何科学设计更复杂的 Reward 塑形？</h3>
-              <p>这是一个极其关键的实战问题。很多教材只告诉你「稀疏奖励防 Reward Hacking」，却忽略了<b>算力尺度差异</b>——AlphaStar 有上千块 TPU 每天跑几百年游戏，扛得住纯稀疏奖励的高方差；而咱们是<b>单台 8×H100（~7~8 游戏年/天）</b>。下面我们结合源码 <span class="dd-code-pill">algos/rl_losses.py</span> 诚实剖析当前方案的 3 个真实隐患，并给出 4 套进阶塑形路线：</p>
-
+            <div class="dd-card" style="padding:18px 20px;background:rgba(5,10,20,0.65)">
               <div class="dd-split" style="margin-bottom:20px">
                 <div>
                   <h4 style="margin:0 0 10px;color:#fbbf24;font-size:15px">⚠️ 一、诚实反思：当前纯 <code>±1</code> 方案的 3 个真实局限</h4>
@@ -3145,7 +3966,7 @@ Step 6 target_xy   : ${sc.targetXY}
       }
 
       function renderKVCacheSim() {
-        const box = document.getElementById("kvSimWrap");
+        const box = document.getElementById("labKVCacheMount");
         if (!box) return;
         const W = 64;
         const winStart = Math.max(1, kvSimFrame - W + 1);
@@ -3203,42 +4024,20 @@ Step 6 target_xy   : ${sc.targetXY}
         }
       }
 
-      function renderDeepDive() {
-        const d = DEEP_DIVE[activeDD];
-        const body = document.getElementById("deepDiveBody");
-        if (d.customFull === "arch_blueprint") { renderArchBlueprint(body); return; }
-        if (d.customFull === "fourier_lab") { renderFourierLab(body); return; }
-        if (d.customFull === "obs_mask_lab") { renderObsMaskLab(body); return; }
-        if (d.customFull === "pointer_lab") { renderPointerLab(body); return; }
-        if (d.customFull === "reward_lab") { renderRewardLab(body); return; }
-
-        const rightContent = d.rightCustom === "kvcache_sim"
-          ? `<p>每帧只把 4 个 Register 写入环状缓存，窗口 <code>W=64</code> 满后自动覆盖最旧一帧；训练时则把整段 64 帧的 256 个 Register 一次性并行送入 FlashAttention，二者数学完全等价。</p><div class="kv-viz-box" id="kvSimWrap"></div>`
-          : `<div class="dd-formula">${d.rightFormula}</div>${d.rightExtraHtml || ""}<div class="dd-callout ${d.rightCalloutCls || ""}">${d.rightCallout}</div>`;
-        body.innerHTML = `
-          <div class="dd-grid">
-            <div class="dd-card">
-              <h3>${d.leftTitle}</h3>
-              <p>${d.leftIntro}</p>
-              <ul class="dd-list">${d.leftList.map(item => `<li>${item}</li>`).join("")}</ul>
-            </div>
-            <div class="dd-card">
-              <h3>${d.rightTitle}</h3>
-              ${rightContent}
-            </div>
-          </div>
-        `;
-        if (d.rightCustom === "kvcache_sim") renderKVCacheSim();
+      function mountAllDeepDiveLabs() {
+        const obsEl = document.getElementById("labObsMaskMount");
+        const fourierEl = document.getElementById("labFourierMount");
+        const archEl = document.getElementById("archStageInspectorMount");
+        const ptrEl = document.getElementById("labPointerMount");
+        const rewEl = document.getElementById("labRewardMount");
+        if (obsEl) renderObsMaskLab(obsEl);
+        if (fourierEl) renderFourierLab(fourierEl);
+        if (archEl) renderArchBlueprint(archEl);
+        renderKVCacheSim();
+        if (ptrEl) renderPointerLab(ptrEl);
+        if (rewEl) renderRewardLab(rewEl);
       }
-      document.querySelectorAll("#deepDiveTabs .dd-tab").forEach(btn => {
-        btn.onclick = () => {
-          document.querySelectorAll("#deepDiveTabs .dd-tab").forEach(x => x.classList.remove("active"));
-          btn.classList.add("active");
-          activeDD = btn.dataset.dd;
-          renderDeepDive();
-        };
-      });
-      renderDeepDive();
+      mountAllDeepDiveLabs();
 
       // =========================
       // 3. INTERACTIVE 64x64 TACTICAL SANDBOX
@@ -4296,15 +5095,37 @@ Step 6 target_xy   : ${sc.targetXY}
       const btnMobileSwitchPage = document.getElementById("btnMobileSwitchPage");
 
       const MAIN_NAV_ITEMS = [
-        ["overview", "01", "战况总览 & 路线图"],
-        ["architecture", "02", "SC-MoE-Former 解剖"],
-        ["deep-dive", "03", "核心技术原理深潜"],
-        ["sandbox", "04", "64×64 战术沙盘"],
-        ["data-compute", "05", "一键数据 & 算力计算"],
-        ["curves", "06", "观测曲线 & 胜率矩阵"],
-        ["battle-arena", "07", "对战剧场 & League 图"],
-        ["lark-ops", "08", "飞书监控 & 一键开跑"]
+        ["overview", "01", "战况总览 & 路线图", false],
+        ["architecture", "02", "SC-MoE-Former 速览", false],
+        ["deep-dive", "03", "核心技术原理全文深潜", false],
+        ["dd-obs", "3.1", "画面→24通道与四重Mask", true],
+        ["dd-fourier", "3.2", "2D Fourier 位置编码", true],
+        ["dd-arch", "3.3", "论文级网络结构总图", true],
+        ["dd-kvcache", "3.4", "4-Register KV-Cache", true],
+        ["dd-moe", "3.5", "双层 MoE 路由与裁剪", true],
+        ["dd-pointer", "3.6", "GRU Pointer 精准选兵", true],
+        ["dd-data", "3.7", "数据解码与15×LZ4压缩", true],
+        ["dd-update", "3.8", "SL/RL 稳态更新机制", true],
+        ["dd-reward", "3.9", "Reward 思辨与PBRS塑形", true],
+        ["dd-infer", "3.10", "蒸馏与AI Arena部署", true],
+        ["sandbox", "04", "64×64 战术沙盘", false],
+        ["data-compute", "05", "一键数据 & 算力计算", false],
+        ["curves", "06", "观测曲线 & 胜率矩阵", false],
+        ["battle-arena", "07", "对战剧场 & League 图", false],
+        ["lark-ops", "08", "飞书监控 & 一键开跑", false]
       ];
+      const DD_TAB_TO_ANCHOR = {
+        motivation: "dd-arch",
+        obs_mask: "dd-obs",
+        fourier: "dd-fourier",
+        kvcache: "dd-kvcache",
+        moe: "dd-moe",
+        control: "dd-pointer",
+        data: "dd-data",
+        update: "dd-update",
+        reward: "dd-reward",
+        inference: "dd-infer"
+      };
       const KB_NAV_ITEMS = [
         ["kb-top", "01", "百科导览 & 学习进度"],
         ["kb-labs", "02", "PFSP / V-trace 实验室"],
@@ -4349,8 +5170,8 @@ Step 6 target_xy   : ${sc.targetXY}
         sideGroupLabel.textContent = isKB ? "知识点百科目录" : "指挥中心目录";
 
         const items = isKB ? KB_NAV_ITEMS : MAIN_NAV_ITEMS;
-        sidebarNav.innerHTML = items.map(([id, num, label], idx) => `
-          <a href="#${id}" class="${idx === 0 ? "active" : ""}">
+        sidebarNav.innerHTML = items.map(([id, num, label, isSub], idx) => `
+          <a href="#${id}" class="${idx === 0 ? "active" : ""}${isSub ? " sub-item" : ""}">
             <span class="side-num">${num}</span>
             <span>${label}</span>
           </a>
@@ -4370,13 +5191,9 @@ Step 6 target_xy   : ${sc.targetXY}
             drawSelfPlay();
             drawLeagueGraph();
             drawSandbox();
-            if (deepDiveTab && DEEP_DIVE[deepDiveTab]) {
-              activeDD = deepDiveTab;
-              document.querySelectorAll("#deepDiveTabs .dd-tab").forEach(x => x.classList.toggle("active", x.dataset.dd === deepDiveTab));
-              renderDeepDive();
-            }
-            if (jumpAnchor) {
-              const el = document.getElementById(jumpAnchor);
+            const targetAnchor = (deepDiveTab && DD_TAB_TO_ANCHOR[deepDiveTab]) ? DD_TAB_TO_ANCHOR[deepDiveTab] : jumpAnchor;
+            if (targetAnchor) {
+              const el = document.getElementById(targetAnchor);
               if (el) el.scrollIntoView({ behavior: "smooth" });
             } else {
               window.scrollTo({ top: 0, behavior: "smooth" });
