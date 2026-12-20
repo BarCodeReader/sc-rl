@@ -1013,11 +1013,111 @@
     }
     .dd-grid {
       display: grid;
-      grid-template-columns: 1.15fr 1fr;
-      gap: 28px;
+      grid-template-columns: 1.08fr 1fr;
+      gap: 26px;
       align-items: start;
     }
-    @media (max-width: 980px) { .dd-grid { grid-template-columns: 1fr; } }
+    .dd-grid.wide-lab {
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+    .dd-split {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 980px) { .dd-grid, .dd-split { grid-template-columns: 1fr; } }
+    .dd-lab-shell {
+      background: #050a14;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 16px;
+      padding: 20px 22px;
+      margin-top: 14px;
+    }
+    .dd-lab-canvas {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: #030712;
+      cursor: crosshair;
+    }
+    .dd-chip-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .dd-chip {
+      padding: 6px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text-dim);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.16s;
+    }
+    .dd-chip:hover { color: #fff; border-color: rgba(56, 189, 248, 0.5); }
+    .dd-chip.active {
+      color: #fff;
+      background: rgba(2, 132, 199, 0.35);
+      border-color: #38bdf8;
+    }
+    .dd-stage-chain {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 10px;
+      margin: 14px 0 18px;
+    }
+    @media (max-width: 980px) { .dd-stage-chain { grid-template-columns: repeat(2, 1fr); } }
+    .dd-stage-node {
+      text-align: left;
+      padding: 12px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.78);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+    .dd-stage-node:hover { border-color: rgba(56, 189, 248, 0.5); transform: translateY(-2px); }
+    .dd-stage-node.active {
+      border-color: #38bdf8;
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.28), rgba(124, 58, 237, 0.24));
+      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.16);
+    }
+    .dd-stage-node .sn-num { font-size: 10.5px; font-weight: 800; color: #7dd3fc; font-family: ui-monospace, monospace; }
+    .dd-stage-node .sn-name { font-size: 13px; font-weight: 800; margin: 3px 0; }
+    .dd-stage-node .sn-shape { font-size: 11px; color: #94a3b8; font-family: ui-monospace, monospace; }
+    .ptr-row {
+      display: grid;
+      grid-template-columns: 150px 1fr 78px;
+      gap: 10px;
+      align-items: center;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.68);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .ptr-row.picked { border-color: rgba(34, 197, 94, 0.65); background: rgba(34, 197, 94, 0.14); }
+    .ptr-row.masked { opacity: 0.45; border-style: dashed; }
+    .ptr-row.eof { border-color: rgba(251, 191, 36, 0.5); }
+    .dd-code-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #7dd3fc;
+      font-family: ui-monospace, monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
     .dd-card {
       background: rgba(8, 14, 27, 0.85);
       border: 1px solid var(--border);
@@ -1336,21 +1436,23 @@
     <section id="deep-dive">
       <div class="sec-head">
         <div>
-          <div class="sec-tag">SECTION 03 · ENGINEERING &amp; ALGORITHM DEEP DIVE</div>
-          <h2 class="sec-title">🔬 核心技术原理深潜：从策略动机到单位微操的全链路拆解</h2>
-          <p class="sec-desc">按主题切换阅读，每次只聚焦一个工程核心——讲透我们<b>为什么这样设计</b>，以及<b>数据怎么喂、KV-Cache 怎么滑窗、单位怎么点选、模型怎么稳态更新、Reward 怎么防作弊、线上怎么毫秒推理</b>。</p>
+          <div class="sec-tag">SECTION 03 · DEEP ENGINEERING &amp; ALGORITHM INTERACTIVE MANUAL</div>
+          <h2 class="sec-title">🔬 核心技术原理深潜：9 大硬核专题 + 5 个实时交互实验室</h2>
+          <p class="sec-desc">完全基于真实源码（<code>embeddings.py / raw_extractor.py / action_heads.py / moe.py / rl_losses.py</code>）深度拆解：<b>全链路张量架构、同源 2D Fourier 位置编码热力场、游戏画面→24通道图与四重 Mask、GRU Pointer Loop 逐帧选兵、4-Register KV-Cache、大规模数据压缩、稳态更新，以及「当前 Reward 是否过于简单 &amp; 进阶 Reward 塑形」深度专题讨论</b>。</p>
         </div>
       </div>
 
       <div class="panel">
         <div class="dd-tabs" id="deepDiveTabs">
-          <button class="dd-tab active" data-dd="motivation">💡 1. 策略与架构动机</button>
-          <button class="dd-tab" data-dd="data">📦 2. 数据加载与解码</button>
-          <button class="dd-tab" data-dd="kvcache">⚡ 3. 4-Register KV-Cache</button>
-          <button class="dd-tab" data-dd="control">🎮 4. 怎么操控单位</button>
-          <button class="dd-tab" data-dd="update">🔄 5. 怎么更新模型</button>
-          <button class="dd-tab" data-dd="reward">🏆 6. 怎么给 Reward</button>
-          <button class="dd-tab" data-dd="inference">🚀 7. 推理与 AI Arena 部署</button>
+          <button class="dd-tab active" data-dd="motivation">🏛️ 1. 架构张量全景</button>
+          <button class="dd-tab" data-dd="fourier">🌊 2. 2D Fourier 位置编码 ✦实验室</button>
+          <button class="dd-tab" data-dd="obs_mask">🗺️ 3. 画面→特征与 Mask 图 ✦实验室</button>
+          <button class="dd-tab" data-dd="control">🎯 4. GRU Pointer 精准选兵 ✦实验室</button>
+          <button class="dd-tab" data-dd="kvcache">⚡ 5. 4-Register KV-Cache ✦实验室</button>
+          <button class="dd-tab" data-dd="data">📦 6. 数据解码与 15× LZ4 压缩</button>
+          <button class="dd-tab" data-dd="update">🔄 7. SL/RL 稳态更新与 MoE 护栏</button>
+          <button class="dd-tab" data-dd="reward">🏆 8. Reward 深度思辨与塑形 ✦实验室</button>
+          <button class="dd-tab" data-dd="inference">🚀 9. 推理与 AI Arena 裁剪</button>
         </div>
         <div id="deepDiveBody"></div>
       </div>
@@ -2026,74 +2128,102 @@ bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
       renderVariant("base");
 
       // =========================
-      // 2B. TECHNICAL DEEP-DIVE MANUAL (7 TABS + INTERACTIVE KV-CACHE SIMULATOR)
+      // 2B. DEEP ENGINEERING & ALGORITHM INTERACTIVE MANUAL (9 TABS + 5 LIVE LABS)
       // =========================
+      const ARCH_STAGES = [
+        {
+          id: "tok", num: "STAGE 0", name: "多模态 Tokenizer", shape: "(N, 520, 384)",
+          file: "common/models/embeddings.py::MultimodalTokenizer",
+          precision: "BF16 主投影 + FP32 Fourier 三角函数",
+          params: "~1.45M (4.1%)",
+          inShape: "scalar(N,128) + spatial(N,24,64,64) + entities(N,256,64) + entity_xy(N,256,2)",
+          outShape: "tokens(N, 520, 384) + token_mask(N, 520) + matchup_emb(N, 384)",
+          why: "告别 AlphaStar 的 ResNet 下采样与 Scatter 投射：把 64×64×24 空间图无卷积直接按 4×4 切分为 256 个 Patch（每块 384 维 → Linear(384→384)），再让 256 个 ViT Patch 中心和 256 个 Raw 实体共享同一个 Fourier2DPosEncoder(num_bands=16)，配合 4 个 Scalar+Matchup Token 与 4 个可学习 Register Token，拼出统一的 520-Token 序列。",
+          code: `patches = spatial.view(N, 24, 16, 4, 16, 4).permute(0,2,4,1,3,5).reshape(N, 256, 384)
+sp_tok  = spatial_patch_proj(patches) + pos_2d(patch_xy)   + modality_emb[1]
+e_tok   = entity_proj(entities)       + pos_2d(entity_xy)  + modality_emb[2]
+tokens  = cat([s_tok(4), sp_tok(256), e_tok(256), reg_tok(4)], dim=1)  # (N, 520, 384)`
+        },
+        {
+          id: "enc", num: "STAGE A", name: "6L 共享空间-实体感知", shape: "(N, 520, 384)",
+          file: "common/models/blocks.py::TransformerEncoderBlock × 6",
+          precision: "H100 BF16 FlashAttention SDPA + RMSNorm + SwiGLU",
+          params: "~10.7M (30.1%)",
+          inShape: "tokens(B*T, 520, 384) + key_padding_mask(B*T, 520)",
+          outShape: "spatial_emb(N,256,384) | entity_emb(N,256,384) | reg_emb(N,4,384)",
+          why: "虫/人/神三族 100% 共享底层 6 层 Dense Pre-LN Transformer，白赚 3× 跨种族空间先验迁移（高地视野、包夹几何、矿区结构、兵线推进）。padding 的空实体槽位通过 key_padding_mask 屏蔽，不会污染注意力；同时 4 个 Register Token 通过全局 Self-Attention 把整张 520 Token 战场浓缩为 4 个高密度战局摘要向量。",
+          code: `for blk in encoder_blocks:   # 6 layers, d=384, n_heads=6, head_dim=64, SwiGLU
+    x = blk(x, key_padding_mask=token_mask)
+spatial_emb  = x[:,   4:260, :]   # 供 Stage D 粗/细空间坐标解码
+entity_emb   = x[:, 260:516, :]   # 供 Stage D Pointer 选兵 & 选目标
+register_emb = x[:, 516:520, :]   # 仅送这 4 个摘要进入 Stage B 跨帧记忆！`
+        },
+        {
+          id: "temp", num: "STAGE B", name: "4L 瓶颈时序 KV-Cache", shape: "(B, T, 4, 384)",
+          file: "common/models/blocks.py::BottleneckTemporalTransformer × 4",
+          precision: "BF16 SDPA + 浮点加性 Block-Causal 掩码 (0.0 / -1e9)",
+          params: "~7.1M (20.0%)",
+          inShape: "reg_seq(B, T=64, R=4, D=384) -> 展平 256 Tokens",
+          outShape: "temp_seq(B, T=64, R=4, D=384) + kv_cache(2, 4L, B, 6H, <=256, 64)",
+          why: "用 4-Register 瓶颈替代 Deep LSTM：训练时把 T=64 帧的 256 个 Register 一次并行送进 FlashAttention（吞吐拉满 13,932 sps，无任何循环串行）；在线推理时仅维护 4 个 Register 的滑动环状 KV-Cache，体积比缓存全 520 Token 压缩 128 倍（单环境 BF16 仅 1.5 MB），且逐帧推理与并行前向误差 atol < 1e-4。",
+          code: `# 块因果掩码: 同帧 4 个 Register 互相可见, 且只能看历史帧 0..t
+mask_val = torch.where(allowed, 0.0, -1e9)  # 浮点加性偏置修复 PyTorch MPS NaN
+out = F.scaled_dot_product_attention(q, k, v, attn_mask=mask_val)`
+        },
+        {
+          id: "moe2", num: "STAGE C-L2", name: "L2 策略软路由 MoE", shape: "(N, 4, 384)",
+          file: "common/models/moe.py::StrategyMoELayer",
+          precision: "Router 强制 FP32 (autocast=False) · Experts BF16",
+          params: "~6.1M 总 / ~2.1M 激活",
+          inShape: "temp_flat(N, 4, 384) + matchup_emb(N, 384)",
+          outShape: "moe_ctx(N, 4, 384) + balance_loss + z_loss + router_probs(N, 8)",
+          why: "借鉴 DeepSeek-MoE：1 个常驻 Shared Expert 兜底通用微操/采集，8 个 Routed Experts 按 step 级全局局势 [mean(h), matchup_emb] 经 FP32 Router 选出 Top-2 激活（开局/扩张/防快攻/多线/决战）。附加 0.01·balance_loss + 0.001·z_loss，实测 8×H100 路由归一化熵高达 H=0.99 零塌缩。",
+          code: `with torch.amp.autocast(enabled=False):  # Router 强制 FP32 防 RL 抖动
+    step_repr = cat([h.mean(dim=1), matchup_emb], dim=-1).float()
+    probs = F.softmax(F.linear(step_repr, router.weight.float()), dim=-1)
+topk_w, topk_idx = torch.topk(probs, k=2)   # 1 Shared + Top-2 Routed`
+        },
+        {
+          id: "moe1", num: "STAGE C-L1", name: "L1 确定性种族专家", shape: "(N, 4, 384)",
+          file: "common/models/moe.py::RaceConditionedExperts",
+          precision: "BF16 无分支 one_hot 分发（compile 零 graph break）",
+          params: "~2.7M 总 / ~0.9M 激活",
+          inShape: "moe_ctx(N, 4, 384) + self_race(N,) ∈ {0:Z, 1:T, 2:P}",
+          outShape: "policy_ctx(N, 4, 384)",
+          why: "把三族截然不同的宏观运营机制（虫卵注卵 / 矿骡附件 / 折跃加速）硬隔离到 3 个专属 SwiGLU 专家：无路由随机性、零 RL 震荡，且训练期用 branchless one_hot 避免 torch.compile 断图；上线 AI Arena 时调用 prune_for_race(r) 静态切除另两族权重，误差 atol=1e-6 完全无损瘦身！",
+          code: `race_oh = F.one_hot(self_race.long(), num_classes=3).to(h.dtype)
+for race_id, expert in enumerate(self.experts):
+    delta = delta + expert(h) * race_oh[:, race_id].view(-1, 1, 1)
+# 上线单族部署: model.prune_for_race(0) -> 直接删掉 T/P 两个专家!`
+        },
+        {
+          id: "dec", num: "STAGE D", name: "6 步自回归头 & 特权 Critic", shape: "6 Heads + V(s)",
+          file: "common/models/action_heads.py::AutoregressiveActionDecoder",
+          precision: "Logits / Mask / Categorical / Critic 100% FP32",
+          params: "~7.4M (含特权 Critic)",
+          inShape: "policy_ctx(N,4,384) + entity_emb(N,256,384) + spatial_emb(N,256,384) + 4 Masks",
+          outShape: "6 步联合动作 ActionSample + total_log_prob(FP32) + V_priv(FP32)",
+          why: "2 层 CrossAttnDecoderBlock 依次条件自回归生成 action_type(564) → delay(128) → queued(2) → selected_units(GRUCell Pointer Loop 最多 16 单位 + EOF) → target_unit(Pointer) → target_xy(16×16 粗格 + 4×4 细偏移)。非对称特权 Critic 仅训练期偷看无迷雾经济/战损，推理期直接剔除零开销。",
+          code: `ar_state = policy_ctx.mean(dim=1)
+# 1. action_type(564) -> 2. delay(128) -> 3. queued(2)
+# 4. selected_units: GRUCell Pointer Loop over 256 entities + <EOF>, 动态禁重选
+# 5. target_unit:    q_tgt · k_entity^T / sqrt(384)
+# 6. target_xy:      Coarse(16x16 dot) + Fine(MLP([h_xy, spatial_emb[c]]) -> 16)`
+        }
+      ];
+
       const DEEP_DIVE = {
         motivation: {
-          leftTitle: "💡 为什么要做「纯 Transformer + 双层 MoE + 纯端到端 RL」？",
-          leftIntro: "星际争霸 II 是公认最难的实时不完全信息博弈环境：单局 10~20 分钟、数千决策步、数百个单位、百万级组合动作空间。我们没有照搬 2019 年 AlphaStar 的异构架构，也没有走手写脚本路线，背后有 4 个硬核动机：",
-          leftList: [
-            "<b>1. 告别 ResNet + Scatter + LSTM，吃满 H100 Tensor Core 吞吐</b>：AlphaStar 依赖 CNN 下采样 + Scatter 投射 + 深层 LSTM，帧间串行导致 H100 利用率极低；我们改用 <b>ViT 4×4 Patch + 同源 2D Fourier 坐标 + Causal FlashAttention</b>，把整条 64 帧序列一次性送入 SDPA 并行算完，配合 Fused AdamW + BF16 实测 8×H100 已跑出 <b>13,932 steps/s</b> 满载吞吐（51.67 GB VRAM ×8，MoE H=0.99）。",
-            "<b>2. 同源 2D Fourier 位置编码替代 Scatter</b>：传统做法把每个单位的特征 Scatter 散射到 2D 网格上再卷，容易丢失重叠单位信息且慢；我们让 <b>256 个 ViT 地形 Patch</b> 和 <b>256 个 Raw 单位实体</b> 共享同一套连续 2D 正余弦频率编码 <code>(x, y)</code>，Self-Attention 天然感知任意两兵之间的精确欧氏距离与高地地形关系！",
-            "<b>3. 为什么用轻量双层 MoE 做全三族，而不是三个独立模型？</b>：星际三族的底层空间理解（地形、兵线、建筑学、视野）90% 相通，共享 6 层主干能白赚 <b>3× 跨种族数据迁移</b>；同时三族机制（注卵 / 矿骡 / 星空加速）与局势策略（开局 / 防快攻 / 多线 / 决战）天然解耦，交给 <b>L1 显式种族专家 + L2 Top-2 软路由 MoE</b>，既无跨族梯度打架，又能按参赛种族静态裁剪无损瘦身。",
-            "<b>4. 为什么坚持纯 RL League 而不是手写规则/脚本？</b>：本项目以技术探索为核心。手写微操或防快攻规则虽能短期提分，但上限被人类先验锁死；通过 <b>SL 打底 + PFSP 联盟自博弈 + 25% AI Arena 外部强 Bot 混编</b>，让神经网络自己涌现反制 12D、光炮、空投的能力。"
-          ],
-          rightTitle: "🧭 AlphaStar (2019) vs SC-MoE-Former (本项目)",
-          rightFormula: `异构旧路线 (2019): CNN + Scatter + LSTM  --> 串行难并行, 单族难迁移
-SC-MoE-Former (本项目, 35.50M 总参 / 29.75M 单步激活):
-  ├─ Tokenize   : Scalar(4) + ViT 4×4(256) + Entities(256) + Reg(4) = 520 tk
-  ├─ Perception : 6L Dense Pre-LN Transformer (RMSNorm + SwiGLU, 三族共享)
-  ├─ Memory     : 4-Register 4L Causal KV-Cache (训练并行 / 推理 O(1))
-  ├─ Routing    : L2 Strategy MoE (1 Shared + 8 Routed, Top-2)
-  │               + L1 Race Expert (Z / T / P 确定性路由, 上线可裁剪)
-  └─ Policy     : 6 步自回归指针 + 16×16 粗网格 / 4×4 细偏移`,
-          rightExtraHtml: `<table class="dd-table">
-            <thead><tr><th>维度</th><th>AlphaStar (2019)</th><th>SC-MoE-Former (SC-RL)</th></tr></thead>
-            <tbody>
-              <tr><td>空间 + 单位融合</td><td>ResNet + Scatter</td><td><b>ViT 4×4 + 同源 2D Fourier</b></td></tr>
-              <tr><td>时序记忆</td><td>Deep LSTM (串行)</td><td><b>4-Register KV-Cache (并行)</b></td></tr>
-              <tr><td>多族扩展</td><td>每族独立模型</td><td><b>共享感知 + L1/L2 双层 MoE</b></td></tr>
-              <tr><td>推理裁剪</td><td>整模型推理</td><td><b>prune_for_race() 无损裁剪</b></td></tr>
-            </tbody>
-          </table>`,
-          rightCalloutCls: "good",
-          rightCallout: "<b>一句话总结动机</b>：用最现代、对 H100 最友好的 <b>纯 Transformer 范式</b>，证明单台 8×H100 节点也能端到端训出全三族高水平星际 AI，并在 AI Arena 公开天梯真刀真枪检验！"
+          customFull: "arch_blueprint"
         },
-        data: {
-          leftTitle: "📦 数据怎么从原始录像变成 8×H100 的高吞吐训练批次？",
-          leftIntro: "星际录像解码最容易踩的三大坑是：<b>比赛录像含自定义 OBS Mod 导致 LaunchError: 7</b>、<b>多版本 CASC 覆盖</b>、以及<b>无头 Linux 缺 Battle.net `.s2ma` 缓存</b>。我们的统一脚本 <code>scripts/prepare_all_data.sh</code> 把全链路彻底打通：",
-          leftList: [
-            "<b>1. 暴雪官方零 Mod 大包（默认 <code>blizzard-3.16</code>）+ 32 核 MPQ 预检</b>：暴雪官方发布的 <code>3.16.1-Pack_1-fix.zip</code> 含 <b>~60,000 盘纯净天梯 1v1</b>（无比赛观测 Mod），通过 32 核 <code>mpyq</code> 并行读取元数据（<code>GameVersion / BaseBuild / MapTitle / Races</code>），8,000 盘体检仅需 ~20 秒；亦随时可切 <code>DATA_PRESET=sc2reset</code> 使用 2019 职业录像。",
-            "<b>2. 突破性解法 · Blizzard Classic Depot <code>.s2ma</code> 自动缓存器（近 100% 解码解锁）</b>：暴雪录像实际依赖的地图与平衡 Mod 句柄（<code>s2ma + region + sha256</code>）藏在 MPQ 的 <code>replay.details(.backup)</code> 与 <code>replay.initData(.backup)</code> 中。解码前自动批量提取去重并直连暴雪官方 CDN <code>https://{reg}-s2-depot.classic.blizzard.com/{hash}.s2ma</code> 写入共享 <code>/opt/StarCraftII/Battle.net/Cache</code>，并软链至所有 7 个隔离 SC2 版本的 <code>Battle.net/Cache</code> 与 <code>Battle.net\\Cache</code>，彻底告别 <code>Error during launch: 7</code> 与中韩文地图缺失！",
-            "<b>3. 7 版本隔离 CASC + 128 核并行提取与 LZ4 10× 压缩</b>：<code>3.16.1 + 4.8.2~4.10.0</code> 各自独立安装且自动 <code>chmod +x</code>，按 <code>BaseBuild</code> 路由双视角 <code>step_mul=8</code> 提取每帧张量（~150 KB → LZ4 后 <b>~15 KB/步</b>），32 场打包成 <code>shard_XXXXX.bin</code>。",
-            "<b>4. 1.6 TB RAM <code>/dev/shm</code> + Episode 级 90/10 Train/Val 零泄露切分</b>：<code>InRAMShardDataset</code> 按完整 Episode 确定性切分 90% 训练 / 10% 验证（同一局的任意窗口绝不同时出现在 Train 与 Val），并持久备份到 ByteNAS <code>data/shards_backup_316/</code> 实现容器重启秒级恢复。"
-          ],
-          rightTitle: "🗂️ 单帧特征张量预算与 .s2ma 自动缓存拓扑",
-          rightFormula: `暴雪官方 3.16.1-Pack_1 (~60,000 盘纯净天梯) / SC2ReSet 2019
-  │  ① mpyq 32核预检 + 扫描 details(.backup)/initData(.backup)
-  │  ② Classic Depot CDN 自动拉取 .s2ma -> 共享 Battle.net/Cache (软链 7 版本)
-  ▼
-RawSC2Extractor (envs/raw_extractor.py, 128 核并行 · 双视角 step_mul=8)
-  ├─ scalar        : fp32 [T, 64]         (256 B/步  · 矿/气/人口/科技)
-  ├─ spatial       : fp16 [T, 16, 64, 64] (128 KB/步 · 地形/菌毯/视野)
-  ├─ entities      : fp16 [T, 256, 36]    (18 KB/步  · 单位类型/血盾/xy)
-  ├─ legal_mask    : bool [T, 564]        (564 B/步  · 全族合法掩码)
-  ├─ action_targets: 6 头真值 (type/delay/queued/sel/tgt/xy)
-  ▼
-LZ4 shard_XXXXX.bin (~15 KB/步) -> /dev/shm <-> ByteNAS 备份
-  ▼
-Episode 级 90/10 切分 -> 8×H100 DDP DataLoader (B=16/卡, T=64, 13,932 sps)`,
-          rightExtraHtml: `<table class="dd-table">
-            <thead><tr><th>工程踩坑记录</th><th>真实根因</th><th>SC-RL 永久解法</th></tr></thead>
-            <tbody>
-              <tr><td><code>Error during launch: 7</code></td><td>比赛录像 / 3.16.1 依赖未缓存的 <code>.s2ma</code> 地图与平衡 Mod</td><td><b>提取 .backup 哈希直拉 Classic Depot CDN + 共享软链</b></td></tr>
-              <tr><td>多版本 SC2 互覆盖</td><td>不同小版本共用 <code>SC2Data/data.000</code></td><td><b>7 版本隔离目录 + 按 BaseBuild 自动路由</b></td></tr>
-              <tr><td>韩/中文图名缺失</td><td>本地英文 <code>.SC2Map</code> 无法匹配非英文标题</td><td><b>.s2ma 按内容 SHA-256 寻址，天然跨全语言</b></td></tr>
-              <tr><td>小数据集过拟合</td><td>378 轨迹跑 7,950 步 ≈ 89 epochs 死记硬背</td><td><b>切暴雪 60k 官方包 + Episode 级 90/10 Val 早停</b></td></tr>
-            </tbody>
-          </table>`,
-          rightCalloutCls: "good",
-          rightCallout: "<b>实机验证突破</b>：接入 Classic Depot `.s2ma` 自动缓存器后，原本 100% 报 <code>LaunchError: 7</code> 的暴雪官方 3.16.1 录像直接 <code>START_REPLAY + OBSERVE SUCCESS (units=179)</code>，解锁万级零 Mod 纯净天梯数据！"
+        fourier: {
+          customFull: "fourier_lab"
+        },
+        obs_mask: {
+          customFull: "obs_mask_lab"
+        },
+        control: {
+          customFull: "pointer_lab"
         },
         kvcache: {
           leftTitle: "⚡ 4-Register 瓶颈 KV-Cache：训练 100% 并行、推理 O(1) 延迟",
@@ -2104,95 +2234,74 @@ Episode 级 90/10 切分 -> 8×H100 DDP DataLoader (B=16/卡, T=64, 13,932 sps)`
             "<b>3. 块因果掩码（Block-Causal Mask）保证训练与推理数学等价</b>：训练时把 <code>T=64</code> 帧的 4 个 Register 展平为 256 Token，掩码允许<b>同帧 4 个 Register 互相可见</b>、且只能看 <code>0..t</code> 帧；线上 <code>step_online()</code> 每步把最新 4 个 Register 拼到环状缓存尾部，超长时滑窗淘汰最旧 4 个 Token。",
             "<b>4. 严格单测 + 数值陷阱修复</b>：<code>tests/test_sc_moe_former.py</code> 实测逐帧 KV-Cache 与整段并行前向最大误差 <code>atol &lt; 1e-4</code>；且我们显式改用<b>浮点加性偏置（0.0 / -1e9）</b>代替 bool mask，彻底修复 PyTorch MPS SDPA 的 NaN Bug。"
           ],
-          rightTitle: "🎛️ 交互模拟：拖动游戏步数 t，观察 64 帧滑动 KV-Cache & 显存压缩",
+          rightTitle: "🎛️ 交互实验室 #4：拖动游戏步数 t，观察 64 帧滑动 KV-Cache & 显存压缩",
           rightCustom: "kvcache_sim"
         },
-        control: {
-          leftTitle: "🎮 模型怎么精准操控每一个星际单位？6 步自回归解码全拆解",
-          leftIntro: "我们采用星际 Raw Unit API（而非模拟鼠标像素框选），把一次完整的星际操作拆解为 <b>6 步条件自回归决策链</b>：每一步采样出的动作都会投影回隐状态 <code>h_i = h_{i-1} + Emb(a_i)</code>，让后续步骤精准知道前面选了什么技能、挑了哪些兵。",
+        data: {
+          leftTitle: "📦 大规模数据链路：99.87% 解码突破 + 15× LZ4 内存压缩",
+          leftIntro: "在 8×H100 + 188 核集群上把 3,000~60,000 盘星际录像高效喂进显存，我们实战踩平了四个最致命的工程深坑（全部已实测闭环）：",
           leftList: [
-            "<b>Step 1 · action_type (564 维分区 + FP32 硬掩码)</b>：动作空间按种族严格分区（见右表）。推理与训练均在 FP32 下对非本族及当前不可用技能加 <code>-1e9</code>，单测验证<b>跨种族非法动作概率严格为 0.000000</b>。",
-            "<b>Step 2 · delay (16 档) &amp; Step 3 · queued (Shift 队列)</b>：动态决定下一条指令隔 1~16 帧发出（闲时省 APM、接战时 1~2 帧高频拉扯）以及是否按住 Shift 追加队列（如农民建完房子自动回矿）。",
-            "<b>Step 4 · selected_units（变长 Pointer Attention，最多 K=8 + EOF）</b>：解码器用查询向量与 256 个单位 Token 做缩放点积注意力 <code>q·k_i / √d</code>，逐个「指认」要操作的真实单位，并自动屏蔽已选单位，直到点中 <code>&lt;EOF&gt;</code> 停止符。",
-            "<b>Step 5 · target_unit（目标单位 Pointer）</b>：若技能指向具体单位（注卵→基地、飞蛇拉→巨像、集火→坦克），再用 Pointer Attention 直接锁定敌我单位的真实 <code>unit_tag</code>。",
-            "<b>Step 6 · target_xy（16×16 粗网格 + 4×4 细偏移，零反卷积）</b>：先在 256 个 ViT 空间 Patch 上点积选出粗坐标 <code>(cx, cy) ∈ [0..15]²</code>，再用轻量线性头预测 Patch 内细偏移 <code>(fx, fy) ∈ [0..3]²</code>，合成 <code>tx = cx·4 + fx</code>，最后线性映射回星际世界坐标 <code>(world_x, world_y)</code>。"
+            "<b>1. 暴雪官方零 Mod 3.16.1-Pack_1 + Classic Depot `.s2ma` 自动缓存器（实测 99.87% 解码率！）</b>：暴雪官方包自带 ~60,000 盘纯净天梯 1v1，其地图与平衡 Mod 句柄（<code>s2ma + region + sha256</code>）藏在 <code>replay.details.backup</code> / <code>replay.initData.backup</code> 中。<code>scripts/prepare_dataset.py</code> 启动前自动批量拉取 <code>https://{reg}-s2-depot.classic.blizzard.com/{hash}.s2ma</code> 并软链所有隔离 SC2 版本，<b>3,000 盘双视角实测解出 5,992 / 6,000 轨（8,324,922 步 / 56.47 GB），0 missing_map、0 LaunchError: 7</b>！",
+            "<b>2. 统一持久化 NAS 根目录（<code>SC_RL_STORAGE</code>，零 `/opt` 依赖）</b>：SC2 二进制、官方图包、<code>.s2ma</code> 缓存、原始录像与分片备份全部落在持久化 ByteNAS（默认 <code>&lt;repo&gt;/data</code>），容器重启自动秒级恢复进 <code>/dev/shm</code>。",
+            "<b>3. 为什么必须用 Chunk 级 LZ4 压缩常驻内存（1.25 TB → 60 GB，直降 15×）？</b>：56.47 GB 压缩分片全量解压成未压缩 NumPy 高达 <b>1.25 TB</b>（实测直接触发容器 OOM `SIGKILL -9`）。改用 <b>64 步 Chunk 级 LZ4 压缩驻留 RAM</b> 后，8 卡总内存直降到 <b>~60 GB（仅 ~7.5 GB/卡）</b>；LZ4 单核解压高达 3~4 GB/s，6 个 DataLoader 线程在线解压单块仅需 <b>~2.5 ms</b>，8×H100 满载零掉速！",
+            "<b>4. 8 线程并行加载 + Rank 0 单次遍历同时切分 Train/Val</b>：每卡启用 <code>ThreadPoolExecutor(8)</code>（全机 64 核并发）加载分片，Rank 0 一次遍历同时按完整 Episode 切出 90% Train + 10% 盲测 Val（杜绝同局相邻帧泄露，且 8 卡同秒加载完零 NCCL 超时），配合 30 分钟 NCCL 超时保护。"
           ],
-          rightTitle: "📡 564 维动作分区表 & 原生 SC2 Raw 协议输出",
-          rightFormula: `# SC-MoE-Former 6 步输出 -> s2clientprotocol ActionRawUnitCommand
-ActionRawUnitCommand {
-  ability_id: 3674               # Step 1: Effect_InjectLarva / Attack_pt
-  unit_tags:  [0x104a, 0x104b]   # Step 4: Pointer 选中的真实 unit_tag 列表
-  target_unit_tag: 0x0812        # Step 5: Pointer 锁定的目标单位 (或空)
-  target_world_space_pos: {      # Step 6: tx = cx*4 + fx, ty = cy*4 + fy
-    x: ((tx + 0.5) / 64.0) * map_w
-    y: ((ty + 0.5) / 64.0) * map_h
-  }
-  queue_command: false           # Step 3: Shift 队列标志
-}`,
+          rightTitle: "🗂️ 真实特征张量预算 & 实战工程踩坑总表",
+          rightFormula: `暴雪官方 3.16.1-Pack_1 (3,000 盘实测 -> 5,992/6,000 轨 = 99.87%!)
+  │  ① mpyq 32核预检 + 提取 details(.backup)/initData(.backup) .s2ma 句柄
+  │  ② Classic Depot CDN 并发拉取 .s2ma -> NAS 共享 Battle.net/Cache
+  ▼
+RawSC2Extractor (envs/raw_extractor.py, 128 核并行 · 双视角 step_mul=8)
+  ├─ scalar        : fp16 [T, 128]        (256 B/步  · 矿/气/人口/累计侦察)
+  ├─ spatial       : fp16 [T, 24, 64, 64] (196 KB/步 · 7密度+7官方小地图层)
+  ├─ entities      : fp16 [T, 256, 64]    (32 KB/步  · 22精确属性+32哈希类型)
+  ├─ entity_xy     : fp16 [T, 256, 2]     (1 KB/步   · 连续归一化坐标 [0,1]²)
+  ├─ 4 Hard Masks  : bool (564 + 256 + 256 + 256 维合法动作/实体掩码)
+  ▼
+LZ4 整局分片 (56.47 GB, ~22× 压缩) -> NAS 持久化 <-> /dev/shm
+  ▼
+InRAMShardDataset (8线程并行切 T=64 Chunk LZ4 -> 仅 7.5 GB/卡, 2.5ms 解压)`,
           rightExtraHtml: `<table class="dd-table">
-            <thead><tr><th>动作 ID 区间</th><th>所属阵营</th><th>典型技能示例</th><th>非本族时状态</th></tr></thead>
+            <thead><tr><th>真实踩坑现场</th><th>根因分析</th><th>SC-RL 永久工程解法</th></tr></thead>
             <tbody>
-              <tr><td><code>0 .. 63</code></td><td>通用 Shared (64)</td><td>No-Op / Move / Attack / Patrol / Hold</td><td>始终开放</td></tr>
-              <tr><td><code>64 .. 229</code></td><td>🟣 Zerg (166)</td><td>注卵 / 铺菌毯 / 变毒爆 / 飞蛇拉</td><td>非虫族 <code>-1e9</code></td></tr>
-              <tr><td><code>230 .. 397</code></td><td>🔵 Terran (168)</td><td>砸矿骡 / 兴奋剂 / 架坦克 / 空投</td><td>非人族 <code>-1e9</code></td></tr>
-              <tr><td><code>398 .. 563</code></td><td>🟡 Protoss (166)</td><td>折跃刷兵 / 星空加速 / 闪现 / 闪电</td><td>非神族 <code>-1e9</code></td></tr>
+              <tr><td><code>LaunchError: 7</code></td><td>3.16.1 / 比赛录像依赖未缓存的 <code>.s2ma</code> 地图与平衡 Mod</td><td><b>扫描 .backup 哈希直拉 Classic Depot CDN → 解码率 99.87%</b></td></tr>
+              <tr><td>Rank 0 <code>SIGKILL (-9)</code></td><td>56.47 GB 全量解压膨胀为 1.25 TB 打爆容器内存</td><td><b>T=64 Chunk 级 LZ4 常驻内存（1.25 TB → 60 GB）</b></td></tr>
+              <tr><td>Rank 5 10 分钟 NCCL 超时</td><td>单线程压块 11 分钟 + Rank 0 重复扫全量分片切 Val</td><td><b>8 线程并行加载 + Rank 0 单次遍历同产 Train/Val + 30m 超时</b></td></tr>
+              <tr><td>容器重启 <code>/opt</code> 清空</td><td>SC2 客户端与缓存装在临时根分区</td><td><b>统一持久化 <code>SC_RL_STORAGE</code> 落在 ByteNAS</b></td></tr>
             </tbody>
           </table>`,
           rightCalloutCls: "good",
-          rightCallout: "<b>为什么这套动作头特别适合高难微操？</b>：因为 <b>Pointer Attention 直接作用于 Raw 单位列表</b>，哪怕 40 条小狗和毒爆混在一起，模型也能单帧把 6 个毒爆和 1 只飞蛇精准分拣出来分别操作，彻底摆脱屏幕像素遮挡！"
+          rightCallout: "<b>真实里程碑数据</b>：3,000 盘零 Mod 官方天梯局在 128 核上解出 <b>5,992 条全三族轨迹（Z:2,138 / T:2,361 / P:1,493 · 832 万步 · 56.47 GB）</b>，现已永久保存在 ByteNAS！"
         },
         update: {
-          leftTitle: "🔄 模型怎么更新？从 Phase 1 稳定模仿到 Phase 2 强化自博弈",
-          leftIntro: "星际 RL 训练最怕两件事：一是 <b>SL 阶段多头 Loss 尺度失衡或 MoE 路由塌缩</b>；二是 <b>RL 阶段策略剧烈漂移把好不容易学会的运营全忘光</b>。我们分两阶段做了精细的数值稳态设计：",
+          leftTitle: "🔄 模型怎么稳态更新？从 Phase 1 满载 SL 到 Phase 2 强化自博弈",
+          leftIntro: "星际 RL 训练最怕两件事：一是 <b>SL 阶段多头 Loss 尺度失衡、小数据过拟合或 MoE 路由塌缩</b>；二是 <b>RL 阶段策略剧烈漂移把好不容易学会的运营全忘光</b>。我们分两阶段做了精细的数值稳态设计：",
           leftList: [
-            "<b>Phase 1 · 8×H100 DDP 全三族监督学习 (<code>algos/sl_train.py</code>)</b>：<code>torchrun</code> 8 卡数据并行 + <b>BF16 前向 + Fused AdamW + FP32 Loss/Mask</b>（实测 <b>13,932 steps/s · 51.67 GB VRAM ×8 · MoE H=0.99</b>）；内置 <b>Episode 级 90/10 留出验证集</b>，每 <code>eval_interval</code> 步评估 <code>val_loss</code> 驱动保存 <code>best.pt</code>，连续无提升触发 <code>dist.broadcast</code> 全卡同步早停，彻底避免小数据死记硬背。",
+            "<b>Phase 1 · 8×H100 DDP 全三族监督学习 (<code>algos/sl_train.py</code>)</b>：<code>torchrun</code> 8 卡数据并行 + <b>BF16 前向 + Fused AdamW + FP32 Loss/Mask</b>（实测 <b>13,932 steps/s · 51.67 GB VRAM ×8 · MoE H=0.99</b>）；每 500 步评估 90/10 Episode 盲测验证集 <code>val_loss</code>，默认跑满完整 Cosine 衰减周期（<code>EARLY_STOP_PATIENCE=0</code>）并持续将 <code>val_loss</code> 全局最低的权重锁存为 <code>checkpoints/sl/best.pt</code>。",
             "<b>Phase 2 · 异步 Actor-Learner 架构 (<code>algos/rl_league_train.py</code>)</b>：160 核 CPU 无头 SC2 并发采样 → GPU 0–1 批量推理生成轨迹 → ZMQ 队列 → GPU 2–7 DDP Learner 异步消费更新，采样与训练 100% 解耦。",
-            "<b>核心 RL 更新公式（全 FP32 计算，<code>algos/rl_losses.py</code>）</b>：<b>V-trace</b>（重要性截断 ρ̄=1.0, c̄=1.0）修正异步策略滞后；<b>UPGO</b> 仅在真实回报优于价值基线时向上回溯，保住偶然打出的神级微操；<b>TD(λ=0.95)</b> 训练非对称特权 Critic；<b>KL-to-SL</b> 把策略拉在人类运营流形附近防崩塌。",
+            "<b>核心 RL 更新公式（全 FP32 计算，<code>algos/rl_losses.py</code>）</b>：<b>V-trace</b>（重要性截断 ρ̄=1.0, c̄=1.0）修正异步策略滞后；<b>UPGO</b> 仅在真实回报优于价值基线时向上回溯，保住偶然打出的神级微操；<b>TD(λ=0.95)</b> 训练非对称特权 Critic；<b>k3 无偏非负 KL-to-SL</b> <code>(r - 1) - log(r)</code> 把策略锚定在人类运营流形附近防崩塌。",
             "<b>MoE 进 RL 的三大防崩塌护栏</b>：① RL 前 <b>1,000 次更新冻结 L2 Router</b>，等价值网络校准完再解冻；② Router 独立参数组，学习率恒为骨干的 <b>0.1×</b>；③ Router 门控全程强制 FP32 精度 + 梯度裁剪 <code>max_norm=1.0</code>。"
           ],
-          rightTitle: "📐 Phase 1 & Phase 2 核心数学公式与超参",
-          rightFormula: `# Phase 1 (SL — 8xH100 DDP BF16):
-L_SL = Σ_k (w_k · CE_k) + 0.01 · N·Σ(f_i·P_i) + 0.001 · mean((logΣe^{z_i})²)
+          rightTitle: "📐 Phase 1 & Phase 2 核心数学公式与源码对应",
+          rightFormula: `# Phase 1 (SL — 8xH100 DDP BF16 + FP32 Mask/Loss):
+L_SL = Σ_{k=1..6} (w_k · CE_k)
+     + 0.01 · N · Σ_i(f_i · P_i)            # Switch Load-Balance Loss
+     + 0.001 · mean((log Σ_i e^{z_i})²)     # Router Z-Loss (防 Logit 漂移)
 
-# Phase 2 (PFSP League RL — 全 FP32):
-ρ_t = min(1.0, π(a_t|s_t) / μ(a_t|s_t)),   c_t = min(1.0, π / μ)
+# Phase 2 (PFSP League RL — 全 FP32, algos/rl_losses.py):
+ρ_t = min(1.0, π(a_t|s_t) / μ(a_t|s_t)),    c_t = min(1.0, π / μ)
 v_s = V(x_s) + Σ_{t≥s} γ^{t-s} (Π c_i) · ρ_t (r_t + γ V(x_{t+1}) - V(x_t))
+KL_k3(π || π_SL) = mean( (π_SL/π - 1) - log(π_SL/π) )  >= 0  # 无偏非负
 
 L_RL = L_vtrace_pg + 0.5 · L_upgo
      + 0.5 · || V_priv(x_t) - G_t^{TD(λ=0.95)} ||²
-     + β_kl · KL(π_θ || π_SL_frozen) - 0.003 · H(π_θ)
+     + β_kl · KL_k3(π_θ || π_SL_frozen) - 0.003 · H(π_θ)
      + 0.01 · L_moe_balance + 0.001 · L_router_z`,
           rightCalloutCls: "warn",
-          rightCallout: "<b>为什么要用「非对称特权 Critic」？</b>：训练时价值网络 <code>V_privileged</code> 可以偷看<b>无战争迷雾的敌方真实经济、科技树与兵力</b>，把价值估计方差降低 3~5 倍、大幅加速策略梯度收敛；而策略网络 <code>π_θ</code> 严格遵守战争迷雾，线上部署时直接丢弃 Critic，零作弊且推理零开销！"
+          rightCallout: "<b>为什么要用「非对称特权 Critic」？</b>：训练时价值网络 <code>V_privileged</code> 额外输入 <code>privileged_state (128维)</code>（含无迷雾的采集率、累计击杀单位/建筑价值、双方经济科技差），把价值估计方差降低 3~5 倍；而策略网络 <code>π_θ</code> 严格遵守战争迷雾，部署时直接丢弃 Critic，零作弊且推理零开销！"
         },
         reward: {
-          leftTitle: "🏆 怎么给 Reward？坚持「稀疏胜负为主 + 极轻前期引导 + 零奖励黑客」",
-          leftIntro: "星际争霸最忌讳拍脑袋写一堆稠密加分规则（例如「杀一个兵 +0.01、采 100 矿 +0.005」），因为 RL 极擅长钻空子（Reward Hacking）。我们的设计原则非常克制：",
-          leftList: [
-            "<b>1. 核心主信号：纯终局胜负 Reward (+1 / -1 / 0)</b>：赢局终帧 <code>+1.0</code>、败局 <code>-1.0</code>、平局 <code>0.0</code>，配高折扣因子 <code>γ = 0.999</code>（经过 2,000 决策步 / ~12 分钟后仍有 <code>0.999^{2000} ≈ 0.135</code> 的信用分配权重！），让开局 2 分钟的运营失误也能准确回传到终局败因。",
-            "<b>2. 为什么纯稀疏奖励不会「学不动」？</b>：因为我们不是从随机乱点起步！Phase 1 监督学习已赋予模型钻石级开局、暴兵与交战先验，进入 RL 第一局就能打出完整的攻防对抗，<b>每一局都有清晰的正负胜负信号</b>。",
-            "<b>3. 极轻前期塑形 + 自动衰减归零</b>：仅在 RL 早期叠加小权重 <b>KL-to-SL 锚定（β_kl: 0.05 → 0.005）</b> 与极轻科技/扩张里程碑引导，防止早期探索发呆；中后期平滑归零，100% 纯胜率优化。",
-            "<b>4. 用 PFSP 强敌课程替代手写 Reward</b>：与其人工写「防快攻加分」，不如通过 <b>PFSP 优先级抽样 <code>f(p) = (1 - p)²</code></b> 把 25% 开源 AI Arena 强 Bot 和专攻漏洞的 Exploiter 放进对手池——打输就是实打实的 <code>-1</code>，逼出最真实的硬核应对！"
-          ],
-          rightTitle: "⚖️ 避坑实录：星际常见 3 大 Reward Hacking 陷阱",
-          rightFormula: `终局主奖励 (全程主导, γ = 0.999):
-  Victory -> +1.0   |   Defeat -> -1.0   |   Tie -> 0.0
-  信用分配视野: 0.999^{2000 steps} ≈ 0.135 (覆盖完整 12 分钟对局!)
-
-辅助稳定项:
-  ├─ KL-to-SL : β_kl 0.05 -> 0.005 (防忘掉基本运营)
-  ├─ 熵正则   : -0.003 · H(π)      (保持战术探索多样性)
-  └─ PFSP 权重: hard=(1-p)² | var=p(1-p) | 25% 外部开源强 Bot`,
-          rightExtraHtml: `<table class="dd-table">
-            <thead><tr><th>常见错误稠密奖励</th><th>AI 钻空子行为 (Reward Hacking)</th><th>SC-RL 解法</th></tr></thead>
-            <tbody>
-              <tr><td>采矿/造农民加分</td><td>疯狂造 120 农民屯矿不造兵，高分输掉比赛</td><td><b>不给资源加分，只看终局胜负</b></td></tr>
-              <tr><td>击杀敌方单位加分</td><td>用高价值兵种无脑换廉价小狗刷击杀分</td><td><b>战损自然反映在最终胜负上</b></td></tr>
-              <tr><td>存活时间越长越加分</td><td>全图藏建筑拖垃圾时间，拒绝进攻</td><td><b>平局 0 分 + 进攻赢局 +1 分</b></td></tr>
-            </tbody>
-          </table>`,
-          rightCalloutCls: "good",
-          rightCallout: "<b>设计哲学</b>：把「教 AI 怎么玩」交给 <b>SL 人类先验 + PFSP 强敌课程 + 特权 Critic</b>，而把 Reward 保持得像水晶一样干净——赢 +1、输 -1，彻底杜绝奖励黑客。"
+          customFull: "reward_lab"
         },
         inference: {
           leftTitle: "🚀 怎么在线推理？训练端 H100 批推理 vs 天梯端单族毫秒 CPU 部署",
@@ -2228,8 +2337,813 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
       };
 
       let activeDD = "motivation";
+      let activeArchStage = 0;
+
+      // --- Lab State: Fourier 2D ---
+      let fourierQ = { x: 0.34, y: 0.58 };
+      let fourierBands = 16;
+      let fourierShowPatches = true;
+
+      // --- Lab State: Obs & Mask ---
+      let obsChannel = "composite";
+      let obsRace = 0;
+      let obsShowGrid = true;
+      let obsSelPatch = { cx: 4, cy: 11 };
+
+      // --- Lab State: GRU Pointer Loop ---
+      let ptrScenario = "baneling";
+      let ptrStep = 0;
+
+      // --- Lab State: KV-Cache ---
       let kvSimFrame = 72;
       let kvSimMode = "infer";
+
+      // --- Lab State: Reward Shaping ---
+      let rewGamma = 0.9990;
+      let rewRecipe = "pbrs";
+      let rewAlpha = 0.15;
+
+      // Helper 1: Full-Blueprint Architecture Tensor Flow Inspector
+      function renderArchBlueprint(body) {
+        const st = ARCH_STAGES[activeArchStage];
+        body.innerHTML = `
+          <div class="dd-grid wide-lab">
+            <div class="dd-card">
+              <h3>🏛️ SC-MoE-Former 端到端全链路张量全景（点击任意阶段解剖真实源码、张量维度与精度边界）</h3>
+              <p>告别 2019 年 AlphaStar 的「ResNet + Scatter + Deep LSTM」异构缝合架构。点击下面 <b>6 个真实计算阶段</b>，查看 <code>B=16, T=64 (N=B×T=1024)</code> 在 8×H100 上的完整张量变换、BF16/FP32 精度隔离边界与参数量拆解：</p>
+              <div class="dd-stage-chain" id="archStageChain">
+                ${ARCH_STAGES.map((s, idx) => `
+                  <button class="dd-stage-node ${idx === activeArchStage ? "active" : ""}" data-st="${idx}">
+                    <div class="sn-num">${s.num}</div>
+                    <div class="sn-name">${s.name}</div>
+                    <div class="sn-shape">${s.shape}</div>
+                  </button>
+                `).join("")}
+              </div>
+              <div class="dd-split">
+                <div class="dd-lab-shell" style="margin-top:0">
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+                    <span style="font-size:16px;font-weight:800;color:#fff">${st.num} · ${st.name}</span>
+                    <span class="dd-code-pill">${st.file}</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px">
+                    <div class="mini-stat"><div class="k">参数量占比 (Base 35.50M)</div><div class="v" style="font-size:14px;color:#7dd3fc">${st.params}</div></div>
+                    <div class="mini-stat"><div class="k">数值精度策略</div><div class="v" style="font-size:12.5px;color:#4ade80">${st.precision}</div></div>
+                  </div>
+                  <div class="dd-formula" style="margin:10px 0">输入张量: ${st.inShape}
+输出张量: ${st.outShape}</div>
+                  <p style="font-size:14px;margin:10px 0 0;color:#e2e8f0"><b>设计动机与核心机制</b>：${st.why}</p>
+                </div>
+                <div class="dd-lab-shell" style="margin-top:0">
+                  <div style="font-size:13px;font-weight:800;color:#7dd3fc;margin-bottom:8px">💻 对应真实 PyTorch 前向核心代码</div>
+                  <div class="dd-formula" style="margin:0 0 12px">${st.code}</div>
+                  <table class="dd-table">
+                    <thead><tr><th>架构维度</th><th>AlphaStar (2019)</th><th>SC-MoE-Former (SC-RL)</th></tr></thead>
+                    <tbody>
+                      <tr><td>空间 + 单位融合</td><td>ResNet + Scatter 散射</td><td><b>ViT 4×4 + 同源 2D Fourier</b></td></tr>
+                      <tr><td>时序记忆</td><td>Deep LSTM (帧间串行)</td><td><b>4-Register KV-Cache (100% 并行)</b></td></tr>
+                      <tr><td>多族架构</td><td>每族独立训练 3 套模型</td><td><b>共享 6L 感知 + L1/L2 双层 MoE</b></td></tr>
+                      <tr><td>8×H100 实测吞吐</td><td>受 LSTM 串行限制</td><td><b>13,932 steps/s · MoE H=0.99</b></td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        body.querySelectorAll("[data-st]").forEach(btn => {
+          btn.onclick = () => { activeArchStage = Number(btn.dataset.st); renderArchBlueprint(body); };
+        });
+      }
+
+      // Helper 2: Interactive 2D Fourier Positional Encoding Lab
+      function renderFourierLab(body) {
+        body.innerHTML = `
+          <div class="dd-grid wide-lab">
+            <div class="dd-card">
+              <h3>🌊 同源 2D Fourier 位置编码：为什么 Transformer 不靠 Scatter 也能精确感知距离与高地？</h3>
+              <p>源码见 <span class="dd-code-pill">common/models/embeddings.py::Fourier2DPosEncoder</span>。星际争霸最大的感知难题是<b>「256 个规则小地图 Patch」和「256 个任意连续坐标的单位」属于两种完全不同的坐标系</b>。AlphaStar (2019) 的做法是把单位特征 <code>Scatter</code> 散射进 2D 网格再用 ResNet 卷积，这有两个硬伤：① 多个单位挤在同格（如 8 条小狗包夹 1 辆坦克）时信息互相覆盖；② 离散网格丢失亚格子级走位精度且 CUDA Scatter 慢。</p>
+              <div class="dd-split">
+                <div>
+                  <ul class="dd-list">
+                    <li><b>1. 6 个倍频程的 16 组对数频率带（FP32 精确计算）</b>：源码定义 <code>freqs = 2.0 ** linspace(0.0, 6.0, 16) * π</code>，频率覆盖 <code>1π → 64π</code>。低频（<code>1π~4π</code>）编码全图宏观方位（主矿 vs 敌方三矿），高频（<code>16π~64π</code>）精确分辨 <b>1/64 格（亚格子级）</b>的毒爆/拉扯微操距离！</li>
+                    <li><b>2. 精确 66 维输入 → MLP 升维至 384</b>：对归一化连续坐标 <code>(x, y) ∈ [0, 1]²</code> 拼接 <code>[x, y, sin(x·f_0..15), sin(y·f_0..15), cos(x·f_0..15), cos(y·f_0..15)]</code>（共 <code>2 + 4×16 = 66</code> 维），过 <code>Linear(66→384) → SiLU → Linear(384→384)</code>。</li>
+                    <li><b>3. 为什么 Self-Attention 点积天然“懂距离”？（三角恒等式核心魔力）</b>：两个点 <code>p1=(x1,y1)</code> 和 <code>p2=(x2,y2)</code> 的 Fourier 向量内积满足 <code>sin(f x1)sin(f x2) + cos(f x1)cos(f x2) = cos(f(x1 - x2))</code>！把 16 个频率叠加起来，<b>内积只依赖相对位移 <code>(Δx, Δy)</code>，在 <code>Δ=0</code> 处形成尖锐的径向聚焦峰</b>——这就是「平移不变的连续空间注意力核」！</li>
+                    <li><b>4. ViT Patch 与 Raw Entity 共享同一个 <code>self.pos_2d</code> 实例</b>：ViT 4×4 Patch 中心 <code>((gx+0.5)/16, (gy+0.5)/16)</code> 与单位坐标 <code>(u.pos.x/map_w, u.pos.y/map_h)</code> 经过<b>完全相同的权重</b>。即便 12 条小狗重叠在同一个坐标点，它们依然保留各自独立的 12 个 Entity Token，零信息覆盖！</li>
+                  </ul>
+                  <div class="dd-formula" style="margin-top:14px"># common/models/embeddings.py (真实源码)
+freqs  = (2.0 ** torch.linspace(0.0, 6.0, 16)) * math.pi  # 1π .. 64π (6 octaves)
+angles = xy.float().unsqueeze(-1) * freqs                 # (..., 2, 16) in FP32
+feat   = cat([xy.float(), sin(angles).flatten(-2), cos(angles).flatten(-2)], -1) # 66d
+pos    = Linear(384, 384)(SiLU()(Linear(66, 384)(feat)))  # ViT & Entity 共享！</div>
+                </div>
+                <div>
+                  <div class="dd-lab-shell" style="margin-top:0">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+                      <span style="font-weight:800;font-size:14.5px;color:#fff">🧪 交互实验室 #1：2D Fourier 空间核热力场 & 66 维频谱</span>
+                      <label style="font-size:12px;color:#94a3b8;cursor:pointer"><input type="checkbox" id="fPatchToggle" ${fourierShowPatches ? "checked" : ""}/> 显示 ViT 4×4 Patch 中心</label>
+                    </div>
+                    <p style="font-size:12.5px;margin:0 0 10px;color:#94a3b8"><b>在下方地图任意点击或拖动</b>移动查询单位 <code>Q(x₀, y₀)</code>，并拖动「频率带数」滑块，亲眼观察 <code>Σ cos(f_k Δx) + cos(f_k Δy)</code> 如何从模糊全局聚焦成亚格子级精准定位峰！</p>
+                    <div class="slider-group" style="margin-bottom:10px">
+                      <div class="slider-lbl"><span>激活频率带数 <code>num_bands</code>（1=仅低频宏观 · 16=完整 SC-RL 6 倍频程）</span><span id="fBandLbl" style="color:#38bdf8">${fourierBands} bands (max ${(Math.pow(2, 6 * (fourierBands - 1) / 15)).toFixed(1)}π)</span></div>
+                      <input type="range" id="fBandSlider" min="1" max="16" value="${fourierBands}" />
+                    </div>
+                    <canvas id="fourierMapCanvas" class="dd-lab-canvas" width="460" height="320"></canvas>
+                    <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin:10px 0 4px">📊 当前坐标的 66 维 Fourier 编码实时频谱（raw x,y + 16×sin + 16×cos）</div>
+                    <canvas id="fourierSpecCanvas" class="dd-lab-canvas" width="460" height="92" style="cursor:default"></canvas>
+                    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px" id="fourierReadout"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        const mapC = document.getElementById("fourierMapCanvas");
+        const mCtx = mapC.getContext("2d");
+        const specC = document.getElementById("fourierSpecCanvas");
+        const sCtx = specC.getContext("2d");
+
+        const refUnits = [
+          { name: "己方毒爆 A (同格重叠)", x: 0.36, y: 0.56, color: "#4ade80" },
+          { name: "己方毒爆 B (同格重叠)", x: 0.37, y: 0.55, color: "#22c55e" },
+          { name: "敌方巨像 Target", x: 0.68, y: 0.34, color: "#f87171" },
+          { name: "敌方高地坦克", x: 0.78, y: 0.72, color: "#fb923c" }
+        ];
+
+        function getFreqs(n) {
+          const arr = [];
+          for (let k = 0; k < n; k++) {
+            const exp = n === 1 ? 0 : (6.0 * k) / 15.0;
+            arr.push(Math.pow(2, exp) * Math.PI);
+          }
+          return arr;
+        }
+        function kernelSim(x1, y1, x2, y2, freqs) {
+          let sum = 0;
+          for (let i = 0; i < freqs.length; i++) {
+            const f = freqs[i];
+            sum += Math.cos(f * (x1 - x2)) + Math.cos(f * (y1 - y2));
+          }
+          return sum / (2 * freqs.length); // [-1, 1]
+        }
+
+        function drawFourier() {
+          const freqs = getFreqs(fourierBands);
+          const W = mapC.width, H = mapC.height;
+          const cols = 64, rows = 44;
+          const cw = W / cols, ch = H / rows;
+          mCtx.clearRect(0, 0, W, H);
+          for (let r = 0; r < rows; r++) {
+            const ny = (r + 0.5) / rows;
+            for (let c = 0; c < cols; c++) {
+              const nx = (c + 0.5) / cols;
+              const sim = kernelSim(nx, ny, fourierQ.x, fourierQ.y, freqs);
+              const t = Math.max(0, Math.min(1, (sim + 0.25) / 1.25));
+              const R = Math.round(8 + t * t * 235);
+              const G = Math.round(16 + Math.pow(t, 1.3) * 160);
+              const B = Math.round(38 + (1 - Math.abs(t - 0.55)) * 185);
+              mCtx.fillStyle = `rgb(${R},${G},${B})`;
+              mCtx.fillRect(c * cw, r * ch, Math.ceil(cw), Math.ceil(ch));
+            }
+          }
+          // ViT 4x4 patch centers (16x16 grid)
+          if (fourierShowPatches) {
+            mCtx.strokeStyle = "rgba(255,255,255,0.12)";
+            mCtx.lineWidth = 0.8;
+            for (let g = 1; g < 16; g++) {
+              mCtx.beginPath(); mCtx.moveTo((g / 16) * W, 0); mCtx.lineTo((g / 16) * W, H); mCtx.stroke();
+              mCtx.beginPath(); mCtx.moveTo(0, (g / 16) * H); mCtx.lineTo(W, (g / 16) * H); mCtx.stroke();
+            }
+            const gx = Math.min(15, Math.floor(fourierQ.x * 16));
+            const gy = Math.min(15, Math.floor(fourierQ.y * 16));
+            mCtx.strokeStyle = "#fde047";
+            mCtx.lineWidth = 2;
+            mCtx.strokeRect((gx / 16) * W, (gy / 16) * H, W / 16, H / 16);
+          }
+          // Reference units
+          refUnits.forEach(u => {
+            const px = u.x * W, py = u.y * H;
+            mCtx.fillStyle = u.color;
+            mCtx.beginPath(); mCtx.arc(px, py, 5.2, 0, Math.PI * 2); mCtx.fill();
+            mCtx.strokeStyle = "#020617"; mCtx.lineWidth = 1.5; mCtx.stroke();
+          });
+          // Query unit
+          const qx = fourierQ.x * W, qy = fourierQ.y * H;
+          mCtx.strokeStyle = "#fff"; mCtx.lineWidth = 2.4;
+          mCtx.beginPath(); mCtx.arc(qx, qy, 9, 0, Math.PI * 2); mCtx.stroke();
+          mCtx.fillStyle = "#38bdf8";
+          mCtx.beginPath(); mCtx.arc(qx, qy, 4.5, 0, Math.PI * 2); mCtx.fill();
+          mCtx.fillStyle = "#fff";
+          mCtx.font = "700 11px ui-monospace, monospace";
+          mCtx.fillText(`Q(${fourierQ.x.toFixed(2)}, ${fourierQ.y.toFixed(2)})`, Math.min(W - 115, qx + 12), Math.max(16, qy - 8));
+
+          // Draw 66-dim spectrum bar chart
+          const sw = specC.width, sh = specC.height;
+          sCtx.clearRect(0, 0, sw, sh);
+          sCtx.fillStyle = "#030712"; sCtx.fillRect(0, 0, sw, sh);
+          const allFreqs = getFreqs(16);
+          const vals = [fourierQ.x, fourierQ.y];
+          allFreqs.forEach(f => vals.push(Math.sin(fourierQ.x * f)));
+          allFreqs.forEach(f => vals.push(Math.sin(fourierQ.y * f)));
+          allFreqs.forEach(f => vals.push(Math.cos(fourierQ.x * f)));
+          allFreqs.forEach(f => vals.push(Math.cos(fourierQ.y * f)));
+          const bw = (sw - 16) / vals.length;
+          const midY = sh / 2;
+          sCtx.strokeStyle = "rgba(148,163,184,0.25)";
+          sCtx.beginPath(); sCtx.moveTo(8, midY); sCtx.lineTo(sw - 8, midY); sCtx.stroke();
+          vals.forEach((v, i) => {
+            const bandIdx = i < 2 ? 0 : ((i - 2) % 16);
+            const active = i < 2 || bandIdx < fourierBands;
+            sCtx.fillStyle = !active ? "rgba(100,116,139,0.22)" : i < 2 ? "#fbbf24" : i < 34 ? "#38bdf8" : "#a855f7";
+            const bh = v * (sh * 0.42);
+            sCtx.fillRect(8 + i * bw, bh >= 0 ? midY - bh : midY, Math.max(2, bw - 1.2), Math.abs(bh));
+          });
+
+          // Readout cards
+          const gx = Math.min(15, Math.floor(fourierQ.x * 16));
+          const gy = Math.min(15, Math.floor(fourierQ.y * 16));
+          const pcx = (gx + 0.5) / 16, pcy = (gy + 0.5) / 16;
+          const simPatch = kernelSim(fourierQ.x, fourierQ.y, pcx, pcy, freqs);
+          const simNear = kernelSim(fourierQ.x, fourierQ.y, refUnits[0].x, refUnits[0].y, freqs);
+          const simEnemy = kernelSim(fourierQ.x, fourierQ.y, refUnits[2].x, refUnits[2].y, freqs);
+          document.getElementById("fourierReadout").innerHTML = `
+            <div class="mini-stat"><div class="k">对齐 ViT Patch(${gx},${gy})</div><div class="v" style="font-size:14px;color:#fde047">${simPatch.toFixed(3)}</div></div>
+            <div class="mini-stat"><div class="k">相邻己方毒爆核相似</div><div class="v" style="font-size:14px;color:#4ade80">${simNear.toFixed(3)}</div></div>
+            <div class="mini-stat"><div class="k">远端敌方巨像核相似</div><div class="v" style="font-size:14px;color:#f87171">${simEnemy.toFixed(3)}</div></div>
+          `;
+        }
+
+        let draggingF = false;
+        function updateFPos(e) {
+          const rect = mapC.getBoundingClientRect();
+          fourierQ.x = Math.max(0.02, Math.min(0.98, (e.clientX - rect.left) / rect.width));
+          fourierQ.y = Math.max(0.02, Math.min(0.98, (e.clientY - rect.top) / rect.height));
+          drawFourier();
+        }
+        mapC.onmousedown = (e) => { draggingF = true; updateFPos(e); };
+        window.addEventListener("mouseup", () => { draggingF = false; });
+        mapC.onmousemove = (e) => { if (draggingF) updateFPos(e); };
+        mapC.onclick = updateFPos;
+        document.getElementById("fBandSlider").oninput = (e) => {
+          fourierBands = Number(e.target.value);
+          document.getElementById("fBandLbl").textContent = `${fourierBands} bands (max ${Math.pow(2, 6 * (fourierBands - 1) / 15).toFixed(1)}π)`;
+          drawFourier();
+        };
+        document.getElementById("fPatchToggle").onchange = (e) => { fourierShowPatches = e.target.checked; drawFourier(); };
+        drawFourier();
+      }
+
+      // Helper 3: Interactive Game-to-Tensor & 4-Mask Inspector Lab
+      function renderObsMaskLab(body) {
+        const CHANNELS = [
+          ["composite", "🎮 综合游戏画面"],
+          ["ch0", "ch0 己方地面密度"],
+          ["ch1", "ch1 己方空军密度"],
+          ["ch3", "ch3 敌方地面密度"],
+          ["ch8", "ch8 高地海拔 height_map"],
+          ["ch9", "ch9 战争迷雾 visibility"],
+          ["ch10", "ch10 虫族菌毯 creep"],
+          ["ch13", "ch13 可通行 pathable"],
+          ["ch14", "ch14 可建造 buildable"]
+        ];
+        const SAMPLE_ENTITIES = [
+          { idx: 0, tag: "0x101", name: "Hatchery (基地)", side: 1, hp: 1.0, xy: [0.18, 0.80] },
+          { idx: 1, tag: "0x104", name: "Queen (女王)", side: 1, hp: 0.92, xy: [0.22, 0.77] },
+          { idx: 2, tag: "0x112", name: "Baneling ×3 (毒爆)", side: 1, hp: 1.0, xy: [0.42, 0.56] },
+          { idx: 3, tag: "0x118", name: "Mutalisk (飞龙·空)", side: 1, hp: 0.78, xy: [0.55, 0.38] },
+          { idx: 4, tag: "0x203", name: "Colossus (敌巨像)", side: 4, hp: 0.85, xy: [0.64, 0.36] },
+          { idx: 5, tag: "0x209", name: "Stalker (敌追猎)", side: 4, hp: 0.65, xy: [0.60, 0.42] },
+          { idx: 6, tag: "0x901", name: "MineralField (矿点)", side: 3, hp: 1.0, xy: [0.12, 0.86] },
+          { idx: 7, tag: "PAD", name: "空槽位 [7..255] Padding", side: 0, hp: 0.0, xy: [0.0, 0.0] }
+        ];
+        body.innerHTML = `
+          <div class="dd-grid wide-lab">
+            <div class="dd-card">
+              <h3>🗺️ 游戏界面如何变成网络能理解的「24 通道空间图 + 256 实体 + 四重硬 Mask」？</h3>
+              <p>源码见 <span class="dd-code-pill">envs/raw_extractor.py::RawSC2Extractor</span> 与 <span class="dd-code-pill">common/models/action_heads.py::_masked_categorical</span>。星际争霸引擎给我们的不是 RGB 像素，而是 Protobuf <code>ResponseObservation</code>（包含精确单位列表 + 官方 64×64 小地图特征层）。网络靠<b>「三路结构化观测 + 四重布尔 Mask 护栏」</b>把复杂游戏界面无损翻译成数学张量：</p>
+              <div class="dd-split">
+                <div class="dd-lab-shell" style="margin-top:0">
+                  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+                    <span style="font-weight:800;font-size:14.5px;color:#fff">🧪 交互实验室 #2：64×64 通道透视仪 & ViT 4×4 切片</span>
+                    <label style="font-size:12px;color:#94a3b8;cursor:pointer"><input type="checkbox" id="obsGridChk" ${obsShowGrid ? "checked" : ""}/> 叠加 16×16 ViT Patch 网格</label>
+                  </div>
+                  <div class="dd-chip-bar" id="obsChChips">
+                    ${CHANNELS.map(([k, lbl]) => `<button class="dd-chip ${obsChannel === k ? "active" : ""}" data-ch="${k}">${lbl}</button>`).join("")}
+                  </div>
+                  <canvas id="obsMapCanvas" class="dd-lab-canvas" width="460" height="330"></canvas>
+                  <div id="obsPatchInfo" style="margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.8);border:1px solid rgba(56,189,248,0.25);font-size:12.5px;color:#cbd5e1;font-family:ui-monospace,monospace"></div>
+                </div>
+                <div>
+                  <div class="dd-lab-shell" style="margin-top:0">
+                    <div style="font-weight:800;font-size:14.5px;color:#fff;margin-bottom:8px">🛡️ 四重布尔 Mask 实时解剖（FP32 <code>masked_fill(~mask, -1e9)</code>）</div>
+                    <div class="dd-chip-bar" id="obsRaceChips">
+                      <button class="dd-chip ${obsRace === 0 ? "active" : ""}" data-or="0">🟣 Zerg [64..229] OPEN</button>
+                      <button class="dd-chip ${obsRace === 1 ? "active" : ""}" data-or="1">🔵 Terran [230..397] OPEN</button>
+                      <button class="dd-chip ${obsRace === 2 ? "active" : ""}" data-or="2">🟡 Protoss [398..563] OPEN</button>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;font-size:11px;text-align:center;font-family:ui-monospace,monospace">
+                      <div style="padding:7px 4px;border-radius:8px;background:rgba(34,197,94,0.18);border:1px solid #4ade80;color:#86efac"><b>Shared</b><br>[0..63] ✓</div>
+                      <div style="padding:7px 4px;border-radius:8px;background:${obsRace===0?"rgba(168,85,247,0.28)":"rgba(15,23,42,0.7)"};border:1px solid ${obsRace===0?"#a855f7":"rgba(148,163,184,0.2)"};color:${obsRace===0?"#e9d5ff":"#64748b"}"><b>Zerg</b><br>${obsRace===0?"[64..229] ✓":"-1e9 ✕"}</div>
+                      <div style="padding:7px 4px;border-radius:8px;background:${obsRace===1?"rgba(56,189,248,0.28)":"rgba(15,23,42,0.7)"};border:1px solid ${obsRace===1?"#38bdf8":"rgba(148,163,184,0.2)"};color:${obsRace===1?"#bae6fd":"#64748b"}"><b>Terran</b><br>${obsRace===1?"[230..397] ✓":"-1e9 ✕"}</div>
+                      <div style="padding:7px 4px;border-radius:8px;background:${obsRace===2?"rgba(251,191,36,0.26)":"rgba(15,23,42,0.7)"};border:1px solid ${obsRace===2?"#fbbf24":"rgba(148,163,184,0.2)"};color:${obsRace===2?"#fef08a":"#64748b"}"><b>Protoss</b><br>${obsRace===2?"[398..563] ✓":"-1e9 ✕"}</div>
+                    </div>
+                    <div style="font-size:12px;color:#94a3b8;margin-bottom:6px"><b>Entity 排序表（<code>alliance: 1己方 → 4敌方 → 3中立 → Padding</code>）与三张实体 Mask：</b></div>
+                    <table class="dd-table" style="margin-top:0;font-size:11.5px">
+                      <thead><tr><th>Slot</th><th>单位 (64 维特征)</th><th><code>entity_mask</code><br>(感知注意力)</th><th><code>selected_mask</code><br>(可选己方兵)</th><th><code>target_mask</code><br>(可锁定目标)</th></tr></thead>
+                      <tbody>
+                        ${SAMPLE_ENTITIES.map(e => `
+                          <tr style="${e.side === 0 ? "opacity:0.5" : ""}">
+                            <td><code>#${e.idx}</code></td>
+                            <td>${e.name}</td>
+                            <td style="color:${e.side>0?"#4ade80":"#f87171"}">${e.side>0?"True ✓":"False (PAD)"}</td>
+                            <td style="color:${e.side===1?"#4ade80":"#f87171"}">${e.side===1?"True ✓":"False (-1e9)"}</td>
+                            <td style="color:${e.side>0?"#38bdf8":"#f87171"}">${e.side>0?"True ✓":"False (-1e9)"}</td>
+                          </tr>
+                        `).join("")}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div class="dd-callout warn" style="margin-top:12px">
+                    <b>真实避坑细节（<code>_ensure_given_legal</code>）</b>：在 SL 模仿学习计算交叉熵时，如果某一帧是 NO-OP 或 `<EOF>` 导致静态 Mask 全为 False，<code>logits.masked_fill(~mask, -1e9)</code> 会直接让 Loss 爆到 <code>5.5e8</code>！源码中 <code>_ensure_given_legal()</code> 与全 False 兜底索引 0 彻底杜绝了这一数值爆炸。
+                  </div>
+                </div>
+              </div>
+              <div style="margin-top:18px">
+                <ul class="dd-list" style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px">
+                  <li><b>① 24 通道空间图 <code>(24, 64, 64)</code></b>：<code>ch0..6</code> 由 Raw 单位按坐标光栅化（己方地面/空军/最高血量比、敌方地面/空军/最高血量比、中立矿点）；<code>ch8..14</code> 直接解码暴雪官方小地图 7 图层（<code>height_map / visibility_map / creep / player_relative / alerts / pathable / buildable</code>）。</li>
+                  <li><b>② 256 实体表 <code>(256, 64)</code> + 128 维标量记忆</b>：每个实体编码 22 维物理/战斗/冷却/采矿/朝向属性 + 32 维 <code>unit_type % 32</code> 哈希 one-hot；128 维标量额外维护整局累计侦察向量 <code>seen_enemy_types[80:112]</code>，侦察过一次敌方隐刀塔后整局永不遗忘！</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const c = document.getElementById("obsMapCanvas");
+        const ctx = c.getContext("2d");
+
+        function cellValue(ch, gx, gy) {
+          const nx = gx / 64, ny = gy / 64;
+          const isHigh = (nx < 0.30 && ny > 0.68) || (nx > 0.70 && ny < 0.32);
+          const isRamp = (nx >= 0.28 && nx <= 0.36 && ny >= 0.62 && ny <= 0.72) || (nx >= 0.64 && nx <= 0.72 && ny >= 0.28 && ny <= 0.38);
+          const isCliff = (!isRamp) && ((Math.abs(nx - 0.30) < 0.03 && ny > 0.66) || (Math.abs(ny - 0.68) < 0.03 && nx < 0.32) || (Math.abs(nx - 0.70) < 0.03 && ny < 0.34) || (Math.abs(ny - 0.32) < 0.03 && nx > 0.68));
+          const distBase = Math.hypot(nx - 0.20, ny - 0.78);
+          const distArmy = Math.hypot(nx - 0.42, ny - 0.56);
+          const distMuta = Math.hypot(nx - 0.55, ny - 0.38);
+          const distEnemy = Math.hypot(nx - 0.62, ny - 0.39);
+          const visible = distBase < 0.28 || distArmy < 0.20 || distMuta < 0.16;
+          const explored = visible || (nx + (1 - ny) < 1.35);
+          if (ch === "ch8") return isHigh ? 0.95 : isRamp ? 0.55 : 0.22;
+          if (ch === "ch9") return visible ? 1.0 : explored ? 0.45 : 0.05;
+          if (ch === "ch10") return distBase < 0.26 || Math.hypot(nx - 0.35, ny - 0.65) < 0.12 ? 0.9 : 0.0;
+          if (ch === "ch13") return isCliff ? 0.0 : 1.0;
+          if (ch === "ch14") return (isCliff || isRamp || (nx < 0.16 && ny > 0.82)) ? 0.0 : 1.0;
+          if (ch === "ch0") return distArmy < 0.055 ? 0.85 : distBase < 0.05 ? 0.6 : 0.0;
+          if (ch === "ch1") return distMuta < 0.045 ? 0.9 : 0.0;
+          if (ch === "ch3") return (visible && distEnemy < 0.06) ? 0.9 : 0.0;
+          return 0;
+        }
+
+        function drawObs() {
+          const W = c.width, H = c.height;
+          const cw = W / 64, ch = H / 64;
+          ctx.clearRect(0, 0, W, H);
+          for (let gy = 0; gy < 64; gy++) {
+            for (let gx = 0; gx < 64; gx++) {
+              if (obsChannel === "composite") {
+                const h = cellValue("ch8", gx, gy);
+                const vis = cellValue("ch9", gx, gy);
+                const creep = cellValue("ch10", gx, gy);
+                const path = cellValue("ch13", gx, gy);
+                let R = 14 + h * 36, G = 22 + h * 40, B = 38 + h * 48;
+                if (creep > 0.5) { R += 52; B += 64; }
+                if (path < 0.5) { R = 8; G = 10; B = 18; }
+                if (vis < 0.2) { R *= 0.25; G *= 0.25; B *= 0.32; }
+                else if (vis < 0.7) { R *= 0.62; G *= 0.62; B *= 0.72; }
+                ctx.fillStyle = `rgb(${Math.round(R)},${Math.round(G)},${Math.round(B)})`;
+              } else {
+                const v = cellValue(obsChannel, gx, gy);
+                const pal = {
+                  ch0: [34, 197, 94], ch1: [56, 189, 248], ch3: [248, 113, 113],
+                  ch8: [148, 163, 184], ch9: [250, 204, 21], ch10: [168, 85, 247],
+                  ch13: [45, 212, 191], ch14: [96, 165, 250]
+                }[obsChannel] || [56, 189, 248];
+                ctx.fillStyle = `rgb(${Math.round(6 + v * pal[0])},${Math.round(10 + v * pal[1])},${Math.round(20 + v * pal[2])})`;
+              }
+              ctx.fillRect(gx * cw, gy * ch, Math.ceil(cw), Math.ceil(ch));
+            }
+          }
+          if (obsChannel === "composite") {
+            SAMPLE_ENTITIES.filter(e => e.side > 0).forEach(e => {
+              const px = e.xy[0] * W, py = e.xy[1] * H;
+              ctx.fillStyle = e.side === 1 ? "#4ade80" : e.side === 4 ? "#f87171" : "#38bdf8";
+              ctx.beginPath(); ctx.arc(px, py, e.idx === 0 ? 7 : 4.8, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = "#020617"; ctx.lineWidth = 1.5; ctx.stroke();
+            });
+          }
+          if (obsShowGrid) {
+            ctx.strokeStyle = "rgba(255,255,255,0.14)";
+            ctx.lineWidth = 0.8;
+            for (let g = 1; g < 16; g++) {
+              ctx.beginPath(); ctx.moveTo((g / 16) * W, 0); ctx.lineTo((g / 16) * W, H); ctx.stroke();
+              ctx.beginPath(); ctx.moveTo(0, (g / 16) * H); ctx.lineTo(W, (g / 16) * H); ctx.stroke();
+            }
+            ctx.strokeStyle = "#fde047"; ctx.lineWidth = 2.2;
+            ctx.strokeRect((obsSelPatch.cx / 16) * W, (obsSelPatch.cy / 16) * H, W / 16, H / 16);
+          }
+          const gx = obsSelPatch.cx * 4 + 2, gy = obsSelPatch.cy * 4 + 2;
+          const tokenId = obsSelPatch.cy * 16 + obsSelPatch.cx;
+          document.getElementById("obsPatchInfo").innerHTML =
+            `选中 ViT Patch <b>(${obsSelPatch.cx}, ${obsSelPatch.cy})</b> = Spatial Token <b>#${tokenId}</b> · 中心坐标 (${((obsSelPatch.cx+0.5)/16).toFixed(3)}, ${((obsSelPatch.cy+0.5)/16).toFixed(3)})<br>` +
+            `切片展平维度: <code>24 ch × 4 × 4 = 384</code> → <code>Linear(384→384) + pos_2d</code> | 海拔=${cellValue("ch8",gx,gy).toFixed(2)} · 视野=${cellValue("ch9",gx,gy).toFixed(2)} · 菌毯=${cellValue("ch10",gx,gy).toFixed(1)} · 可通行=${cellValue("ch13",gx,gy).toFixed(0)}`;
+        }
+
+        c.onclick = (e) => {
+          const rect = c.getBoundingClientRect();
+          obsSelPatch.cx = Math.max(0, Math.min(15, Math.floor(((e.clientX - rect.left) / rect.width) * 16)));
+          obsSelPatch.cy = Math.max(0, Math.min(15, Math.floor(((e.clientY - rect.top) / rect.height) * 16)));
+          drawObs();
+        };
+        body.querySelectorAll("[data-ch]").forEach(b => {
+          b.onclick = () => { obsChannel = b.dataset.ch; renderObsMaskLab(body); };
+        });
+        body.querySelectorAll("[data-or]").forEach(b => {
+          b.onclick = () => { obsRace = Number(b.dataset.or); renderObsMaskLab(body); };
+        });
+        document.getElementById("obsGridChk").onchange = (e) => { obsShowGrid = e.target.checked; drawObs(); };
+        drawObs();
+      }
+
+      // Helper 4: Interactive GRU Pointer Loop Unit Selection Lab
+      function renderPointerLab(body) {
+        const SCENARIOS = {
+          baneling: {
+            title: "多选 3 只毒爆撞击敌方陆战团",
+            actionType: "Attack_pt (ID 16 · Shared)",
+            delay: "2 frames", queued: "No",
+            targetUnit: "— (区域移动/攻击)", targetXY: "Coarse(10,5) + Fine(2,1) -> (42, 21)",
+            picks: [0, 1, 2, "EOF"],
+            probsByStep: [
+              [0.44, 0.31, 0.20, 0.02, 0.01, 0.01, 0.01, 0, 0, 0],
+              [0, 0.52, 0.36, 0.03, 0.01, 0.01, 0.01, 0, 0, 0.06],
+              [0, 0, 0.68, 0.04, 0.02, 0.01, 0.01, 0, 0, 0.24],
+              [0, 0, 0, 0.05, 0.03, 0.02, 0.02, 0, 0, 0.88]
+            ],
+            note: "哪怕毒爆和小狗完全混在一起，Pointer Attention 通过 Entity 特征直接识别 3 只毒爆并逐个点选，随后 GRUCell 感知已选中完整爆破编队，在 k=3 把 <EOF> 概率推高至 88% 自动收尾！"
+          },
+          viper: {
+            title: "单选飞蛇精准拉走敌方巨像",
+            actionType: "Effect_Abduct_unit (ID 189 · Zerg)",
+            delay: "1 frame", queued: "No",
+            targetUnit: "Colossus #7 (tag 0x203 · Ptr 0.96)", targetXY: "— (单位锁定技能)",
+            picks: [5, "EOF"],
+            probsByStep: [
+              [0.01, 0.01, 0.01, 0.02, 0.01, 0.92, 0.02, 0, 0, 0],
+              [0.01, 0.01, 0.01, 0.01, 0.01, 0, 0.01, 0, 0, 0.94]
+            ],
+            note: "Step 1 先决定了 action_type = Effect_Abduct_unit 并叠加进 ar_state，所以 Step 4 的 Pointer 查询向量瞬间锁定唯一有能量的飞蛇（92%），并在 k=1 立刻输出 <EOF>（94%），紧接着 Step 5 Pointer 锁定敌方高价值巨像！"
+          },
+          queen: {
+            title: "单选女王准时给主基地注卵",
+            actionType: "Effect_InjectLarva_unit (ID 112 · Zerg)",
+            delay: "2 frames", queued: "No",
+            targetUnit: "Hatchery #6 (tag 0x101 · Ptr 0.95)", targetXY: "— (建筑目标锁定)",
+            picks: [4, "EOF"],
+            probsByStep: [
+              [0.01, 0.01, 0.01, 0.01, 0.93, 0.01, 0.02, 0, 0, 0],
+              [0.01, 0.01, 0.01, 0.01, 0, 0.01, 0.01, 0, 0, 0.95]
+            ],
+            note: "通过 Entity[7]=energy/energy_max 特征识别满能量女王，Pointer 选中女王后，Step 5 指向己方主基地（target_unit_mask 允许指向己方建筑），整条指令无需切屏即可全图后台完成！"
+          }
+        };
+        const UNITS = [
+          { idx: 0, tag: "0x110", name: "Baneling #0 (毒爆)", own: true, x: 0.36, y: 0.55 },
+          { idx: 1, tag: "0x111", name: "Baneling #1 (毒爆)", own: true, x: 0.39, y: 0.58 },
+          { idx: 2, tag: "0x112", name: "Baneling #2 (毒爆)", own: true, x: 0.38, y: 0.52 },
+          { idx: 3, tag: "0x115", name: "Zergling #3 (混编小狗)", own: true, x: 0.37, y: 0.56 },
+          { idx: 4, tag: "0x104", name: "Queen #4 (满能量女王)", own: true, x: 0.22, y: 0.74 },
+          { idx: 5, tag: "0x120", name: "Viper #5 (飞蛇·100能)", own: true, x: 0.45, y: 0.46 },
+          { idx: 6, tag: "0x101", name: "Hatchery #6 (己方基地)", own: true, x: 0.16, y: 0.80 },
+          { idx: 7, tag: "0x203", name: "Colossus #7 (敌巨像)", own: false, x: 0.68, y: 0.34 },
+          { idx: 8, tag: "0x208", name: "Marine #8 (敌枪兵团)", own: false, x: 0.65, y: 0.40 }
+        ];
+        const sc = SCENARIOS[ptrScenario];
+        const maxSteps = sc.picks.length;
+        const curK = Math.min(ptrStep, maxSteps);
+        const pickedSoFar = sc.picks.slice(0, curK).filter(x => x !== "EOF");
+        const finished = curK >= maxSteps;
+        const viewStepIdx = Math.min(curK, maxSteps - 1);
+        const curProbs = sc.probsByStep[viewStepIdx];
+        const nextPick = sc.picks[viewStepIdx];
+
+        body.innerHTML = `
+          <div class="dd-grid wide-lab">
+            <div class="dd-card">
+              <h3>🎯 怎么精准选中任意单位编队？6 步条件自回归 + GRU Pointer Loop 逐帧解剖</h3>
+              <p>源码见 <span class="dd-code-pill">common/models/action_heads.py::AutoregressiveActionDecoder</span>。我们不用鼠标拉框（像素遮挡且容易框错兵），而是直接把 <b>Stage A 输出的 256 个 <code>entity_emb</code></b> 当作指针词表，通过 <b>条件残差流 + <code>GRUCell</code> 变长 Pointer Loop（最多 16 单位 + 可学习 <code>&lt;EOF&gt;</code>）</b> 逐个点名真实 <code>unit_tag</code>：</p>
+              <div class="dd-split">
+                <div class="dd-lab-shell" style="margin-top:0">
+                  <div style="font-weight:800;font-size:14.5px;color:#fff;margin-bottom:8px">🧪 交互实验室 #3：GRU Pointer Loop 逐步选兵推演器</div>
+                  <div class="dd-chip-bar">
+                    <button class="dd-chip ${ptrScenario === "baneling" ? "active" : ""}" data-psc="baneling">💣 多选 3 毒爆撞阵</button>
+                    <button class="dd-chip ${ptrScenario === "viper" ? "active" : ""}" data-psc="viper">🐍 飞蛇精准拉巨像</button>
+                    <button class="dd-chip ${ptrScenario === "queen" ? "active" : ""}" data-psc="queen">👑 女王后台注卵</button>
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+                    <button class="btn btn-primary" id="btnPtrNext" style="padding:7px 14px;font-size:12.5px">${finished ? "↺ 重新推演" : `▶ 执行 Pointer 步 k = ${curK}`}</button>
+                    <button class="btn" id="btnPtrReset" style="padding:7px 12px;font-size:12.5px">重置 k=0</button>
+                    <span class="dd-code-pill">状态: ${finished ? "已输出 <EOF> 结束选兵 ✓" : `正在决策第 k=${curK} 步 (ar_state + GRUCell)`}</span>
+                  </div>
+                  <canvas id="ptrCanvas" class="dd-lab-canvas" width="460" height="230" style="cursor:default"></canvas>
+                  <div style="margin-top:10px;font-size:12px;color:#94a3b8"><b>Step 4 实时 Pointer Softmax 概率分布（<code>q_k · sel_keys^T / √384</code>，含动态防重选掩码）：</b></div>
+                  <div style="margin-top:6px">
+                    ${UNITS.map((u, i) => {
+                      const already = pickedSoFar.includes(u.idx);
+                      const isTargetNow = !finished && nextPick === u.idx;
+                      const masked = !u.own || already;
+                      const p = masked ? 0 : Math.round((curProbs[i] || 0) * 100);
+                      return `
+                        <div class="ptr-row ${already ? "picked" : masked ? "masked" : ""}">
+                          <span>${already ? "✅ " : ""}${u.name}</span>
+                          <div class="bar-track" style="margin:0;height:8px"><div class="bar-fill" style="width:${p}%;background:${isTargetNow ? "#4ade80" : "#38bdf8"}"></div></div>
+                          <span style="text-align:right;font-family:ui-monospace,monospace;color:${already ? "#4ade80" : !u.own ? "#f87171" : "#7dd3fc"}">${already ? "已选(-1e9)" : !u.own ? "敌方(-1e9)" : p + "%"}</span>
+                        </div>
+                      `;
+                    }).join("")}
+                    <div class="ptr-row eof ${finished ? "picked" : ""}">
+                      <span><b>&lt;EOF&gt; 停止符 (idx=256)</b></span>
+                      <div class="bar-track" style="margin:0;height:8px"><div class="bar-fill" style="width:${curK === 0 ? 0 : Math.round((curProbs[9] || 0) * 100)}%;background:#fbbf24"></div></div>
+                      <span style="text-align:right;font-family:ui-monospace,monospace;color:#fde047">${curK === 0 ? "k=0 禁用" : Math.round((curProbs[9] || 0) * 100) + "%"}</span>
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <div class="dd-formula" style="margin-top:0"># 6 步条件自回归链路 (common/models/action_heads.py)
+Step 1 action_type : ${sc.actionType}
+Step 2 delay (128) : ${sc.delay}
+Step 3 queued (2)  : ${sc.queued}
+Step 4 selected_units (GRUCell Pointer Loop, K_max=16):
+  picked_tags = [${pickedSoFar.map(i => UNITS[i].tag).join(", ")}${finished ? ", <EOF>" : ", ..."}]
+  sel_hidden  = GRUCell(picked_emb, sel_hidden)   # 记忆已选编队构成!
+  avail_units[b, picked] = False                  # 动态屏蔽防重复点选!
+Step 5 target_unit : ${sc.targetUnit}
+Step 6 target_xy   : ${sc.targetXY}
+  └─ Coarse(16×16): q_xy · spatial_emb^T / √384 -> (cx, cy)
+  └─ Fine (4×4)   : MLP(cat([h_xy, spatial_emb[coarse]])) -> (fx, fy)
+  └─ World Pos    : tx = cx*4 + fx, ty = cy*4 + fy -> (world_x, world_y)</div>
+                  <ul class="dd-list">
+                    <li><b>为什么选兵循环要放一个 <code>GRUCell</code>？</b>：选完第 1 只毒爆后，模型必须记住“我已经选了 1 只毒爆”，才能决定下一步继续选第 2/3 只毒爆、还是输出 <code>&lt;EOF&gt;</code> 结束。每次选中的 <code>picked_emb</code> 喂入 <code>sel_step_update = GRUCell(384, 384)</code> 更新查询状态，既超轻量又能精确控制编队规模！</li>
+                    <li><b>为什么 <code>k=0</code> 禁止 <code>&lt;EOF&gt;</code>？</b>：源码中 <code>if k == 0: eof_ok = ~avail_units.any()</code>，只要场上还有己方单位，第一步必须至少选 1 个单位（防止选出空编队指令）；从 <code>k ≥ 1</code> 起才开放 <code>&lt;EOF&gt;</code>，实现 <b>1~16 任意可变编队长度</b>！</li>
+                    <li><b>零反卷积的 16×16 粗 + 4×4 细空间头</b>：Step 6 先与 256 个 ViT Patch 点积锁定粗格 <code>(cx, cy)</code>，再把该粗格对应的 <code>spatial_emb[coarse]</code> 与决策态 <code>h_xy</code> 拼接（768 维）送入 2 层 MLP 预测 16 个子格偏移，完美替代 CNN 反卷积！</li>
+                  </ul>
+                  <div class="dd-callout good">${sc.note}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const pc = document.getElementById("ptrCanvas");
+        const pctx = pc.getContext("2d");
+        const W = pc.width, H = pc.height;
+        pctx.fillStyle = "#030712"; pctx.fillRect(0, 0, W, H);
+        // Grid lines
+        pctx.strokeStyle = "rgba(148,163,184,0.1)"; pctx.lineWidth = 1;
+        for (let i = 1; i < 8; i++) {
+          pctx.beginPath(); pctx.moveTo((i/8)*W, 0); pctx.lineTo((i/8)*W, H); pctx.stroke();
+          pctx.beginPath(); pctx.moveTo(0, (i/8)*H); pctx.lineTo(W, (i/8)*H); pctx.stroke();
+        }
+        // Draw selection beams from decoder center to picked units
+        pickedSoFar.forEach((uIdx, order) => {
+          const u = UNITS[uIdx];
+          const ux = u.x * W, uy = u.y * H;
+          pctx.strokeStyle = "rgba(74,222,128,0.7)"; pctx.lineWidth = 2; pctx.setLineDash([5, 3]);
+          pctx.beginPath(); pctx.moveTo(W * 0.5, 18); pctx.lineTo(ux, uy); pctx.stroke();
+          pctx.setLineDash([]);
+          pctx.strokeStyle = "#4ade80"; pctx.lineWidth = 2.5;
+          pctx.beginPath(); pctx.arc(ux, uy, 12, 0, Math.PI * 2); pctx.stroke();
+          pctx.fillStyle = "#4ade80"; pctx.font = "800 11px ui-monospace, monospace";
+          pctx.fillText(`#${order + 1}`, ux + 12, uy - 8);
+        });
+        // Draw units
+        UNITS.forEach(u => {
+          const ux = u.x * W, uy = u.y * H;
+          pctx.fillStyle = u.own ? "#38bdf8" : "#f87171";
+          pctx.beginPath(); pctx.arc(ux, uy, 6, 0, Math.PI * 2); pctx.fill();
+          pctx.fillStyle = "#cbd5e1"; pctx.font = "600 10px -apple-system, sans-serif";
+          pctx.fillText(u.name.split(" ")[0], ux - 16, uy + 18);
+        });
+        pctx.fillStyle = "#7dd3fc"; pctx.font = "800 11.5px ui-monospace, monospace";
+        pctx.fillText("GRU Pointer Query q_k", W * 0.5 - 70, 14);
+
+        body.querySelectorAll("[data-psc]").forEach(b => {
+          b.onclick = () => { ptrScenario = b.dataset.psc; ptrStep = 0; renderPointerLab(body); };
+        });
+        document.getElementById("btnPtrNext").onclick = () => {
+          ptrStep = finished ? 0 : ptrStep + 1;
+          renderPointerLab(body);
+        };
+        document.getElementById("btnPtrReset").onclick = () => { ptrStep = 0; renderPointerLab(body); };
+      }
+
+      // Helper 5: Deep Reward Analysis & Interactive PBRS / Horizon Shaping Simulator
+      function renderRewardLab(body) {
+        const RECIPES = {
+          sparse: { name: "纯终局稀疏 (±1)", desc: "仅终局胜 +1 / 负 -1，绝对无 Reward Hacking，但在单台 8×H100 上前期信用分配方差极大。" },
+          naive_dense: { name: "⚠️ 朴素稠密加分 (反面教材)", desc: "采矿/造农民/击杀直接加正分：看似学得快，实则极易触发「120农民龟缩屯矿」或「无脑换兵刷击杀」的严重 Reward Hacking！" },
+          pbrs: { name: "✅ PBRS 势能差分 (Ng 1999 保底)", desc: "F(s,s') = γΦ(s') - Φ(s)，沿任意轨迹求和严格伸缩相消！前期加速 3× 探索且数学保证不改变最优胜负策略！" },
+          curriculum: { name: "🚀 SC-RL 三段式退火课程 (推荐)", desc: "Day 0-3 用 PBRS (α=0.15) + 轻零和战损加速冷启动；Day 4-8 退火至 0.03；Day 9-14 归零 100% 纯胜负冲宗师！" }
+        };
+        body.innerHTML = `
+          <div class="dd-grid wide-lab">
+            <div class="dd-card">
+              <h3>🏆 深度思辨：我们当前的纯终局 Reward 是否过于简单？如何科学设计更复杂的 Reward 塑形？</h3>
+              <p>这是一个极其关键的实战问题。很多教材只告诉你「稀疏奖励防 Reward Hacking」，却忽略了<b>算力尺度差异</b>——AlphaStar 有上千块 TPU 每天跑几百年游戏，扛得住纯稀疏奖励的高方差；而咱们是<b>单台 8×H100（~7~8 游戏年/天）</b>。下面我们结合源码 <span class="dd-code-pill">algos/rl_losses.py</span> 诚实剖析当前方案的 3 个真实隐患，并给出 4 套进阶塑形路线：</p>
+
+              <div class="dd-split" style="margin-bottom:20px">
+                <div>
+                  <h4 style="margin:0 0 10px;color:#fbbf24;font-size:15px">⚠️ 一、诚实反思：当前纯 <code>±1</code> 方案的 3 个真实局限</h4>
+                  <ul class="dd-list">
+                    <li><b>1. 真实代码中的折扣视野坍塌陷阱！</b>：翻开咱们的 <code>algos/rl_losses.py</code>，默认 <code>gamma = 0.997</code>。算一笔硬账：星际一局 15 分钟约 <b>2,500 决策步</b>，<code>0.997<sup>2500</sup> = 0.00054</code>（衰减到只剩 <b>0.05%</b>）！这意味着如果只给终局 ±1，开局第 2 分钟漏补农民或二矿晚开 20 秒几乎收不到任何梯度！必须把 <code>γ</code> 提到 <code>0.999~0.9994</code> 或引入中间势能塑形。</li>
+                    <li><b>2. 单机 8×H100 的冷启动样本效率瓶颈</b>：在 160 核 ~7.5 游戏年/天的采样预算下，面对完全不会打的陌生快攻（如野兵营/光炮），如果 SL 初始胜率只有 3%，纯稀疏奖励里 97% 轨迹全是 <code>-1</code>，价值网络方差极高，可能白烧 3~5 天算力才撞出第一次反杀。</li>
+                    <li><b>3. 中期运营反馈滞后 10 分钟</b>：在星际里，第 4 分钟经济领先 15 个农民、第 7 分钟团战打出 2:1 战损比，本身就是极强的高信噪比胜率代理；完全扔掉这些来自 <code>score_details</code>（咱们 <code>privileged_state[112..117]</code> 已经提取好了！）的中间信号，在有限算力下略显奢侈。</li>
+                  </ul>
+                </div>
+                <div>
+                  <h4 style="margin:0 0 10px;color:#4ade80;font-size:15px">✅ 二、怎么加「复杂 Reward」才绝不触发 Reward Hacking？</h4>
+                  <ul class="dd-list">
+                    <li><b>方案 A · 势能差分塑形（PBRS，Ng et al. 1999 数学保底）</b>：不直接给状态加分，而是定义有界相对势能 <code>Φ(s) ∈ [-1, 1]</code>（己方与敌方的对数经济差 + 部队价值差 + 基地数差），每步只给差分 <code>F(s, s') = γ·Φ(s') - Φ(s)</code>！数学上沿任意整局求和满足<b>伸缩相消（Telescoping Sum）</b>，<b>严格不改变最优策略集合</b>，绝不会诱导 AI 龟缩刷分！</li>
+                    <li><b>方案 B · AlphaStar 多头伪奖励（Multi-Head Pseudo-Rewards）</b>：不把稠密分混进主奖励，而是给 Critic 拆出独立价值头 <code>V_win / V_macro / V_combat</code>，各自用 TD(λ) 拟合对应信号，策略梯度按 <code>A = A_win + α(t)·A_macro + β(t)·A_combat</code> 融合并随训练退火至 0！</li>
+                    <li><b>方案 C · 严格零和战损差 + 反余钱微护栏</b>：只对<b>净战损优势</b> <code>Δ(killed_value - lost_value)/C</code> 给对称零和微奖励（每步 clip <code>±0.02</code>，盲目换兵得 0 分甚至负分），并对「矿 > 1500 且人口 < 180」给极轻 <code>-0.0005</code> 提醒花钱暴兵。</li>
+                    <li><b>方案 D · 推荐给 SC-RL 8×H100 的三段式退火课程</b>：<b>Day 0–3</b> 用 <code>γ=0.9992 + PBRS(α=0.15) + KL(0.05)</code> 快速拉开运营与微操差距 → <b>Day 4–8</b> 退火 <code>α: 0.15 → 0.03</code> 配合 Exploiter → <b>Day 9–14</b> <code>α = 0.0</code> 回归 100% 纯胜负冲宗师上限！</li>
+                  </ul>
+                </div>
+              </div>
+
+              <!-- Interactive Lab #5 -->
+              <div class="dd-lab-shell">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+                  <span style="font-weight:800;font-size:15px;color:#fff">🧪 交互实验室 #5：折扣视野 γ 衰减 + 4 种 Reward 配方防作弊实测台</span>
+                  <span class="dd-code-pill">F(s,s') = γΦ(s') - Φ(s)</span>
+                </div>
+                <div class="dd-chip-bar" id="rewRecipeChips">
+                  ${Object.entries(RECIPES).map(([k, v]) => `<button class="dd-chip ${rewRecipe === k ? "active" : ""}" data-rr="${k}">${v.name}</button>`).join("")}
+                </div>
+                <div style="font-size:13px;color:#bae6fd;margin-bottom:12px;padding:9px 12px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.22)">
+                  ${RECIPES[rewRecipe].desc}
+                </div>
+                <div class="dd-split">
+                  <div>
+                    <div class="slider-group">
+                      <div class="slider-lbl"><span>折扣因子 <code>γ</code>（代码当前默认 0.997 · 建议调至 0.9992）</span><span id="rewGammaLbl" style="color:#38bdf8">${rewGamma.toFixed(4)}</span></div>
+                      <input type="range" id="rewGammaSlider" min="9900" max="9996" step="1" value="${Math.round(rewGamma * 10000)}" />
+                    </div>
+                    <div class="slider-group">
+                      <div class="slider-lbl"><span>中间塑形权重 <code>α</code>（PBRS / 稠密系数，退火期末归 0）</span><span id="rewAlphaLbl" style="color:#c084fc">${rewAlpha.toFixed(2)}</span></div>
+                      <input type="range" id="rewAlphaSlider" min="0" max="40" step="1" value="${Math.round(rewAlpha * 100)}" />
+                    </div>
+                    <div style="font-size:12px;font-weight:700;color:#94a3b8;margin-bottom:6px">📉 15 分钟对局：终局胜负信号 <code>γ^k</code> 往回传播到开局的衰减权重</div>
+                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px" id="rewDecayGrid"></div>
+                    <div style="font-size:12px;font-weight:700;color:#94a3b8;margin-bottom:6px">🛡️ Reward Hacking 压力测试：三种策略在该配方下的总折扣回报对比</div>
+                    <div id="rewAuditCards" style="display:flex;flex-direction:column;gap:8px"></div>
+                  </div>
+                  <div>
+                    <div style="font-size:12px;font-weight:700;color:#7dd3fc;margin-bottom:6px">📈 15 分钟经典翻盘局：每步塑形脉冲 r_t（柱）与累积折扣回报 G_t（线）</div>
+                    <canvas id="rewChartCanvas" class="dd-lab-canvas" width="520" height="300" style="cursor:default"></canvas>
+                    <table class="dd-table" style="margin-top:12px;font-size:12px">
+                      <thead><tr><th>方案</th><th>前期样本效率</th><th>防 Hacking 安全性</th><th>单台 8×H100 推荐度</th></tr></thead>
+                      <tbody>
+                        <tr><td>纯稀疏 (±1, γ=0.997)</td><td style="color:#f87171">极慢（视野坍塌）</td><td style="color:#4ade80">★★★★★</td><td>不推荐（必须提 γ）</td></tr>
+                        <tr><td>朴素稠密加分</td><td style="color:#fbbf24">快但跑偏</td><td style="color:#f87171">★☆☆☆☆ 必翻车</td><td>严禁使用</td></tr>
+                        <tr><td><b>PBRS 势能差分</b></td><td style="color:#4ade80">快 (3× 提速)</td><td style="color:#4ade80">★★★★★ 数学保底</td><td><b>强烈推荐 (Phase 2 前期)</b></td></tr>
+                        <tr><td><b>三段退火课程</b></td><td style="color:#4ade80">最快</td><td style="color:#4ade80">★★★★★ 终局纯胜率</td><td><b>★ 最佳工程方案</b></td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const rc = document.getElementById("rewChartCanvas");
+        const rctx = rc.getContext("2d");
+
+        function updateRewardViz() {
+          const g = rewGamma;
+          const a = rewAlpha;
+          // Credit decay at 2m(336), 6m(1008), 12m(2016), 15m(2520) steps (step_mul=8 -> ~2.8 steps/s)
+          const pts = [[2, 336], [6, 1008], [12, 2016], [15, 2520]];
+          document.getElementById("rewDecayGrid").innerHTML = pts.map(([m, steps]) => {
+            const w = Math.pow(g, steps) * 100;
+            const col = w < 1 ? "#f87171" : w < 10 ? "#fbbf24" : "#4ade80";
+            return `<div class="mini-stat"><div class="k">距终局 ${m} 分钟 (${steps}步)</div><div class="v" style="font-size:14px;color:${col}">${w < 0.1 ? w.toFixed(3) : w.toFixed(1)}%</div></div>`;
+          }).join("");
+
+          // Simulate 30 checkpoints across a 15-min match (each slot = 30s = 84 steps)
+          const N = 30;
+          const gSlot = Math.pow(g, 84);
+          // Potential Phi(t) in [-1, 1]: early macro lead -> harassed dip -> big fight comeback -> victory
+          const phi = [];
+          for (let i = 0; i < N; i++) {
+            const t = i / (N - 1);
+            const v = -0.05 + 0.35 * Math.sin(t * 2.2) - 0.30 * Math.exp(-Math.pow((t - 0.42) / 0.12, 2)) + 0.85 * Math.pow(t, 2.2);
+            phi.push(Math.max(-1, Math.min(1, v)));
+          }
+          const stepRew = [];
+          for (let i = 0; i < N; i++) {
+            let r = (i === N - 1) ? 1.0 : 0.0;
+            if (rewRecipe === "naive_dense") {
+              r += a * (0.12 + 0.15 * Math.max(0, phi[i]));
+            } else if (rewRecipe === "pbrs" || rewRecipe === "curriculum") {
+              const effA = rewRecipe === "curriculum" ? a * 0.75 : a;
+              const nextPhi = i < N - 1 ? phi[i + 1] : 1.0;
+              r += effA * (gSlot * nextPhi - phi[i]);
+            }
+            stepRew.push(r);
+          }
+          // Compute discounted return G_t
+          const G = new Array(N).fill(0);
+          let acc = 0;
+          for (let i = N - 1; i >= 0; i--) {
+            acc = stepRew[i] + gSlot * acc;
+            G[i] = acc;
+          }
+
+          // Draw Canvas
+          const W = rc.width, H = rc.height;
+          const pad = { l: 44, r: 16, t: 26, b: 32 };
+          const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+          rctx.clearRect(0, 0, W, H);
+          rctx.fillStyle = "#030712"; rctx.fillRect(0, 0, W, H);
+
+          const maxY = Math.max(1.2, ...G, 0.5);
+          const minY = Math.min(-0.4, ...G, ...stepRew);
+          const mapY = (v) => pad.t + ch - ((v - minY) / (maxY - minY)) * ch;
+          const zeroY = mapY(0);
+
+          rctx.strokeStyle = "rgba(148,163,184,0.22)"; rctx.lineWidth = 1;
+          rctx.beginPath(); rctx.moveTo(pad.l, zeroY); rctx.lineTo(W - pad.r, zeroY); rctx.stroke();
+
+          // Bars for per-step reward
+          const bw = cw / N;
+          stepRew.forEach((v, i) => {
+            const x = pad.l + i * bw + 2;
+            const y = mapY(v);
+            rctx.fillStyle = v >= 0 ? "rgba(56,189,248,0.55)" : "rgba(248,113,113,0.55)";
+            rctx.fillRect(x, Math.min(y, zeroY), Math.max(3, bw - 4), Math.abs(zeroY - y));
+          });
+          // Line for G_t
+          rctx.strokeStyle = "#4ade80"; rctx.lineWidth = 2.6;
+          rctx.beginPath();
+          G.forEach((v, i) => {
+            const x = pad.l + (i + 0.5) * bw;
+            const y = mapY(v);
+            if (i === 0) rctx.moveTo(x, y); else rctx.lineTo(x, y);
+          });
+          rctx.stroke();
+
+          rctx.fillStyle = "#94a3b8"; rctx.font = "11px ui-monospace, monospace";
+          [0, 5, 10, 15].forEach(m => {
+            const x = pad.l + (m / 15) * cw;
+            rctx.fillText(m + "m", x - 8, H - 10);
+          });
+          rctx.fillStyle = "#4ade80"; rctx.fillText("— 折扣回报 G_t", pad.l + 6, 16);
+          rctx.fillStyle = "#38bdf8"; rctx.fillText("■ 单步 Reward r_t", pad.l + 125, 16);
+
+          // 3-Behavior Audit Cards
+          const gFull = Math.pow(g, 2520);
+          const scoreWin = rewRecipe === "naive_dense" ? (gFull + a * 2.1) : rewRecipe === "sparse" ? gFull : (gFull + a * (gFull * 1.0 - 0.0));
+          const scoreTurtle = rewRecipe === "naive_dense" ? (-gFull + a * 5.8) : rewRecipe === "sparse" ? (-gFull) : (-gFull + a * (gFull * (-0.8) - 0.0));
+          const scoreFarm = rewRecipe === "naive_dense" ? (-gFull + a * 3.4) : rewRecipe === "sparse" ? (-gFull) : (-gFull + a * (gFull * (-0.9) - 0.0));
+          const hacked = scoreTurtle > scoreWin || scoreFarm > scoreWin;
+          document.getElementById("rewAuditCards").innerHTML = [
+            { lbl: "✅ 正常运营进攻并赢局（期望最高）", val: scoreWin, good: true },
+            { lbl: "⚠️ 龟缩造 120 农民屯矿不进攻输局", val: scoreTurtle, bad: scoreTurtle > scoreWin },
+            { lbl: "⚠️ 盲目换兵刷击杀但亏光经济输局", val: scoreFarm, bad: scoreFarm > scoreWin }
+          ].map(item => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px;background:${item.bad ? "rgba(239,68,68,0.18)" : "rgba(15,23,42,0.75)"};border:1px solid ${item.bad ? "#ef4444" : item.good ? "rgba(34,197,94,0.45)" : "rgba(148,163,184,0.18)"};font-size:12.5px">
+              <span>${item.lbl}</span>
+              <b style="font-family:ui-monospace,monospace;color:${item.bad ? "#fca5a5" : item.val >= 0 ? "#4ade80" : "#94a3b8"}">${item.val >= 0 ? "+" : ""}${item.val.toFixed(3)} ${item.bad ? "🚨 触发作弊!" : ""}</b>
+            </div>
+          `).join("") + (hacked ? `<div style="font-size:12px;color:#fca5a5;margin-top:4px">🚨 警报：当前「朴素稠密加分」下，输掉比赛的龟缩策略总分竟然反超赢局！AI 将必然学会故意拖输刷分；切回 <b>PBRS 势能差分</b> 立即看数学伸缩相消如何免疫！</div>` : `<div style="font-size:12px;color:#86efac;margin-top:4px">✅ 安全校验通过：赢局严格高于一切作弊行为！PBRS 中间差分严格伸缩相消，只降低方差而不扭曲胜负目标。</div>`);
+        }
+
+        body.querySelectorAll("[data-rr]").forEach(b => {
+          b.onclick = () => { rewRecipe = b.dataset.rr; renderRewardLab(body); };
+        });
+        document.getElementById("rewGammaSlider").oninput = (e) => {
+          rewGamma = Number(e.target.value) / 10000;
+          document.getElementById("rewGammaLbl").textContent = rewGamma.toFixed(4);
+          updateRewardViz();
+        };
+        document.getElementById("rewAlphaSlider").oninput = (e) => {
+          rewAlpha = Number(e.target.value) / 100;
+          document.getElementById("rewAlphaLbl").textContent = rewAlpha.toFixed(2);
+          updateRewardViz();
+        };
+        updateRewardViz();
+      }
+
       function renderKVCacheSim() {
         const box = document.getElementById("kvSimWrap");
         if (!box) return;
@@ -2292,6 +3206,12 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
       function renderDeepDive() {
         const d = DEEP_DIVE[activeDD];
         const body = document.getElementById("deepDiveBody");
+        if (d.customFull === "arch_blueprint") { renderArchBlueprint(body); return; }
+        if (d.customFull === "fourier_lab") { renderFourierLab(body); return; }
+        if (d.customFull === "obs_mask_lab") { renderObsMaskLab(body); return; }
+        if (d.customFull === "pointer_lab") { renderPointerLab(body); return; }
+        if (d.customFull === "reward_lab") { renderRewardLab(body); return; }
+
         const rightContent = d.rightCustom === "kvcache_sim"
           ? `<p>每帧只把 4 个 Register 写入环状缓存，窗口 <code>W=64</code> 满后自动覆盖最旧一帧；训练时则把整段 64 帧的 256 个 Register 一次性并行送入 FlashAttention，二者数学完全等价。</p><div class="kv-viz-box" id="kvSimWrap"></div>`
           : `<div class="dd-formula">${d.rightFormula}</div>${d.rightExtraHtml || ""}<div class="dd-callout ${d.rightCalloutCls || ""}">${d.rightCallout}</div>`;
@@ -3538,8 +4458,8 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
           title: "ViT 4×4 Patch 与同源 2D Fourier 编码",
           analogy: "把 64×64 小地图切成 16×16 块拼图（256 个 Patch），再给每块地图和地图上每个小兵都发一张「同坐标系 GPS 名片」，这样注意力机制一眼就能算出哪只飞蛇离哪台巨像最近。",
           detail: "相比 CNN + Scatter 散射投射，ViT Patchify 是一次矩阵乘（Tensor Core 满血跑），同源 2D 正余弦 Fourier 编码让地形 Token 与实体 Token 在同一几何空间直接 Cross-Attend，无重叠单位丢失。",
-          usage: "实现在 <code>common/models/embeddings.py::Fourier2DPosEncoder</code>。",
-          jump: ["architecture", null]
+          usage: "实现在 <code>common/models/embeddings.py::Fourier2DPosEncoder</code>（可点右下角直达实时 2D Fourier 热力场实验室！）。",
+          jump: ["deep-dive", "fourier"]
         },
         {
           id: "moe", cat: "arch", catLabel: "Transformer & MoE",
@@ -3553,7 +4473,7 @@ L_RL = L_vtrace_pg + 0.5 · L_upgo
           id: "pointer", cat: "arch", catLabel: "Transformer & MoE",
           title: "Pointer Attention（指针网络）",
           analogy: "普通分类头只能从固定菜单里选 1 号到 10 号菜；但星际里场上的兵随时在增减，Pointer Attention 就像伸出手指，直接从当前存活的 256 个单位列表里逐个点名：「你、你、还有你，去集火那台巨像！」",
-          detail: "通过解码器 Query 向量与所有实体 Key 向量做点积 Softmax 得到指向每个真实 <code>unit_tag</code> 的概率分布，并附带可学习的 <code>&lt;EOF&gt;</code> 槽位实现变长多选（1 到 8 个单位），天然适配任意数量与位置的单位编队。",
+          detail: "通过解码器 Query 向量与所有实体 Key 向量做点积 Softmax 得到指向每个真实 <code>unit_tag</code> 的概率分布，配合 <code>GRUCell</code> 隐状态演化与可学习的 <code>&lt;EOF&gt;</code> 槽位实现变长多选（1 到 16 个单位），天然适配任意数量与位置的单位编队。",
           usage: "实现在 <code>common/models/action_heads.py</code>，驱动 <code>selected_units</code> 与 <code>target_unit</code> 两个核心操作头。",
           jump: ["deep-dive", "control"]
         },
