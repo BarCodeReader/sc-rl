@@ -11,7 +11,7 @@
 #   bash scripts/launch_8xh100.sh tmux auto [run_id]   # ★ Recommended: run data -> SL unattended in tmux
 #   bash scripts/launch_8xh100.sh auto [run_id]        # Run data prep (or NAS fast-restore) -> Phase 1 SL
 #   bash scripts/launch_8xh100.sh data                 # Prepare / restore dataset on persistent NAS + /dev/shm
-#   bash scripts/launch_8xh100.sh sl [run_id]          # Phase 1: 8xH100 DDP All-Race SL (90/10 Val + Early Stop)
+#   bash scripts/launch_8xh100.sh sl [run_id]          # Phase 1: 8xH100 DDP All-Race SL (full run, Val-best best.pt)
 #   bash scripts/launch_8xh100.sh rl [run_id] [ckpt]   # Phase 2: All-Race PFSP League RL (from SL best.pt)
 #   bash scripts/launch_8xh100.sh smoke                # 2-min 8xH100 + Lark end-to-end smoke check
 #   bash scripts/launch_8xh100.sh status               # Check shards, processes, GPU usage & latest run
@@ -81,7 +81,7 @@ Usage:
   bash scripts/launch_8xh100.sh tmux auto [run_id]    ★ Unattended data -> Phase 1 SL in tmux session "scrl"
   bash scripts/launch_8xh100.sh auto [run_id]         Run data prep (or NAS fast-restore) -> Phase 1 SL
   bash scripts/launch_8xh100.sh data                  Prepare / decode / restore shards (NAS persistent)
-  bash scripts/launch_8xh100.sh sl [run_id]           Phase 1: 8xH100 DDP All-Race SL (90/10 Val + Early Stop)
+  bash scripts/launch_8xh100.sh sl [run_id]           Phase 1: 8xH100 DDP All-Race SL (full run, Val-best best.pt)
   bash scripts/launch_8xh100.sh rl [run_id] [ckpt]    Phase 2: PFSP League RL (warmstart from SL best.pt)
   bash scripts/launch_8xh100.sh smoke                 2-min 8xH100 + Lark end-to-end smoke check
   bash scripts/launch_8xh100.sh status                Inspect shards, GPUs, running jobs & latest run
@@ -90,7 +90,7 @@ Usage:
 
 Common overrides:
   MAX_REPLAYS=3000 DECODE_WORKERS=128 EPISODES_PER_SHARD=16 FORCE_REDECODE=1
-  BATCH_SIZE=16 MAX_STEPS=30000 EVAL_INTERVAL=500 EARLY_STOP_PATIENCE=6
+  BATCH_SIZE=16 MAX_STEPS=30000 EVAL_INTERVAL=500 EARLY_STOP_PATIENCE=0
 EOF
 }
 
@@ -238,7 +238,7 @@ case "${MODE}" in
       --num-workers "${DATALOADER_WORKERS:-6}" \
       --val-ratio "${VAL_RATIO:-0.1}" \
       --eval-interval "${EVAL_INTERVAL:-500}" \
-      --early-stop-patience "${EARLY_STOP_PATIENCE:-6}" \
+      --early-stop-patience "${EARLY_STOP_PATIENCE:-0}" \
       --log-interval 50 \
       --save-interval 1000 \
       --lark-interval-sec 300 \

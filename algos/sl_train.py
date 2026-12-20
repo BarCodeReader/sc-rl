@@ -279,7 +279,7 @@ def main() -> None:
     parser.add_argument("--val-ratio", type=float, default=0.1, help="Held-out episode fraction for validation (0=disable)")
     parser.add_argument("--eval-interval", type=int, default=500, help="Run held-out validation every N steps")
     parser.add_argument("--eval-batches", type=int, default=16, help="Max validation batches per eval")
-    parser.add_argument("--early-stop-patience", type=int, default=6, help="Stop after N evals without Val Loss gain (0=disable)")
+    parser.add_argument("--early-stop-patience", type=int, default=0, help="Stop after N evals without Val Loss gain (0=disabled, run full max_steps and keep best Val best.pt)")
     parser.add_argument("--lark-interval-sec", type=float, default=300.0)
     parser.add_argument("--num-workers", type=int, default=2)
     parser.add_argument("--compile", action="store_true", help="Enable torch.compile on H100")

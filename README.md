@@ -63,7 +63,7 @@ source .env.local && python3 scripts/lark_watch.py test-webhook
 ### 2. 一条命令后台无人值守跑完「数据准备 → 8×H100 SL 训练」（推荐）
 
 ```bash
-# 自动在 tmux 会话 "scrl" 中执行：NAS 数据准备/秒恢复 -> 8×H100 全三族 SL (90/10 Val 早停 + 飞书播报)
+# 自动在 tmux 会话 "scrl" 中执行：NAS 数据准备/秒恢复 -> 8×H100 全三族 SL 完整跑满（持续保留 Val 最优 best.pt + 飞书播报）
 bash scripts/launch_8xh100.sh tmux auto sl_allrace_v3_blizz316
 ```
 
