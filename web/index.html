@@ -1027,7 +1027,23 @@
       gap: 24px;
       align-items: start;
     }
-    @media (max-width: 980px) { .dd-grid, .dd-split { grid-template-columns: 1fr; } }
+    .rd-kpi-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .rd-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .rd-sample-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 0.95fr;
+      gap: 14px;
+    }
+    @media (max-width: 980px) { .dd-grid, .dd-split, .rd-grid-3, .rd-sample-3 { grid-template-columns: 1fr; } .rd-kpi-4 { grid-template-columns: repeat(2, 1fr); } }
     .dd-lab-shell {
       background: #050a14;
       border: 1px solid rgba(56, 189, 248, 0.3);
@@ -1568,29 +1584,383 @@
       </div>
     </section>
 
-    <!-- SECTION 3: FULL EXPANDED TECHNICAL DEEP-DIVE (NO HIDDEN TABS · 10 CHAPTERS + 4 SVG DIAGRAMS + 5 LIVE LABS) -->
+    <!-- SECTION 3: FULL EXPANDED TECHNICAL DEEP-DIVE (NO HIDDEN TABS · 11 CHAPTERS + 5 SVG DIAGRAMS + 6 LIVE LABS) -->
     <section id="deep-dive">
       <div class="sec-head">
         <div>
           <div class="sec-tag">SECTION 03 · COMPLETE TECHNICAL MONOGRAPH &amp; ARCHITECTURE DIAGRAMS</div>
-          <h2 class="sec-title">🔬 核心技术原理全文深潜：从星际引擎到纯 Transformer × MoE 端到端闭环</h2>
-          <p class="sec-desc">本节不再折叠隐藏任何内容，而是按照**数据流与决策流的真实顺序**，用 <b>10 个连贯长篇章节 + 4 张论文级矢量架构图（SVG） + 5 个常驻可交互实验室</b>，逐行对照真实源码把 SC-RL 的每一个设计决策、数学公式与工程深坑讲透。</p>
+          <h2 class="sec-title">🔬 核心技术原理全文深潜：从人类录像数据解剖到纯 Transformer × MoE 端到端闭环</h2>
+          <p class="sec-desc">本节不再折叠隐藏任何内容，而是按照<b>「数据地基 → 观测编码 → 网络架构 → 动作解码 → 训练更新 → 奖励与部署」</b>的完整因果链条，用 <b>11 个连贯长篇章节 + 5 张论文级矢量架构图（SVG） + 6 个常驻可交互实验室</b>，把为什么这样设计模型、每一行真实数据长什么样、每个训练标签怎么提取讲深讲透。</p>
         </div>
       </div>
 
       <!-- Full Article Table of Contents -->
       <div class="dd-toc-box">
+        <a href="#dd-data-anatomy"><span class="dd-toc-num">3.0</span><span>地基篇 · 星际人类录像数据全景解剖：原始形态、6大难点、采样预处理、7维训练标签与真实数据实拍（含 SVG 流水线图 + ✦真实数据实验室）</span></a>
         <a href="#dd-obs"><span class="dd-toc-num">3.1</span><span>从星际引擎到网络输入：24 通道空间图、256 实体表与四重布尔 Mask ✦交互实验室</span></a>
         <a href="#dd-fourier"><span class="dd-toc-num">3.2</span><span>空间坐标的统一语言：同源 2D Fourier 位置编码与相对距离核（含 SVG 信号流图 + ✦热力场实验室）</span></a>
         <a href="#dd-arch"><span class="dd-toc-num">3.3</span><span>SC-MoE-Former 完整网络架构：Transformer 论文级矢量总图与 6 阶段张量拆解</span></a>
         <a href="#dd-kvcache"><span class="dd-toc-num">3.4</span><span>跨帧战术记忆：4-Register 瓶颈与 Block-Causal 滑动 KV-Cache ✦交互实验室</span></a>
         <a href="#dd-moe"><span class="dd-toc-num">3.5</span><span>全三族协同核心：L2 策略软路由 MoE × L1 确定性种族专家与无损静态裁剪</span></a>
         <a href="#dd-pointer"><span class="dd-toc-num">3.6</span><span>精准操控每一个单位：6 步自回归解码器与 GRUCell Pointer Loop（含 SVG 架构图 + ✦逐帧选兵实验室）</span></a>
-        <a href="#dd-data"><span class="dd-toc-num">3.7</span><span>8×H100 大规模数据与内存工程：99.87% 解码突破、.s2ma 缓存与 15× Chunk LZ4 压缩</span></a>
+        <a href="#dd-data"><span class="dd-toc-num">3.7</span><span>8×H100 分布式工程复盘：99.87% 解码突破、OOM SIGKILL 与 10m NCCL 超时攻坚实录</span></a>
         <a href="#dd-update"><span class="dd-toc-num">3.8</span><span>模型稳态更新机制：Phase 1 全三族 SL 与 Phase 2 异步 V-trace/UPGO/KL-to-SL（含 SVG 闭环图）</span></a>
         <a href="#dd-reward"><span class="dd-toc-num">3.9</span><span>深度思辨：当前 Reward 是否过于简单？PBRS 势能差分与多头退火塑形 ✦交互压力测试台</span></a>
         <a href="#dd-infer"><span class="dd-toc-num">3.10</span><span>训练端批推理 vs AI Arena 纯 CPU 毫秒级部署与多马甲天梯闭环</span></a>
       </div>
+
+      <!-- ================================================================ -->
+      <!-- CHAPTER 3.0: COMPLETE SC2 HUMAN REPLAY DATA ANATOMY & REAL SAMPLES -->
+      <!-- ================================================================ -->
+      <article class="dd-chapter" id="dd-data-anatomy">
+        <div class="dd-ch-eyebrow">CHAPTER 3.0 · DATA FOUNDATION &amp; REAL SAMPLE ANATOMY <span class="dd-code-pill">scripts/prepare_dataset.py</span> <span class="dd-code-pill">envs/raw_extractor.py</span> <span class="dd-code-pill">data/shard_dataset.py</span></div>
+        <h3>3.0 星际争霸人类录像数据全景解剖：原始形态、6 大难点、采样预处理、训练标签与真实数据实拍</h3>
+        <p class="dd-prose">
+          在讨论任何神经网络架构、2D Fourier 编码或双层 MoE 之前，我们必须先回答一个最根本的问题：<b>星际争霸 II 的训练数据到底长什么样？它和 NLP 的文本 Token、CV 的 ImageNet 图片有什么本质区别？</b> 事实上，后面几乎每一个看似精巧的模型设计（零卷积 ViT、GRU Pointer 选兵、4-Register KV-Cache、Episode 级 90/10 切分、Chunk 级 LZ4 压缩），都不是凭空发明的，而是被<b>星际数据的 6 大硬核物理特性直接倒逼出来的</b>。本节将把人类录像从磁盘上的二进制 MPQ 字节一直剖开到 GPU 里的 7 维训练标签，并把我们 8×H100 节点实测解出的<b>真实数据集统计与结构化样本</b>完整展示出来。
+        </p>
+
+        <h4>一、星际争霸的人类录像（<code>.SC2Replay</code>）到底长什么样？—— 破除「它像视频」的第一大误区</h4>
+        <div class="dd-split">
+          <div>
+            <p class="dd-prose" style="margin-top:0">
+              一盘 10 分钟的星际争霸人类录像文件（<code>.SC2Replay</code>）体积只有区区 <b>60 KB ~ 150 KB</b>——比一张手机照片还小！这是因为 <code>.SC2Replay</code> <b>根本不是视频，也不是状态快照</b>，而是一个采用暴雪 <b>MPQ 二进制归档格式</b> 封装的<b>确定性操作指令流（Deterministic Command Log）</b>。
+            </p>
+            <ul class="dd-list">
+              <li><b><code>replay.gamemetadata.json</code></b>：纯文本 JSON 元数据，记录地图名（<code>Title</code>）、精确客户端版本号（<code>GameVersion</code> / <code>BaseBuild</code>）、对局时长（<code>Duration</code>）及双方种族、胜负与 APM。我们用纯 Python <code>mpyq</code> 库 32 核每秒可审计 400 盘，无需启动游戏。</li>
+              <li><b><code>replay.details(.backup)</code> &amp; <code>replay.initData(.backup)</code></b>：二进制串行化协议，内部藏着决定地图与平衡性补丁的 <b><code>.s2ma</code> 加密依赖句柄</b>（正则 <code>s2ma(.{4})(.{32})</code>，即 4 字节大区码 + 32 字节 SHA-256 哈希）。</li>
+              <li><b><code>replay.game.events</code></b>：只记录人类在哪个 <code>game_loop</code>（每秒 22.4 帧）按了哪个键、点了哪个坐标。<b>里面完全没有单位血量、没有矿量、没有战争迷雾、也没有弹道位置！</b></li>
+            </ul>
+            <div class="dd-callout info">
+              <b>为什么必须用同版本 SC2 引擎「逐帧重演」？</b><br>
+              想拿到某一帧的单位坐标、残血状态和战争迷雾，唯一合法的方法就是启动<b>精确匹配 <code>BaseBuild</code>（例如 <code>Base55958</code>）的无头 Linux StarCraft II C++ 引擎</b>，把 <code>.SC2Replay</code> 和它依赖的 <code>.s2ma</code> 地图/补丁塞进去，以 <code>observed_player_id=1</code> 和 <code>2</code> 各确定性重演一遍！由于星际引擎是严格帧同步的，哪怕版本差一个小补丁（例如用 4.10 播 3.16.1 录像），单位攻速/路径就会偏离导致整盘重演崩坏。
+            </div>
+          </div>
+          <div>
+            <div class="dd-math-block"># 实拍：我们 H100 节点从 Blizzard 3.16.1 真实录像 MPQ 中解出的原始结构
+File: Blizzard_3.16.1_Pack1 / Acolyte_LE_Base55958.SC2Replay (~94 KB)
+├── replay.gamemetadata.json (纯文本 JSON):
+│     "Title"       : "Acolyte LE"
+│     "GameVersion" : "3.16.1.55958"
+│     "BaseBuild"   : "Base55958"
+│     "Duration"    : 339 sec  (= 7,604 game_loops @ 22.4 fps)
+│     "Players"     : [ {PlayerID:1, AssignedRace:"Zerg",   Result:"Win"},
+│                       {PlayerID:2, AssignedRace:"Terran", Result:"Loss"} ]
+├── replay.details.backup + replay.initData.backup (实测检出 7 个 .s2ma 句柄):
+│     [1] us / 5160a062b890...8b94.s2ma  (1,312,411 B — Acolyte LE 官方地图包)
+│     [2] us / f19f56be517d...d3a5.s2ma  (  299,401 B — 3.16.1 天梯平衡性 Mod)
+│     [3..7] 421c8a.., 660938.., 6de415.., 7f4141.., d92dfc.. (26~29 B 依赖描述)
+└── replay.game.events (仅记录人类点击事件):
+      @loop=448  -> cmd: ability=1342(Train_Drone), unit_tags=[0x10040001]
+      @loop=5120 -> cmd: ability=251(InjectLarva), unit_tags=[0x10080003], tgt=0x10000001
+      @loop=7604 -> Game Ended (初始 Raw 单位实测 179 个 -> 终局可达 256+ 个)</div>
+          </div>
+        </div>
+
+        <h4>二、星际争霸数据的 6 大核心难点与本质特点 —— 它们如何直接倒逼出 SC-RL 的模型与训练设计？</h4>
+        <p class="dd-prose">
+          如果把 NLP 训练比作在整齐的一维文本流里做 Next-Token Prediction，那星际争霸数据就是<b>「多模态 × 变长集合 × 极端稀疏 × 强时序自相关 × 超高维组合动作」</b>的五重地狱。下表把我们在真实 8×H100 数据管线中量化的 <b>6 大数据特性</b> 与下游的 <b>模型/训练针对性解法</b> 做了严格一一映射：
+        </p>
+        <table class="dd-table">
+          <thead>
+            <tr>
+              <th style="width:17%">数据特点 / 核心难点</th>
+              <th style="width:27%">SC-RL 实测量化证据</th>
+              <th style="width:24%">若用朴素方案会怎样？</th>
+              <th style="width:32%">倒逼出的 SC-RL 模型与训练解法</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>1. 动作流极度稀疏<br>（NO-OP 霸屏）</b></td>
+              <td>即使已降采样 <code>step_mul=8</code>，实测 <code>sl_allrace_v2</code> 仍有 <b>47.27% NO-OP</b>（有效动作 <b>52.73%</b>）；若按 22.4 fps 原帧采样，NO-OP 会高达 ~85%！</td>
+              <td>模型退化成「复读 NO-OP 挂机机器」；且在 NO-OP 帧胡乱惩罚坐标/选兵头会把策略梯度彻底带偏。</td>
+              <td><b>① <code>step_mul=8</code> 时间降采样</b>（2.8 决策/秒）；<b>② 独立 <code>delay</code> 头</b>预测距上一操作间隔；<b>③ 6 头条件掩码</b>，NO-OP 帧不误罚参数头。</td>
+            </tr>
+            <tr>
+              <td><b>2. 混合结构化动作<br>极端长尾分布</b></td>
+              <td>动作空间为 <code>564 技能 × C(256, ≤16) 编队 × 256 目标单位 × 4096 坐标</code>（组合数 <code>&gt;10²⁶</code>）；实测 <code>selected_units NLL = 0.1166</code> 是 <code>action_type (0.0391)</code> 的 <b>3 倍</b>！</td>
+              <td>单层 Flat Softmax 根本无法表达组合动作；普通 CNN 框选无法从 40 条重叠小狗中精准剥离 3 条毒爆。</td>
+              <td><b>6 步条件自回归解码器</b>（<code>type→delay→queued→selected→tgt_unit→xy</code>）+ <b>GRUCell Pointer Loop</b> 逐个点选单位 + <b>16×16 粗 + 4×4 精</b>两级空间头 + <b>FP32 硬掩码</b>。</td>
+            </tr>
+            <tr>
+              <td><b>3. 非欧氏异构模态<br>与同格单位重叠</b></td>
+              <td>单帧同时包含 <code>24×64×64</code> 规则网格地形、<b>动态 13~256 个无序实体对象</b>（精确浮点坐标 <code>(x,y)</code>）、以及 128 维全局经济标量。</td>
+              <td>强行把单位光栅化（Scatter-Add）塞进 CNN 图像会造成同格多单位特征互相覆盖，丢失单体残血与冷却。</td>
+              <td><b>100% 零卷积多模态 Tokenization</b>：ViT 4×4 切片 + Raw Entities 独立 Token + <b>同源 2D Fourier 位置编码</b>，保留每个单位完整 64 维属性并实现零误差几何对齐。</td>
+            </tr>
+            <tr>
+              <td><b>4. 强 POMDP 迷雾<br>与极强时序自相关</b></td>
+              <td>实测 <code>blizzard-3.16</code> 平均单局 <b>1,389 步（~8.3 分钟）</b>；相邻 0.36s 两帧画面相似度 &gt;98%，而侦察到的敌方科技建筑仅在视野内闪现 2 秒。</td>
+              <td>① 若按「帧」随机切分 Train/Val，相邻帧跨集泄露会导致 Val Loss 虚假极低；② 无记忆单帧模型转眼就忘敌方出隐刀。</td>
+              <td><b>① 严格 Episode 级 90/10 切分</b>（同一局绝不跨集）；<b>② <code>scalar[80:112]</code> 整局累计侦察记忆</b>；<b>③ 4-Register Block-Causal 滑动 KV-Cache</b>（覆盖 23 秒战术上下文）。</td>
+            </tr>
+            <tr>
+              <td><b>5. 引擎强耦合与<br>.s2ma 依赖地狱</b></td>
+              <td>2019 赛事录像混杂 12+ 版本与自定义 OBS Mod 报 <code>LaunchError: 7</code>；3.16.1 录像虽零 Mod，但需从 <code>.backup</code> 提取 7 个 <code>.s2ma</code> 哈希。</td>
+              <td>直接调用 <code>pysc2</code> 解码大面积报错（0 轨产出或卡死），跨语言韩/中文地图名无法匹配本地图包。</td>
+              <td><b>32 核纯 Python MPQ 预检</b> + <b>多语种地图别名表</b> + <b>Classic Depot CDN <code>.s2ma</code> 自动缓存器</b> + 隔离多版本 CASC，实测解锁 <b>99.87%（5,992 / 6,000）</b>超高解码率！</td>
+            </tr>
+            <tr>
+              <td><b>6. 22× 张量膨胀率<br>与 90%+ 空间稀疏</b></td>
+              <td>单帧未压缩观测+掩码+标签约 <b>~150–230 KB</b>，832 万步全量展开达 <b>~1.25 TB</b>，但 24×64×64 空间图与空实体槽中 90%+ 元素为 0。</td>
+              <td>直接全量解压进内存瞬间触发容器 <code>SIGKILL (-9)</code> OOM；若每步从磁盘慢读则会让 8×H100 严重饿死。</td>
+              <td><b>双层 LZ4 架构</b>：落盘 188 分片压缩 <b>22×</b>（<code>1.25 TB → 56.47 GB</code>，仅 6.78 KB/步）；训练态自动启用 <b>T=64 Chunk 级 LZ4 常驻 RAM</b>（仅 <b>7.5 GB/卡</b>，2.5ms 并发解压）。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h4>三、端到端人类录像处理、采样与预处理流水线（Figure 0）</h4>
+        <p class="dd-prose">
+          下面这张端到端流水线架构图完整展示了 SC-RL 如何把暴雪 60,000 盘原始 <code>.SC2Replay</code> 一步步清洗、重演、双视角采样、数值归一化、封装为二进制分片，再通过 8×H100 DDP 防泄露采样器源源不断送入显存：
+        </p>
+
+        <!-- SVG FIGURE 0: END-TO-END DATA PIPELINE, SAMPLING, BINARY SHARD & LABEL EXTRACTION -->
+        <div class="dd-svg-frame">
+          <svg viewBox="0 0 1120 490" width="1120" height="490" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="dSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
+              <marker id="dGrn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#4ade80"/></marker>
+              <marker id="dPur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#c084fc"/></marker>
+              <marker id="dAmb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#fbbf24"/></marker>
+            </defs>
+
+            <text x="20" y="25" fill="#f8fafc" font-size="14" font-weight="900" font-family="-apple-system, sans-serif">Figure 0 · SC-RL 端到端人类录像解码、双视角采样、二进制分片格式与 DDP 训练采样流水线</text>
+
+            <!-- ROW 1: STAGE 1 -> STAGE 2 -> STAGE 3 -->
+            <!-- Stage 1 -->
+            <rect x="20" y="46" width="320" height="132" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+            <text x="36" y="70" fill="#7dd3fc" font-size="12.5" font-weight="900">① 原始录像池 + 32 核纯 Python MPQ 预检</text>
+            <text x="36" y="92" fill="#cbd5e1" font-size="11">• 数据源: Blizzard 3.16.1-Pack_1-fix (~60,000 盘零 Mod)</text>
+            <text x="36" y="111" fill="#cbd5e1" font-size="11">• mpyq 解析 replay.gamemetadata.json (400 盘/秒)</text>
+            <text x="36" y="130" fill="#86efac" font-size="11">• 过滤规则: 严格 1v1 / 匹配 Base55958 / 全语种地图对齐</text>
+            <text x="36" y="150" fill="#94a3b8" font-size="10.5" font-family="ui-monospace, monospace">输出: manifest_blizzard-3.16.jsonl (本轮抽样 3,000 盘)</text>
+            <text x="36" y="168" fill="#fde047" font-size="10.5" font-family="ui-monospace, monospace">脚本: download_replays.py + prepare_dataset.py</text>
+
+            <path d="M 340 112 L 382 112" stroke="#38bdf8" stroke-width="2" marker-end="url(#dSky)"/>
+
+            <!-- Stage 2 -->
+            <rect x="386" y="46" width="318" height="132" rx="12" fill="#0f172a" stroke="#fbbf24" stroke-width="1.8"/>
+            <text x="402" y="70" fill="#fde047" font-size="12.5" font-weight="900">② Classic Depot .s2ma 依赖预热缓存</text>
+            <text x="402" y="92" fill="#cbd5e1" font-size="11">• 扫描 replay.details.backup &amp; initData.backup</text>
+            <text x="402" y="111" fill="#7dd3fc" font-size="10.5" font-family="ui-monospace, monospace">• Regex: rb"s2ma(.{4})(.{32})" → (region, sha256)</text>
+            <text x="402" y="130" fill="#cbd5e1" font-size="11">• 16 线程直连 {us/kr/eu}-s2-depot.classic.blizzard.com</text>
+            <text x="402" y="150" fill="#86efac" font-size="11">• 写入共享 Battle.net/Cache 并软链至全部隔离版本</text>
+            <text x="402" y="168" fill="#4ade80" font-size="10.5" font-weight="700">✓ 0 missing_map · 0 LaunchError: 7 · 解码率 99.87%!</text>
+
+            <path d="M 704 112 L 746 112" stroke="#fbbf24" stroke-width="2" marker-end="url(#dAmb)"/>
+
+            <!-- Stage 3 -->
+            <rect x="750" y="46" width="350" height="132" rx="12" fill="#0b1830" stroke="#4ade80" stroke-width="1.8"/>
+            <text x="766" y="70" fill="#86efac" font-size="12.5" font-weight="900">③ 128 核无头 SC2 双视角重演与时间采样</text>
+            <text x="766" y="92" fill="#cbd5e1" font-size="11">• 每盘循环 player_id ∈ {1, 2} → 1 盘产 2 条完整轨迹!</text>
+            <text x="766" y="111" fill="#7dd3fc" font-size="11" font-family="ui-monospace, monospace">• 时间采样: step_mul = 8 (2.8 Hz), max_steps = 1600</text>
+            <text x="766" y="130" fill="#cbd5e1" font-size="11">• 质量过滤: len(steps) &lt; 32 的秒退局自动丢弃</text>
+            <text x="766" y="150" fill="#fde047" font-size="11" font-weight="700">• 实测产出: 5,992 轨 · 8,324,922 步 (耗时 4,795s)</text>
+            <text x="766" y="168" fill="#94a3b8" font-size="10.5" font-family="ui-monospace, monospace">Zerg 2,138 (35.7%) · Terran 2,361 (39.4%) · Protoss 1,493</text>
+
+            <!-- Arrow down from Stage 3 to Stage 4 -->
+            <path d="M 925 178 L 925 210 L 560 210 L 560 226" stroke="#4ade80" stroke-width="2" fill="none" marker-end="url(#dGrn)"/>
+
+            <!-- ROW 2: STAGE 4 (FULL-WIDTH PREPROCESSING + LABEL EXTRACTION + BINARY FORMAT) -->
+            <rect x="20" y="230" width="1080" height="114" rx="12" fill="rgba(168,85,247,0.08)" stroke="#a855f7" stroke-width="1.8"/>
+            <text x="38" y="254" fill="#e9d5ff" font-size="12.5" font-weight="900">④ RawSC2Extractor 逐帧预处理与落盘二进制分片格式（19 个张量数组 → Framed LZ4 Shard）</text>
+
+            <!-- Sub-box 4a -->
+            <rect x="38" y="268" width="330" height="64" rx="8" fill="#0f172a" stroke="#38bdf8"/>
+            <text x="50" y="286" fill="#7dd3fc" font-size="11" font-weight="800">A. 观测特征归一化 (FP16)</text>
+            <text x="50" y="303" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">• log1p 压缩矿/气/血量/采集率防梯度爆炸</text>
+            <text x="50" y="319" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">• 单位按 己方(1)→敌方(4)→中立(3) + tag 排序</text>
+
+            <!-- Sub-box 4b -->
+            <rect x="386" y="268" width="335" height="64" rx="8" fill="#0f172a" stroke="#4ade80"/>
+            <text x="398" y="286" fill="#86efac" font-size="11" font-weight="800">B. 7 维 Ground-Truth 标签提取 (int32)</text>
+            <text x="398" y="303" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">• 从 action_raw.unit_command 映射 564 技能ID</text>
+            <text x="398" y="319" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">• tag→idx 编码编队[16](EOF=256) + 16×16/4×4 坐标</text>
+
+            <!-- Sub-box 4c -->
+            <rect x="739" y="268" width="343" height="64" rx="8" fill="#0f172a" stroke="#fbbf24"/>
+            <text x="751" y="286" fill="#fde047" font-size="11" font-weight="800">C. 二进制分片封装 (188 Shards · 56.47 GB)</text>
+            <text x="751" y="303" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">[u32 count] + repeat([u32 len][np.savez 19数组])</text>
+            <text x="751" y="319" fill="#86efac" font-size="10" font-family="ui-monospace, monospace">LZ4(level=1) 压缩 22× → 仅 6.78 KB/步 (NAS持久化)</text>
+
+            <!-- Arrow down to Stage 5 -->
+            <path d="M 560 344 L 560 370" stroke="#c084fc" stroke-width="2.2" marker-end="url(#dPur)"/>
+
+            <!-- ROW 3: STAGE 5 (8xH100 DDP ANTI-LEAKAGE SAMPLING & CHUNK LZ4) -->
+            <rect x="20" y="374" width="1080" height="98" rx="12" fill="#0b1325" stroke="#38bdf8" stroke-width="1.8"/>
+            <text x="38" y="398" fill="#7dd3fc" font-size="12.5" font-weight="900">⑤ 8×H100 DDP 防泄露训练采样器（InRAMShardDataset · 8 线程加载 + Chunk 级 LZ4 + T=64 滑动切窗）</text>
+
+            <rect x="38" y="410" width="246" height="48" rx="8" fill="#0f172a" stroke="#60a5fa"/>
+            <text x="161" y="430" text-anchor="middle" fill="#fff" font-size="11" font-weight="800">1. DDP 分片均分</text>
+            <text x="161" y="447" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="ui-monospace, monospace">shard_i % 8 == rank (每卡~23片)</text>
+
+            <path d="M 284 434 L 306 434" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#dSky)"/>
+
+            <rect x="310" y="410" width="256" height="48" rx="8" fill="#0f172a" stroke="#4ade80"/>
+            <text x="438" y="430" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">2. Episode 级 90/10 切分</text>
+            <text x="438" y="447" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">(shard*1000+i)%10==0 → 0泄露Val</text>
+
+            <path d="M 566 434 L 588 434" stroke="#4ade80" stroke-width="1.6" marker-end="url(#dGrn)"/>
+
+            <rect x="592" y="410" width="244" height="48" rx="8" fill="#0f172a" stroke="#fbbf24"/>
+            <text x="714" y="430" text-anchor="middle" fill="#fde047" font-size="11" font-weight="800">3. T=64 切窗 + Chunk LZ4</text>
+            <text x="714" y="447" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">尾部前移对齐 · ~7.5 GB/卡 RAM</text>
+
+            <path d="M 836 434 L 858 434" stroke="#fbbf24" stroke-width="1.6" marker-end="url(#dAmb)"/>
+
+            <rect x="862" y="410" width="220" height="48" rx="8" fill="#17101f" stroke="#c084fc"/>
+            <text x="972" y="430" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="800">4. 随机 Batch 喂给 8×H100</text>
+            <text x="972" y="447" text-anchor="middle" fill="#7dd3fc" font-size="10" font-family="ui-monospace, monospace">8×16×64 = 8,192 步/step</text>
+          </svg>
+          <div class="dd-svg-caption"><b>图 0</b>：从 60,000 盘官方二进制 <code>.SC2Replay</code> 到 8×H100 显存内 <code>(B=16, T=64)</code> 训练批次的完整数据、采样、格式与防泄露流水线。</div>
+        </div>
+
+        <h4>四、精确数据格式剖析：单帧 19 个张量字段 &amp; 7 个 Ground-Truth 训练标签（SL 行为克隆到底在学什么？）</h4>
+        <p class="dd-prose">
+          在 <code>envs/raw_extractor.py</code> 中，每一次 <code>extract_step(obs_resp)</code> 会从星际引擎的 Protobuf 响应中提取出严格对齐的 <b>19 个字段</b>（按时间轴 <code>axis=0</code> 堆叠为一条完整 Episode 存入 <code>shard_XXXXX.bin</code>）。它们精确分为三大类：<b>观测输入（8 项）</b>、<b>合法性布尔掩码（4 项）</b>、以及 <b>7 个行为克隆 Ground-Truth 训练标签</b>：
+        </p>
+
+        <table class="dd-table">
+          <thead>
+            <tr>
+              <th>分组</th>
+              <th>字段名（<code>.npz</code> Key）</th>
+              <th>形状 &amp; Dtype（单帧）</th>
+              <th>未压缩体积</th>
+              <th>预处理与归一化 / 标签提取规则（严格对照源码）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td rowspan="6"><span class="dd-badge sky">观测输入</span></td>
+              <td><code>spatial</code></td>
+              <td><code>(24, 64, 64) fp16</code></td>
+              <td><b>196.6 KB</b> (85.5%)</td>
+              <td><code>ch0..6</code> 单位光栅密度(每单位+0.2, 上限1.0) + 最高血量比；<code>ch8..14</code> 官方小地图图层 <code>uint8 / 255.0</code></td>
+            </tr>
+            <tr>
+              <td><code>entities</code></td>
+              <td><code>(256, 64) fp16</code></td>
+              <td><b>32.8 KB</b> (14.2%)</td>
+              <td>按 <code>己方(1)→敌方(4)→中立(3)</code> + <code>tag</code> 排序截断 256；前 22 维含 <code>log1p(hp)/8</code>、冷却、朝向 <code>cos/sin</code>；后 32 维 <code>unit_type%32</code> One-Hot</td>
+            </tr>
+            <tr>
+              <td><code>entity_xy</code></td>
+              <td><code>(256, 2) fp16</code></td>
+              <td>1.0 KB</td>
+              <td>精确连续世界坐标归一化：<code>clip(pos.x / map_w, 0, 0.9999)</code>，输入同源 2D Fourier 编码器</td>
+            </tr>
+            <tr>
+              <td><code>scalar</code></td>
+              <td><code>(128,) fp16</code></td>
+              <td>256 B</td>
+              <td><code>log1p(矿/气)/10</code>、人口/200、时间/(22.4×1200)、兵种直方图 <code>log1p(hist)/4</code>、<b>累计侦察 <code>[80:112]</code></b></td>
+            </tr>
+            <tr>
+              <td><code>privileged_state</code></td>
+              <td><code>(128,) fp16</code></td>
+              <td>256 B</td>
+              <td><code>scalar</code> + <code>score_details</code>（采集率/3000、累计击杀单位与建筑价值 <code>log1p/12</code>），<b>仅 Phase 2 Critic 可见</b></td>
+            </tr>
+            <tr>
+              <td><code>self_race / opp_race</code></td>
+              <td><code>scalar int8 × 2</code></td>
+              <td>2 B</td>
+              <td>从引擎权威 <code>game_info.player_info.race_actual</code> 读取（<code>0=Zerg, 1=Terran, 2=Protoss</code>）</td>
+            </tr>
+            <tr>
+              <td><span class="dd-badge pur">4 重掩码</span></td>
+              <td><code>entity_mask</code> / <code>action_type_mask</code> / <code>selected_units_mask</code> / <code>target_unit_mask</code> / <code>target_xy_coarse_mask</code></td>
+              <td><code>bool[256]</code> + <code>bool[564]</code> + <code>bool[256]×3</code></td>
+              <td>1.6 KB</td>
+              <td>静态种族技能区开放 + 强保 <code>action_mask[act_type]=True</code>；<code>selected_units_mask</code> 仅 <code>alliance==1</code> 为 True</td>
+            </tr>
+            <tr>
+              <td rowspan="7"><span class="dd-badge grn">7 维训练标签</span></td>
+              <td><b><code>act_type</code></b></td>
+              <td><code>int32</code> (0..563)</td>
+              <td>4 B</td>
+              <td>从 <code>obs_resp.actions → action_raw.unit_command.ability_id</code> 映射：通用指令→<code>[1..63]</code>，种族技能→对应区间；无指令→<code>0 (NO-OP)</code></td>
+            </tr>
+            <tr>
+              <td><b><code>act_delay</code></b></td>
+              <td><code>int32</code> (0..127)</td>
+              <td>4 B</td>
+              <td><code>min(127, max(0, game_loop - last_step_loop))</code>，记录距上一决策步经过的星际引擎帧数（常规为 8）</td>
+            </tr>
+            <tr>
+              <td><b><code>act_queued</code></b></td>
+              <td><code>int32</code> (0 / 1)</td>
+              <td>4 B</td>
+              <td><code>1 if uc.queue_command else 0</code>，标记人类是否按住 <code>Shift</code> 将该指令追加到单位任务队列尾部</td>
+            </tr>
+            <tr>
+              <td><b><code>act_selected_units</code></b></td>
+              <td><code>int32[16]</code> (0..256)</td>
+              <td>64 B</td>
+              <td>遍历 <code>uc.unit_tags</code> 通过 <code>tag_to_idx</code> 查表转为实体槽位下标 <code>[0..255]</code>，最多取 16 个，右侧全部用 <b><code>EOF = 256</code></b> 填充</td>
+            </tr>
+            <tr>
+              <td><b><code>act_target_unit</code></b></td>
+              <td><code>int32</code> (0..255)</td>
+              <td>4 B</td>
+              <td>若 <code>uc.HasField("target_unit_tag")</code>，查 <code>tag_to_idx[tag]</code> 得到目标实体槽位（如女王注卵目标基地、集火敌方巨像）</td>
+            </tr>
+            <tr>
+              <td><b><code>act_target_xy_coarse</code></b></td>
+              <td><code>int32</code> (0..255)</td>
+              <td>4 B</td>
+              <td>世界坐标量化到 64×64 网格 <code>(tx, ty)</code> 后取粗格索引：<code>cx = tx // 4, cy = ty // 4 → cy × 16 + cx</code></td>
+            </tr>
+            <tr>
+              <td><b><code>act_target_xy_fine</code></b></td>
+              <td><code>int32</code> (0..15)</td>
+              <td>4 B</td>
+              <td>粗格内部 4×4 精细局部偏移索引：<code>fx = tx % 4, fy = ty % 4 → fy × 4 + fx</code>，还原时 <code>tx = cx·4 + fx</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="dd-split" style="margin-top:16px">
+          <div class="dd-math-block"># Phase 1 行为克隆 (SL) 精确联合负对数似然目标函数 (algos/sl_train.py)
+L_SL = - (1 / (B · T)) · Σ_{b,t} log π_θ(a_t | s_{≤t}) + λ_moe · L_MoE_aux
+
+其中每一步的联合对数概率严格按 6 步条件自回归链式法则分解：
+  log π_θ(a_t | s_{≤t})
+    = log p(act_type)                                      [Head 1: 564类]
+    + log p(act_delay   | type)                            [Head 2: 128类]
+    + log p(act_queued  | type, delay)                     [Head 3: 2类]
+    + Σ_{k=0}^{15} I[active_k] · log p(u_k | u_{&lt;k}, ...) [Head 4: GRU Pointer + EOF]
+    + log p(tgt_unit    | selected, ...)                   [Head 5: Entity Pointer]
+    + log p(xy_coarse   | ...) + log p(xy_fine | coarse)   [Head 6: 256 + 16 空间头]
+
+# 关键细节：active_k 掩码在命中第一个 EOF(=256) 后立即置 0！
+# 例如选 2 条毒爆 [18, 19, 256, 256, ...] -> 仅计算 k=0,1,2 三步的交叉熵，
+# 绝不让第 3..15 步的冗余填充 EOF 稀释选兵梯度！</div>
+          <div class="dd-callout ok">
+            <b>从真实训练指标反推数据难度（<code>sl_allrace_v2</code> 实测 6 头 NLL 解剖）</b><br>
+            在我们的 8×H100 真实训练中，收敛后各动作头的实测 NLL（越低越准）呈现极具启发性的分化：
+            <ul class="dd-list" style="margin-top:6px;margin-bottom:4px">
+              <li><code>delay = 0.0000</code> / <code>queued = 0.0001</code>：时间节拍与 Shift 队列几乎 100% 学会；</li>
+              <li><code>target_unit = 0.0236</code> / <code>target_xy = 0.0253</code>：受益于同源 2D Fourier 编码，空间定位与单目标点选极准；</li>
+              <li><code>action_type = 0.0391</code>（困惑度 PPL = <b>1.04</b>）：宏观出兵与技能选择极稳；</li>
+              <li><code>selected_units = 0.1166</code>（<b>全模型最高！</b>）：是 <code>action_type</code> 的近 <b>3 倍</b>——这用铁一样的实测数据证明：<b>从 256 个动态单位中精准挑出正确编队子集</b>才是星际微操真正的皇冠难题，也彻底印证了我们重仓 <code>GRUCell Pointer Loop</code> 设计的必要性！</li>
+            </ul>
+          </div>
+        </div>
+
+        <h4>五、真实数据全景可视化 &amp; 真实样本实拍实验室（把真实数据 po 出来看看！）</h4>
+        <p class="dd-prose">
+          光讲原理不够直观——下面我们在网页里内嵌了 <b>3 个完全展开的真实数据可视化与实拍交互面板</b>：① 基于我们 8×H100 节点实测解出的 <b>5,992 轨 / 832 万步 / 56.47 GB</b> 数据集大盘四联统计图；② <b>5 帧真实星际结构化样本实拍检查器</b>（含真实 <code>Acolyte LE</code> MPQ 元数据与 <code>.s2ma</code> 哈希、造农民、女王注卵、毒爆包夹、NO-OP 帧的完整原始命令 → 归一化张量 → 7 维训练标签逐一对照）；③ <b><code>T=64</code> 滑动切窗与 Episode 级 90/10 防泄露切分交互模拟器</b>！
+        </p>
+
+        <!-- Always-visible Live Lab #0: Real Data Stats + Concrete Sample Inspector + T=64 Split Sim -->
+        <div id="labRealDataMount"></div>
+
+        <div class="dd-bridge">
+          <b>🔗 承上启下（进入 3.1）</b>：看清了星际人类录像的原始形态、6 大难点、5,992 轨真实分布以及 19 个张量字段与 7 维训练标签之后，我们就可以正式进入神经编码阶段——下一节 <b>3.1</b> 将深入解剖 <code>spatial (24×64×64)</code> 的每一层小地图通道、<code>entities (256×64)</code> 的排序表，以及 <b>四重 FP32 合法性布尔 Mask</b> 是如何护航零非法动作的！
+        </div>
+      </article>
 
       <!-- ================================================================ -->
       <!-- CHAPTER 3.1: GAME ENGINE -> 24-CH SPATIAL + 256 ENTITIES + 4 MASKS -->
@@ -4024,12 +4394,581 @@ Step 6 target_xy   : ${sc.targetXY}
         }
       }
 
+      // Helper 0: Real SC2 Data Panorama, Concrete Sample Inspector & T=64 Split Simulator
+      function renderRealDataLab(body) {
+        const REAL_SAMPLES = [
+          {
+            id: "mpq",
+            chip: "📦 原始 MPQ 实拍 (Acolyte LE)",
+            badge: "REAL BLIZZARD 3.16.1 MPQ",
+            title: "原始 .SC2Replay MPQ 归档内部实拍（H100 节点实测提取）",
+            rawTitle: "① 原始 MPQ 内部文件 & 真实 .s2ma 句柄",
+            rawCode: `File: Blizzard_3.16.1 / Acolyte_LE.SC2Replay (94.2 KB)
+[replay.gamemetadata.json]
+  "Title"       : "Acolyte LE"
+  "GameVersion" : "3.16.1.55958"
+  "BaseBuild"   : "Base55958"
+  "Duration"    : 339 s (7,604 game_loops @ 22.4 fps)
+  "Players"     : P1=Zerg (Win), P2=Terran (Loss)
+
+[replay.details.backup + initData.backup] -> 实测 7 个 .s2ma:
+  1. us / 5160a062b890...8b94.s2ma  (1,312,411 B · 官方地图)
+  2. us / f19f56be517d...d3a5.s2ma  (  299,401 B · 平衡性Mod)
+  3. us / 421c8aa0f361...a30e.s2ma  (       29 B · 依赖头)
+  4. us / 7f41411aa597...5ae1.s2ma  (       29 B · 依赖头)
+  5..7. 660938.., 6de415.., d92dfc.. (   26~27 B · 依赖头)`,
+            tensorTitle: "② 引擎重演后的双视角轨迹产出（单盘 → 2 轨）",
+            tensorCode: `启动 SC2_x64 (Base55958) 重演 observed_player_id ∈ {1, 2}:
+  • 初始帧实测 Raw 单位数 : 179 个 (矿/气/基地/农民)
+  • step_mul = 8 降采样   : 7,604 / 8 = 950 决策步/视角
+  • P1 (Zerg) 轨迹形状    : spatial(950, 24, 64, 64) fp16
+                           entities(950, 256, 64) fp16
+  • P2 (Terran) 轨迹形状  : 同盘镜像对称生成第 2 条完整轨迹!
+  • 未压缩总大小 (单轨)    : ~218 MB (950 × 230 KB)
+  • LZ4 落盘分片后 (单轨)  : ~6.4 MB (压缩比 34×!)`,
+            labelTitle: "③ 为什么不能直接训原始 MPQ？",
+            labels: [
+              ["是否包含画面/像素", "否（0 像素，仅点击事件流）", "warn"],
+              ["是否包含单位血量/迷雾", "否（必须用 Base55958 引擎逐帧重演）", "warn"],
+              ["单盘产出训练轨迹", "2 条（P1 Zerg + P2 Terran）", "ok"],
+              ["单盘有效样本步数", "1,900 steps (~30 个 T=64 窗口)", "ok"],
+              ["缺失 .s2ma 后果", "报 LaunchError: 7（已靠 CDN 100% 根治）", "info"]
+            ]
+          },
+          {
+            id: "drone",
+            chip: "🐛 样本帧 #1 · 开局造农民",
+            badge: "ZERG MACRO · LOOP 448",
+            title: "Zerg 开局 0:20 — 选中单只虫卵孵化无人机（Train_Drone）",
+            rawTitle: "① SC2 引擎 ResponseObservation 原始报文",
+            rawCode: `game_loop = 448 (00:20)  |  last_step_loop = 440
+player_common:
+  minerals = 50, vespene = 0, food_used = 13, food_cap = 14
+  food_workers = 13, idle_worker_count = 0, larva_count = 3
+raw_data.units (共 34 个可见单位，排序后前 15 个为己方):
+  [idx=0]  Hatchery (tag=0x10001) hp=1500/1500 pos=(29.5, 134.5)
+  [idx=14] Larva    (tag=0x10023) hp=25/25     pos=(31.2, 131.8)
+actions[0].action_raw.unit_command:
+  ability_id    = 1342 (Train_Drone)
+  unit_tags     = [0x10023]   # 指向 idx=14 虫卵
+  queue_command = False`,
+            tensorTitle: "② 预处理后送入网络的真实数值切片（FP16）",
+            tensorCode: `scalar[0..11]:
+  [0] log1p(50)/10  = 0.3932   (晶体矿对数归一化)
+  [1] log1p(0)/10   = 0.0000   (瓦斯)
+  [2] 13 / 200      = 0.0650   (当前人口比)
+  [3] 14 / 200      = 0.0700   (人口上限比)
+  [9] 3 / 30        = 0.1000   (可用虫卵数)
+  [10] 448 / 26880  = 0.0167   (20 分钟归一化时间)
+entities[idx=14] (Larva):
+  hp_ratio=1.00, log_hp=0.407, alliance_own=1.0, bucket[15]=1.0
+entity_xy[idx=14]   = (0.156, 0.659)  # 归一化至 [0,1)²
+spatial 非零元素占比 = 6.8% (93.2% 为 0 -> LZ4 极易压缩!)`,
+            labelTitle: "③ 精确 7 维 Ground-Truth 训练标签 & Loss 状态",
+            labels: [
+              ["act_type (Head 1)", "114 (Zerg 区间 [64..229] · Train_Drone)", "ok"],
+              ["act_delay (Head 2)", "8 (448 - 440 = 8 game_loops)", "ok"],
+              ["act_queued (Head 3)", "0 (未按 Shift)", "ok"],
+              ["act_selected_units[16]", "[14, 256(EOF), 256, ...] -> 仅算 k=0,1 两步 Loss", "ok"],
+              ["act_target_unit (Head 5)", "0 (无目标单位技能，条件掩码忽略)", "info"],
+              ["act_target_xy (Head 6)", "coarse=0, fine=0 (无坐标技能)", "info"]
+            ]
+          },
+          {
+            id: "inject",
+            chip: "👑 样本帧 #2 · 女王精准注卵",
+            badge: "UNIT-TO-UNIT POINTER · LOOP 5120",
+            title: "Zerg 中期 3:48 — 女王精准对主基地施放注卵（Effect_InjectLarva）",
+            rawTitle: "① SC2 引擎 ResponseObservation 原始报文",
+            rawCode: `game_loop = 5120 (03:48)  |  last_step_loop = 5112
+player_common:
+  minerals = 215, vespene = 140, food_used = 54, food_cap = 66
+  food_workers = 42, army_count = 10, larva_count = 4
+raw_data.units (共 89 个可见单位):
+  [idx=0] Hatchery (tag=0x10001) hp=1500/1500 pos=(29.5, 134.5)
+  [idx=3] Queen    (tag=0x10088) hp=175/175 energy=38/200 pos=(33.0, 133.2)
+actions[0].action_raw.unit_command:
+  ability_id      = 251 (Effect_InjectLarva)
+  unit_tags       = [0x10088]  # 选定 idx=3 女王
+  target_unit_tag = 0x10001    # 目标锁定 idx=0 主基地!
+  queue_command   = False`,
+            tensorTitle: "② 预处理后送入网络的真实数值切片（FP16）",
+            tensorCode: `scalar[0..11]:
+  [0] log1p(215)/10 = 0.5375   [1] log1p(140)/10 = 0.4949
+  [2] 54 / 200      = 0.2700   [5] 42 / 100      = 0.4200
+  [80:112] seen_enemy_types: 已有 4 位 = 1.0 (侦察到敌方兵营/重工)
+entities[idx=3] (Queen):
+  [4] hp_ratio = 1.00, [7] energy_ratio = 38/200 = 0.1900 (>=25可注卵!)
+  [17..18] facing cos/sin = (-0.82, 0.57)
+entity_xy[idx=3] = (0.165, 0.666)  vs  entity_xy[idx=0] = (0.148, 0.673)
+  -> 同源 2D Fourier 内积产生极强局部亲和度 (仅距 3.7 格!)`,
+            labelTitle: "③ 精确 7 维 Ground-Truth 训练标签（双指针联动）",
+            labels: [
+              ["act_type (Head 1)", "149 (Zerg · Effect_InjectLarva)", "ok"],
+              ["act_delay (Head 2)", "8 (常规步进)", "ok"],
+              ["act_queued (Head 3)", "0 (即时施法)", "ok"],
+              ["act_selected_units[16]", "[3, 256(EOF), 256, ...] -> 精准指向 Queen#3", "ok"],
+              ["act_target_unit (Head 5)", "0 -> 精准指向 Hatchery#0 (双指针闭环!)", "ok"],
+              ["act_target_xy (Head 6)", "coarse=0, fine=0 (单位目标技能)", "info"]
+            ]
+          },
+          {
+            id: "micro",
+            chip: "💥 样本帧 #3 · 毒爆小狗 Shift 包夹",
+            badge: "MULTI-UNIT MICRO · LOOP 11840",
+            title: "ZvT 8:48 团战 — 精选 4 毒爆+2 小狗 Shift 队列包夹地图坐标 (124.8, 88.2)",
+            rawTitle: "① SC2 引擎 ResponseObservation 原始报文",
+            rawCode: `game_loop = 11840 (08:48)  |  map_size = (200.0, 200.0)
+player_common:
+  minerals = 640, vespene = 310, food_used = 148, food_cap = 162
+raw_data.units (共 218 个可见单位，含 38 敌方枪兵/坦克):
+  [idx=18..21] 4 × Baneling (毒爆)  pos ≈ (116.2, 92.4)
+  [idx=24..25] 2 × Zergling (小狗)  pos ≈ (118.0, 90.1)
+actions[0].action_raw.unit_command:
+  ability_id            = 23 (Attack_Attack -> 通用共享区 [1..63])
+  unit_tags             = [tag18, tag19, tag20, tag21, tag24, tag25]
+  target_world_space_pos= (x=124.8, y=88.2)
+  queue_command         = True  # 按住 Shift 追加指令!`,
+            tensorTitle: "② 连续坐标 → 64×64 网格 → 16×16 粗 + 4×4 精解码验证",
+            tensorCode: `Step A · 世界坐标归一化到 64×64 空间图:
+  tx = int((124.8 / 200.0) * 64) = int(39.936) = 39
+  ty = int(( 88.2 / 200.0) * 64) = int(28.224) = 28
+Step B · 拆分为 ViT 16×16 粗格 + 4×4 精格标签:
+  cx = 39 // 4 = 9,   cy = 28 // 4 = 7  -> coarse = 7*16 + 9 = 121
+  fx = 39 %  4 = 3,   fy = 28 %  4 = 0  -> fine   = 0*4  + 3 = 3
+Step C · 推理端无损还原验证 (ActionSample.to_xy):
+  x_rec = 9*4 + 3 = 39  |  y_rec = 7*4 + 0 = 28  (零像素误差!)
+spatial 非零元素占比 = 14.3% (含菌毯 ch10 + 双方交战密度 ch0/ch3)`,
+            labelTitle: "③ 精确 7 维 Ground-Truth 训练标签（全 6 步激活!）",
+            labels: [
+              ["act_type (Head 1)", "24 (Shared [1..63] · Attack_pt)", "ok"],
+              ["act_delay (Head 2)", "8 (360ms 团战高频操作)", "ok"],
+              ["act_queued (Head 3)", "1 (Shift 队列开启!)", "ok"],
+              ["act_selected_units[16]", "[18, 19, 20, 21, 24, 25, 256(EOF), ...] (7步GRU)", "ok"],
+              ["act_target_unit (Head 5)", "0 (地面点目标，非单体集火)", "info"],
+              ["act_target_xy (Head 6)", "coarse = 121 (cx=9,cy=7) · fine = 3 (fx=3,fy=0)", "ok"]
+            ]
+          },
+          {
+            id: "noop",
+            chip: "⏸️ 样本帧 #4 · 占 47.27% 的 NO-OP",
+            badge: "SPARSE IDLE FRAME · LOOP 5128",
+            title: "占比高达 47.27% 的无操作空闲帧 — 为什么必须妥善处理它？",
+            rawTitle: "① SC2 引擎 ResponseObservation 原始报文",
+            rawCode: `game_loop = 5128 (03:49)  |  距上一帧仅过 0.36 秒
+player_common:
+  minerals = 228, vespene = 148, food_used = 54, food_cap = 66
+actions:
+  []  # 空列表! 人类玩家本 0.36 秒内正在观察小地图或移动鼠标，
+      # 尚未敲下键盘指令 (APM ≈ 160 -> 平均每 ~1.9 步发 1 条指令)
+
+# 实测统计 (sl_allrace_v2 · 537,362 步):
+  non_noop_ratio = 52.73%  |  NO-OP 占比 = 47.27%!`,
+            tensorTitle: "② 观测张量依然完整更新（为 KV-Cache 积累情报！）",
+            tensorCode: `尽管本帧人类没有发指令，观测张量仍然 100% 完整提取：
+  • 敌方侦察机刚飞入主矿视野 -> spatial[ch4] & entities 立即更新
+  • scalar[80:112] seen_enemy_types 立即永久点亮敌方科技标志
+  • Stage B 的 4-Register KV-Cache 把这帧战场变化写入 23s 滑窗记忆!
+  -> 下一帧 (loop=5136) 人类拉女王防空时，模型就能「看着记忆」做出反应!`,
+            labelTitle: "③ 精确 7 维 Ground-Truth 标签 & 防梯度污染保护",
+            labels: [
+              ["act_type (Head 1)", "0 (NO-OP · Shared[0]，正常参与分类学习)", "ok"],
+              ["act_delay (Head 2)", "8 (学会控制操作节奏，不瞎狂点)", "ok"],
+              ["act_queued (Head 3)", "0", "info"],
+              ["act_selected_units[16]", "[256(EOF), 256, ...] -> 第 0 步即 EOF，零选兵惩罚", "warn"],
+              ["act_target_unit / xy", "0 / (0, 0) -> _ensure_given_legal() 防 -1e9 爆炸!", "warn"]
+            ]
+          }
+        ];
+
+        let activeSampleId = "mpq";
+        let splitMode = "episode"; // "episode" | "frame_leak"
+        let simEpSteps = 220;
+
+        body.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:22px;margin-top:16px">
+            <!-- PANEL A: REAL DATASET 4-CHART DASHBOARD -->
+            <div class="dd-lab-shell" style="margin-top:0">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+                <div>
+                  <span class="dd-badge grn">LIVE TELEMETRY · BLIZZARD 3.16.1 + SL_V2 实测数据</span>
+                  <div style="font-size:16px;font-weight:900;color:#fff;margin-top:6px">📊 实测数据集全景统计大盘（5,992 轨 · 8,324,922 步 · 56.47 GB）</div>
+                </div>
+                <span style="font-size:12px;color:#94a3b8;font-family:ui-monospace,monospace">3,000 games × 2 POV → 188 LZ4 shards (128 cores, 4,795s)</span>
+              </div>
+
+              <div class="rd-kpi-4">
+                <div class="mini-stat"><div class="k">实测解码成功率</div><div class="v" style="color:#4ade80;font-size:18px">99.87%</div><div style="font-size:11px;color:#94a3b8;margin-top:2px">5,992 / 6,000 轨 (仅 4 闪退)</div></div>
+                <div class="mini-stat"><div class="k">总决策步数 / 均长</div><div class="v" style="color:#38bdf8;font-size:18px">8.32M 步</div><div style="font-size:11px;color:#94a3b8;margin-top:2px">均 1,389 步/轨 (~8.3 分钟)</div></div>
+                <div class="mini-stat"><div class="k">LZ4 压缩比 / 单步</div><div class="v" style="color:#c084fc;font-size:18px">22.1×</div><div style="font-size:11px;color:#94a3b8;margin-top:2px">1.25 TB → 56.47 GB (6.78 KB/步)</div></div>
+                <div class="mini-stat"><div class="k">实测有效动作率</div><div class="v" style="color:#fbbf24;font-size:18px">52.73%</div><div style="font-size:11px;color:#94a3b8;margin-top:2px">NO-OP 占 47.27% (step_mul=8)</div></div>
+              </div>
+
+              <div class="rd-grid-3">
+                <div style="background:#030712;border:1px solid rgba(148,163,184,0.2);border-radius:12px;padding:12px">
+                  <div style="font-size:12px;font-weight:800;color:#7dd3fc;margin-bottom:6px">A1. 三族轨迹分布 (Blizzard 3.16.1 实测)</div>
+                  <canvas id="rdRaceCanvas" width="330" height="190" style="width:100%;height:auto;display:block"></canvas>
+                </div>
+                <div style="background:#030712;border:1px solid rgba(148,163,184,0.2);border-radius:12px;padding:12px">
+                  <div style="font-size:12px;font-weight:800;color:#fde047;margin-bottom:6px">A2. 6 动作头实测 NLL 难度排行 (v2 实测)</div>
+                  <canvas id="rdNllCanvas" width="330" height="190" style="width:100%;height:auto;display:block"></canvas>
+                </div>
+                <div style="background:#030712;border:1px solid rgba(148,163,184,0.2);border-radius:12px;padding:12px">
+                  <div style="font-size:12px;font-weight:800;color:#c084fc;margin-bottom:6px">A3. 内存压缩瀑布 &amp; 单帧字节占比</div>
+                  <canvas id="rdMemCanvas" width="330" height="190" style="width:100%;height:auto;display:block"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- PANEL B: CONCRETE REAL DATA SAMPLE & 7-LABEL INSPECTOR -->
+            <div class="dd-lab-shell" style="margin-top:0">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+                <div>
+                  <span class="dd-badge sky">REAL SAMPLE INSPECTOR · 把真实数据 PO 出来看看</span>
+                  <div style="font-size:16px;font-weight:900;color:#fff;margin-top:6px">🔍 真实星际录像 &amp; 单帧训练标签实拍检查器（点选下方 5 类真实样本）</div>
+                </div>
+              </div>
+              <div class="dd-chip-bar" id="rdSampleChips">
+                ${REAL_SAMPLES.map(s => `<button class="dd-chip ${s.id === activeSampleId ? "active" : ""}" data-sid="${s.id}">${s.chip}</button>`).join("")}
+              </div>
+              <div id="rdSampleStage"></div>
+            </div>
+
+            <!-- PANEL C: T=64 UNROLL WINDOW & EPISODE-LEVEL 90/10 SPLIT SIMULATOR -->
+            <div class="dd-lab-shell" style="margin-top:0">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+                <div>
+                  <span class="dd-badge pur">ANTI-LEAKAGE SAMPLING SIMULATOR · data/shard_dataset.py</span>
+                  <div style="font-size:16px;font-weight:900;color:#fff;margin-top:6px">✂️ 交互演示：Episode 级 90/10 防泄露切分 vs <code>T=64</code> 滑动窗口对齐</div>
+                </div>
+                <div class="dd-chip-bar" style="margin-bottom:0">
+                  <button class="dd-chip active" id="rdSplitEpBtn">✅ SC-RL 方案：Episode 级 90/10 严格切分</button>
+                  <button class="dd-chip" id="rdSplitLeakBtn">❌ 反面教材：帧级随机切分（严重泄露）</button>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px">
+                <span>拖动测试单局步数 <code>n_steps</code>：<b id="rdStepsLbl" style="color:#7dd3fc">220 步</b></span>
+                <input type="range" id="rdStepsSlider" min="32" max="512" step="4" value="220" style="flex:1;min-width:200px"/>
+                <span id="rdChunkSummary" style="font-family:ui-monospace,monospace;color:#86efac"></span>
+              </div>
+              <canvas id="rdSplitCanvas" width="1020" height="235" class="dd-lab-canvas" style="cursor:default"></canvas>
+              <div id="rdSplitExplain" style="margin-top:10px;font-size:12.5px;color:#cbd5e1;line-height:1.7"></div>
+            </div>
+          </div>
+        `;
+
+        // Draw Panel A Charts
+        function drawPanelACharts() {
+          // A1: Race distribution
+          const c1 = document.getElementById("rdRaceCanvas");
+          const x1 = c1.getContext("2d");
+          x1.clearRect(0, 0, c1.width, c1.height);
+          const races = [
+            { name: "Terran (T)", cnt: 2361, pct: "39.4%", col: "#38bdf8" },
+            { name: "Zerg (Z)", cnt: 2138, pct: "35.7%", col: "#a855f7" },
+            { name: "Protoss (P)", cnt: 1493, pct: "24.9%", col: "#fbbf24" }
+          ];
+          races.forEach((r, i) => {
+            const y = 14 + i * 44;
+            x1.fillStyle = "#e2e8f0";
+            x1.font = "700 11.5px -apple-system, sans-serif";
+            x1.fillText(r.name, 8, y + 12);
+            x1.fillStyle = r.col;
+            x1.font = "800 11.5px ui-monospace, monospace";
+            x1.textAlign = "right";
+            x1.fillText(`${r.cnt} (${r.pct})`, c1.width - 8, y + 12);
+            x1.textAlign = "left";
+            x1.fillStyle = "rgba(148,163,184,0.14)";
+            x1.fillRect(8, y + 18, c1.width - 16, 13);
+            x1.fillStyle = r.col;
+            x1.fillRect(8, y + 18, ((c1.width - 16) * r.cnt) / 2500, 13);
+          });
+          // v2 vs v3 scale note
+          x1.fillStyle = "rgba(34,197,94,0.12)";
+          x1.fillRect(8, 152, c1.width - 16, 30);
+          x1.strokeStyle = "rgba(34,197,94,0.45)";
+          x1.strokeRect(8, 152, c1.width - 16, 30);
+          x1.fillStyle = "#86efac";
+          x1.font = "700 11px ui-monospace, monospace";
+          x1.fillText("v2 (378 轨) ──▶ v3 (5,992 轨) = 15.8× 扩容!", 16, 171);
+
+          // A2: Per-head NLL + NO-OP bar
+          const c2 = document.getElementById("rdNllCanvas");
+          const x2 = c2.getContext("2d");
+          x2.clearRect(0, 0, c2.width, c2.height);
+          const heads = [
+            { name: "selected_units", val: 0.1166, col: "#f87171" },
+            { name: "action_type", val: 0.0391, col: "#fbbf24" },
+            { name: "target_xy", val: 0.0253, col: "#38bdf8" },
+            { name: "target_unit", val: 0.0236, col: "#4ade80" },
+            { name: "queued / delay", val: 0.0001, col: "#94a3b8" }
+          ];
+          heads.forEach((h, i) => {
+            const y = 10 + i * 27;
+            x2.fillStyle = "#cbd5e1";
+            x2.font = "700 10.5px ui-monospace, monospace";
+            x2.fillText(h.name, 6, y + 12);
+            const bx = 108, bw = 155;
+            x2.fillStyle = "rgba(148,163,184,0.14)";
+            x2.fillRect(bx, y + 3, bw, 12);
+            x2.fillStyle = h.col;
+            x2.fillRect(bx, y + 3, Math.max(3, (h.val / 0.13) * bw), 12);
+            x2.fillStyle = h.col;
+            x2.textAlign = "right";
+            x2.fillText(h.val.toFixed(4), c2.width - 6, y + 12);
+            x2.textAlign = "left";
+          });
+          // Action vs NO-OP bar at bottom
+          x2.fillStyle = "#94a3b8";
+          x2.font = "700 10.5px -apple-system, sans-serif";
+          x2.fillText("实测有效动作 vs NO-OP 占比 (step_mul=8):", 6, 158);
+          const totW = c2.width - 12;
+          const actW = totW * 0.5273;
+          x2.fillStyle = "#22c55e";
+          x2.fillRect(6, 165, actW, 18);
+          x2.fillStyle = "#475569";
+          x2.fillRect(6 + actW, 165, totW - actW, 18);
+          x2.fillStyle = "#020617";
+          x2.font = "800 10.5px ui-monospace, monospace";
+          x2.fillText("Active 52.73%", 14, 178);
+          x2.fillStyle = "#e2e8f0";
+          x2.fillText("NO-OP 47.27%", 6 + actW + 10, 178);
+
+          // A3: Compression waterfall & single-frame byte share
+          const c3 = document.getElementById("rdMemCanvas");
+          const x3 = c3.getContext("2d");
+          x3.clearRect(0, 0, c3.width, c3.height);
+          const stages = [
+            { lbl: "未压缩展开 (OOM!)", val: "1,250 GB", ratio: 1.0, col: "#ef4444" },
+            { lbl: "LZ4 落盘分片 (22×)", val: "56.47 GB", ratio: 0.24, col: "#a855f7" },
+            { lbl: "单卡 Chunk LZ4 内存", val: "7.50 GB", ratio: 0.08, col: "#4ade80" }
+          ];
+          stages.forEach((s, i) => {
+            const y = 12 + i * 38;
+            x3.fillStyle = "#cbd5e1";
+            x3.font = "700 11px -apple-system, sans-serif";
+            x3.fillText(s.lbl, 8, y + 11);
+            x3.fillStyle = s.col;
+            x3.textAlign = "right";
+            x3.font = "800 11px ui-monospace, monospace";
+            x3.fillText(s.val, c3.width - 8, y + 11);
+            x3.textAlign = "left";
+            x3.fillStyle = "rgba(148,163,184,0.14)";
+            x3.fillRect(8, y + 16, c3.width - 16, 12);
+            x3.fillStyle = s.col;
+            x3.fillRect(8, y + 16, (c3.width - 16) * s.ratio, 12);
+          });
+          // Single-frame byte breakdown
+          x3.fillStyle = "#94a3b8";
+          x3.font = "700 10.5px -apple-system, sans-serif";
+          x3.fillText("单帧 ~230 KB 未压缩体积构成:", 8, 144);
+          const fw = c3.width - 16;
+          x3.fillStyle = "#38bdf8"; x3.fillRect(8, 152, fw * 0.855, 18);
+          x3.fillStyle = "#4ade80"; x3.fillRect(8 + fw * 0.855, 152, fw * 0.142, 18);
+          x3.fillStyle = "#fbbf24"; x3.fillRect(8 + fw * 0.997, 152, Math.max(3, fw * 0.003), 18);
+          x3.fillStyle = "#020617"; x3.font = "800 10px ui-monospace, monospace";
+          x3.fillText("spatial 196.6KB (85.5%)", 14, 165);
+          x3.fillStyle = "#cbd5e1"; x3.font = "600 10px ui-monospace, monospace";
+          x3.fillText("■ spatial 85.5%   ■ entities 14.2%   ■ 其余17字段 0.3%", 8, 184);
+        }
+
+        // Render Panel B: Real Sample Inspector
+        function renderSampleInspector() {
+          const s = REAL_SAMPLES.find(x => x.id === activeSampleId) || REAL_SAMPLES[0];
+          const stage = document.getElementById("rdSampleStage");
+          stage.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+              <div style="font-size:14.5px;font-weight:800;color:#f8fafc">${s.title}</div>
+              <span class="dd-badge sky">${s.badge}</span>
+            </div>
+            <div class="rd-sample-3">
+              <div>
+                <div style="font-size:12px;font-weight:800;color:#7dd3fc;margin-bottom:6px">${s.rawTitle}</div>
+                <div class="dd-math-block" style="margin:0;font-size:11.2px;line-height:1.58;min-height:225px">${s.rawCode}</div>
+              </div>
+              <div>
+                <div style="font-size:12px;font-weight:800;color:#c084fc;margin-bottom:6px">${s.tensorTitle}</div>
+                <div class="dd-math-block" style="margin:0;font-size:11.2px;line-height:1.58;min-height:225px">${s.tensorCode}</div>
+              </div>
+              <div style="background:#070d1a;border:1px solid rgba(56,189,248,0.28);border-radius:12px;padding:12px 14px">
+                <div style="font-size:12px;font-weight:800;color:#86efac;margin-bottom:8px">${s.labelTitle}</div>
+                ${s.labels.map(([k, v, tone]) => {
+                  const col = tone === "ok" ? "#86efac" : tone === "warn" ? "#fca5a5" : "#94a3b8";
+                  return `
+                    <div style="padding:7px 0;border-bottom:1px dashed rgba(148,163,184,0.16)">
+                      <div style="font-size:11px;color:#94a3b8;font-family:ui-monospace,monospace">${k}</div>
+                      <div style="font-size:12px;font-weight:700;color:${col};margin-top:2px">${v}</div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+          `;
+        }
+
+        // Draw Panel C: Episode 90/10 Split vs Frame Leakage + T=64 Unroll Slicing
+        function drawSplitSim() {
+          const canvas = document.getElementById("rdSplitCanvas");
+          const ctx = canvas.getContext("2d");
+          const W = canvas.width, H = canvas.height;
+          ctx.clearRect(0, 0, W, H);
+          ctx.fillStyle = "#030712";
+          ctx.fillRect(0, 0, W, H);
+
+          // Top half: 10 episodes (ep0..ep9) showing Val vs Train assignment
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = "700 11.5px -apple-system, sans-serif";
+          ctx.fillText(
+            splitMode === "episode"
+              ? "上区 · 10 局连续录像的 Train / Val 归属：Episode #0 整局划入盲测 Val，绝不与 Train 共享任何一帧！"
+              : "上区 · ❌ 错误帧级随机切分：同一局录像中相邻 0.36 秒的帧被拆进 Train 与 Val，造成严重时序泄露！",
+            14, 22
+          );
+
+          const epCols = 10;
+          const padX = 14, gap = 8;
+          const epW = (W - padX * 2 - gap * (epCols - 1)) / epCols;
+          for (let e = 0; e < epCols; e++) {
+            const x = padX + e * (epW + gap);
+            const y = 34, h = 52;
+            if (splitMode === "episode") {
+              const isVal = e === 0;
+              ctx.fillStyle = isVal ? "rgba(34,197,94,0.22)" : "rgba(56,189,248,0.16)";
+              ctx.strokeStyle = isVal ? "#4ade80" : "#38bdf8";
+              ctx.lineWidth = isVal ? 2 : 1.2;
+              ctx.fillRect(x, y, epW, h);
+              ctx.strokeRect(x, y, epW, h);
+              ctx.fillStyle = isVal ? "#86efac" : "#e2e8f0";
+              ctx.font = "800 11px ui-monospace, monospace";
+              ctx.fillText(`Ep #${e}`, x + 8, y + 22);
+              ctx.font = "700 10.5px -apple-system, sans-serif";
+              ctx.fillText(isVal ? "10% VAL" : "90% TRAIN", x + 8, y + 40);
+            } else {
+              // Mixed leaked slices inside every episode
+              ctx.strokeStyle = "#f87171";
+              ctx.lineWidth = 1.2;
+              ctx.strokeRect(x, y, epW, h);
+              const segs = 10;
+              const sw = epW / segs;
+              for (let s = 0; s < segs; s++) {
+                const isLeakVal = ((e * 3 + s) % 10) === 4;
+                ctx.fillStyle = isLeakVal ? "#ef4444" : "rgba(56,189,248,0.32)";
+                ctx.fillRect(x + s * sw + 0.5, y + 1, sw - 1, h - 2);
+              }
+              ctx.fillStyle = "#fff";
+              ctx.font = "800 10px ui-monospace, monospace";
+              ctx.fillText(`Ep #${e} 泄露!`, x + 5, y + 30);
+            }
+          }
+
+          // Divider
+          ctx.strokeStyle = "rgba(148,163,184,0.22)";
+          ctx.beginPath(); ctx.moveTo(14, 106); ctx.lineTo(W - 14, 106); ctx.stroke();
+
+          // Bottom half: T=64 unroll window slicing of simEpSteps
+          const T = 64;
+          const nChunks = Math.max(1, Math.ceil(simEpSteps / T));
+          const maxAxis = Math.max(T, simEpSteps);
+          const barX = 14, barW = W - 28;
+          ctx.fillStyle = "#cbd5e1";
+          ctx.font = "700 11.5px -apple-system, sans-serif";
+          ctx.fillText(`下区 · 单局 n_steps = ${simEpSteps} 步如何按 InRAMShardDataset 规则切分为 ${nChunks} 个固定 T=64 窗口：`, 14, 128);
+
+          // Base episode timeline bar
+          const epBarW = (simEpSteps / maxAxis) * barW;
+          ctx.fillStyle = "rgba(56,189,248,0.18)";
+          ctx.fillRect(barX, 140, epBarW, 20);
+          ctx.strokeStyle = "#38bdf8";
+          ctx.strokeRect(barX, 140, epBarW, 20);
+          ctx.fillStyle = "#7dd3fc";
+          ctx.font = "700 10.5px ui-monospace, monospace";
+          ctx.fillText(`真实轨迹帧 [0 .. ${simEpSteps - 1}]`, barX + 8, 154);
+
+          // If n_steps < 64 show _slice_pad region
+          if (simEpSteps < T) {
+            const padW = ((T - simEpSteps) / maxAxis) * barW;
+            ctx.fillStyle = "rgba(251,191,36,0.22)";
+            ctx.fillRect(barX + epBarW, 140, padW, 20);
+            ctx.strokeStyle = "#fbbf24";
+            ctx.strokeRect(barX + epBarW, 140, padW, 20);
+            ctx.fillStyle = "#fde047";
+            ctx.fillText(`_slice_pad 末帧复制 (${T - simEpSteps}步)`, barX + epBarW + 6, 154);
+          }
+
+          // Individual T=64 chunks (staggered 2 rows so overlapping tail is super clear!)
+          const chunkColors = ["#38bdf8", "#a855f7", "#22c55e", "#fbbf24", "#ec4899", "#14b8a6", "#f97316", "#6366f1"];
+          for (let c = 0; c < nChunks; c++) {
+            const start = Math.min(c * T, Math.max(0, simEpSteps - T));
+            const end = start + T;
+            const cx = barX + (start / maxAxis) * barW;
+            const cw = (T / maxAxis) * barW;
+            const row = c % 2;
+            const cy = 172 + row * 28;
+            const isOverlapTail = c > 0 && c === nChunks - 1 && (c * T > simEpSteps - T);
+            const col = isOverlapTail ? "#fbbf24" : chunkColors[c % chunkColors.length];
+            ctx.fillStyle = isOverlapTail ? "rgba(251,191,36,0.24)" : "rgba(56,189,248,0.16)";
+            ctx.fillRect(cx, cy, cw, 22);
+            ctx.strokeStyle = col;
+            ctx.lineWidth = isOverlapTail ? 2 : 1.4;
+            ctx.strokeRect(cx, cy, cw, 22);
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = "700 10px ui-monospace, monospace";
+            const lbl = isOverlapTail ? `Chunk#${c} [${start}..${end - 1}] 尾部前移对齐!` : `Chunk#${c} [${start}..${end - 1}]`;
+            ctx.fillText(lbl, cx + 6, cy + 15);
+          }
+
+          document.getElementById("rdStepsLbl").textContent = `${simEpSteps} 步 (~${(simEpSteps * 0.357).toFixed(0)} 秒)`;
+          const tailStart = Math.min((nChunks - 1) * T, Math.max(0, simEpSteps - T));
+          const overlap = nChunks > 1 ? Math.max(0, (nChunks - 1) * T - tailStart) : 0;
+          document.getElementById("rdChunkSummary").textContent =
+            simEpSteps < T
+              ? `1 chunk · 触发 _slice_pad 补 ${T - simEpSteps} 帧`
+              : `${nChunks} chunks × 64 步${overlap > 0 ? ` · 尾窗前移重叠 ${overlap} 步 (0 废帧!)` : " · 整除无重叠"}`;
+
+          document.getElementById("rdSplitExplain").innerHTML =
+            splitMode === "episode"
+              ? `✅ <b>为什么必须 Episode 级切分？</b> <code>data/shard_dataset.py</code> 使用确定性哈希 <code>(shard_idx * 1000 + local_i) % 10 == 0</code>，把整局录像完整划归验证集。模型在 Val 评估时面对的是<b>从未见过的陌生对手、陌生开局与陌生战局</b>，只有这样算出来的 Val Loss 才真实反映泛化能力！同时每个尾窗通过 <code>start = min(c*64, max(0, n_steps-64))</code> 自动前移对齐，保证最后决定胜负的决战 64 帧 100% 完整训练、不丢帧！`
+              : `❌ <b>帧级随机切分的致命陷阱：</b> 星际录像相邻两步仅隔 0.36 秒，战场状态 98%+ 雷同。如果随机抽 10% 的帧做 Val，训练集里几乎总有 <code>t-1</code> 和 <code>t+1</code> 夹着验证帧 <code>t</code>——模型靠死记硬背就能把 Val Loss 刷到极低，实盘一上天梯立刻崩盘！`;
+        }
+
+        // Bind events
+        body.querySelectorAll("#rdSampleChips .dd-chip").forEach(btn => {
+          btn.onclick = () => {
+            activeSampleId = btn.dataset.sid;
+            body.querySelectorAll("#rdSampleChips .dd-chip").forEach(x => x.classList.toggle("active", x === btn));
+            renderSampleInspector();
+          };
+        });
+        document.getElementById("rdSplitEpBtn").onclick = () => {
+          splitMode = "episode";
+          document.getElementById("rdSplitEpBtn").classList.add("active");
+          document.getElementById("rdSplitLeakBtn").classList.remove("active");
+          drawSplitSim();
+        };
+        document.getElementById("rdSplitLeakBtn").onclick = () => {
+          splitMode = "frame_leak";
+          document.getElementById("rdSplitLeakBtn").classList.add("active");
+          document.getElementById("rdSplitEpBtn").classList.remove("active");
+          drawSplitSim();
+        };
+        document.getElementById("rdStepsSlider").oninput = (e) => {
+          simEpSteps = Number(e.target.value);
+          drawSplitSim();
+        };
+
+        drawPanelACharts();
+        renderSampleInspector();
+        drawSplitSim();
+      }
+
       function mountAllDeepDiveLabs() {
+        const realDataEl = document.getElementById("labRealDataMount");
         const obsEl = document.getElementById("labObsMaskMount");
         const fourierEl = document.getElementById("labFourierMount");
         const archEl = document.getElementById("archStageInspectorMount");
         const ptrEl = document.getElementById("labPointerMount");
         const rewEl = document.getElementById("labRewardMount");
+        if (realDataEl) renderRealDataLab(realDataEl);
         if (obsEl) renderObsMaskLab(obsEl);
         if (fourierEl) renderFourierLab(fourierEl);
         if (archEl) renderArchBlueprint(archEl);
@@ -5098,6 +6037,7 @@ Step 6 target_xy   : ${sc.targetXY}
         ["overview", "01", "战况总览 & 路线图", false],
         ["architecture", "02", "SC-MoE-Former 速览", false],
         ["deep-dive", "03", "核心技术原理全文深潜", false],
+        ["dd-data-anatomy", "3.0", "星际数据解剖与真实样本", true],
         ["dd-obs", "3.1", "画面→24通道与四重Mask", true],
         ["dd-fourier", "3.2", "2D Fourier 位置编码", true],
         ["dd-arch", "3.3", "论文级网络结构总图", true],
@@ -5115,13 +6055,14 @@ Step 6 target_xy   : ${sc.targetXY}
         ["lark-ops", "08", "飞书监控 & 一键开跑", false]
       ];
       const DD_TAB_TO_ANCHOR = {
+        data_anatomy: "dd-data-anatomy",
         motivation: "dd-arch",
         obs_mask: "dd-obs",
         fourier: "dd-fourier",
         kvcache: "dd-kvcache",
         moe: "dd-moe",
         control: "dd-pointer",
-        data: "dd-data",
+        data: "dd-data-anatomy",
         update: "dd-update",
         reward: "dd-reward",
         inference: "dd-infer"
