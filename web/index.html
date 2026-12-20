@@ -1584,13 +1584,13 @@
       </div>
     </section>
 
-    <!-- SECTION 3: FULL EXPANDED TECHNICAL DEEP-DIVE (NO HIDDEN TABS · 12 CHAPTERS + 6 SVG DIAGRAMS + 7 LIVE LABS) -->
+    <!-- SECTION 3: FULL EXPANDED TECHNICAL DEEP-DIVE (NO HIDDEN TABS · 12 CHAPTERS + 7 SVG DIAGRAMS + 8 LIVE LABS) -->
     <section id="deep-dive">
       <div class="sec-head">
         <div>
           <div class="sec-tag">SECTION 03 · COMPLETE TECHNICAL MONOGRAPH &amp; ARCHITECTURE DIAGRAMS</div>
           <h2 class="sec-title">🔬 核心技术原理全文深潜：从人类录像数据解剖到纯 Transformer × MoE 端到端闭环</h2>
-          <p class="sec-desc">本节不再折叠隐藏任何内容，而是按照<b>「数据地基 → 观测编码 → 网络架构 → 动作解码 → 训练框架与异步采样 → PFSP 联盟自博弈 → 奖励与部署」</b>的完整因果链条，用 <b>12 个连贯长篇章节 + 6 张论文级矢量架构图（SVG） + 7 个常驻可交互实验室</b>，把每一个设计动机、数学公式与工程深坑彻底讲透。</p>
+          <p class="sec-desc">本节不再折叠隐藏任何内容，而是按照<b>「数据地基 → 观测编码 → 网络架构 → 动作解码 → 训练框架/PPO/UPGO 深剖 → PFSP 联盟自博弈 → 奖励与部署」</b>的完整因果链条，用 <b>12 个连贯长篇章节 + 7 张论文级矢量架构图（SVG） + 8 个常驻可交互实验室</b>，把每一个设计动机、数学公式与工程深坑彻底讲透。</p>
         </div>
       </div>
 
@@ -1604,7 +1604,7 @@
         <a href="#dd-moe"><span class="dd-toc-num">3.5</span><span>全三族协同核心：L2 策略软路由 MoE × L1 确定性种族专家与无损静态裁剪</span></a>
         <a href="#dd-pointer"><span class="dd-toc-num">3.6</span><span>精准操控每一个单位：6 步自回归解码器与 GRUCell Pointer Loop（含 SVG 架构图 + ✦逐帧选兵实验室）</span></a>
         <a href="#dd-data"><span class="dd-toc-num">3.7</span><span>8×H100 分布式工程复盘：99.87% 解码突破、OOM SIGKILL 与 10m NCCL 超时攻坚实录</span></a>
-        <a href="#dd-update"><span class="dd-toc-num">3.8</span><span>训练框架与优化目标深潜：为什么不是 PPO？异步 Actor-Learner 采样排坑、V-trace/UPGO/KL-to-SL 全推导（含 SVG + ✦交互实验室）</span></a>
+        <a href="#dd-update"><span class="dd-toc-num">3.8</span><span>训练框架与优化深潜：5大系统模块、PPO vs IMPALA/UPGO 架构图解、三方优劣剖析与异步排坑（含 2 张 SVG + ✦双实验室）</span></a>
         <a href="#dd-league"><span class="dd-toc-num">3.9</span><span>Self-Play 到底怎么打？破除循环克制陷阱的全三族 PFSP League 联盟进化（含 SVG 生态图 + ✦联盟推演实验室）</span></a>
         <a href="#dd-reward"><span class="dd-toc-num">3.10</span><span>深度思辨：当前 Reward 是否过于简单？PBRS 势能差分与多头退火塑形 ✦交互压力测试台</span></a>
         <a href="#dd-infer"><span class="dd-toc-num">3.11</span><span>训练端批推理 vs AI Arena 纯 CPU 毫秒级部署与多马甲天梯闭环</span></a>
@@ -2671,128 +2671,375 @@ policy_ctx = moe_out + Σ_{r=0..2} race_oh[:, r] * RaceExpert[r](norm(moe_out))<
           </div>
         </div>
 
-        <h4>二、核心架构抉择：我们的 RL 框架到底是什么？为什么选 IMPALA（V-trace + UPGO），而不是最火的 PPO？</h4>
+        <h4>二、RL 训练系统全家福：除了 Actor 和 Critic，显存与集群里到底还跑着哪些核心模块？</h4>
         <p class="dd-prose">
-          很多做 LLM RLHF 或单机 Gym 游戏的同学第一反应是「直接上 PPO 不就行了？」——但在<b>星际争霸 II（超长视野 × 6 步结构化大动作空间 × 160 核重型 C++ 引擎）</b>场景下，同步 On-Policy PPO 会同时撞上<b>工程吞吐墙</b>和<b>算法梯度死区墙</b>。因此 SC-RL 选择了与 DeepMind AlphaStar / DI-star 一脉相承的 <b>IMPALA 异步离策略 Actor-Learner 框架（V-trace + UPGO + TD($\lambda$) + KL-to-SL）</b>：
+          很多教程把强化学习简化成「就一个 Actor 加一个 Critic」，但在真实大规模星际 RL 系统里，只靠这两个组件根本训不动。打开 [<code>algos/rl_league_train.py</code>] 和 [<code>common/models/action_heads.py</code>]，你会发现 Phase 2 集群里其实同时协同运行着 <b>4 个神经网络角色 + 1 套底层控制面（共 5 大核心模块）</b>：
         </p>
         <table class="dd-table">
           <thead>
             <tr>
-              <th style="width:17%">对比维度</th>
-              <th style="width:39%">同步 On-Policy PPO（为什么在 SC2 里水土不服）</th>
-              <th style="width:44%">SC-RL：异步 IMPALA + V-trace + UPGO（为什么是 RTS 最优解）</th>
+              <th style="width:19%">系统模块 / 角色</th>
+              <th style="width:16%">参数量 &amp; 训练态</th>
+              <th style="width:18%">部署硬件 &amp; 输入</th>
+              <th style="width:47%">核心职责与不可替代性（严格对照真实源码）</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td><b>1. 160 核 CPU 与<br>8×H100 协同吞吐</b></td>
-              <td><b>木桶效应极严重</b>：必须等 160 个 SC2 进程全部步进完毕才能开始 GPU 更新；更新期间 160 个 CPU 全部干等，采样期间 8×H100 全部空转，硬件有效利用率往往 &lt; 35%。</td>
-              <td><b>Actor 与 Learner 物理彻底解耦</b>：160 核 + GPU 0–1 永不停机地生产轨迹流，GPU 2–7 永不停机地消费轨迹做反向传播，CPU 与 GPU 双向拉满，单机日产 <b>~7.5 游戏年</b>对战经验！</td>
+              <td><b>① Target Actor<br>（待更新主策略 <code>π_θ</code>）</b></td>
+              <td><b>35.50M</b> 总参<br>（29.75M 激活）<br><span class="dd-badge grn">可训练 ∇θ</span></td>
+              <td>GPU 2–7 (DDP)<br>仅吃战争迷雾 <code>obs</code></td>
+              <td>接收队列里的 <code>(B, T=64)</code> 轨迹切片，以 <code>forward_sequence(seq, given_actions=act)</code> 并行重算当前新策略的 6 步联合对数概率 <code>log π_θ(a|s)</code> 与策略熵 <code>H(π_θ)</code>，承受 <code>V-trace + UPGO + KL_k3 + MoE</code> 反向梯度。</td>
             </tr>
             <tr>
-              <td><b>2. 6 步联合动作下的<br>概率比截断问题</b></td>
-              <td>PPO 依赖 <code>clip(r, 1-ε, 1+ε)</code> 且对同一批样本做 3~4 轮多 Epoch 更新。但在 6 头联合动作里，<code>r = ∏_{h=1}^6 (π_h / μ_h)</code>——6 个头每头哪怕只微调 5%，连乘后 <code>r</code> 瞬间突破 1.2，导致 <b>大面积 Dead Clipping（梯度直接归 0，多 Epoch 白跑或学偏）</b>！</td>
-              <td><b>流式单次消费 + V-trace 理论纠偏</b>：每条轨迹只消费一次，不需要多 Epoch 强行复用旧样本；V-trace 用截断重要性权重 <code>ρ_t = min(1, π/μ)</code> 精确修正离策略偏差，同时保留完整梯度方向不死区。</td>
+              <td><b>② Behavior Actor<br>（采样副本 <code>μ_old</code>）</b></td>
+              <td><b>35.50M</b> 镜像<br><span class="dd-badge sky">只读 周期同步</span></td>
+              <td>GPU 0–1 (批推理)<br>仅吃单帧 <code>obs</code></td>
+              <td>专门负责陪 160 个无头 SC2 进程高频交互（<code>Batch=64 &lt; 2ms</code>），带环状 <b>KV-Cache</b> 逐帧调用 <code>model.act()</code> 采样动作，并把采样那一刻的 <b>行为概率 <code>log μ(a|s)</code></b> 与 <code>T+1</code> 帧估值 <code>boot_val</code> 写入轨迹，供 Learner 做离策略纠偏！</td>
             </tr>
             <tr>
-              <td><b>3. 1,400 步稀疏回报<br>的信用分配能力</b></td>
-              <td>标准 PPO + GAE 对好坏轨迹一视同仁地做指数平均，在星际里 AI 偶尔靠探索打出一波神级多线空投翻盘，高回报信号很容易被长链条方差淹没。</td>
-              <td><b>V-trace + UPGO 双轨驱动</b>：V-trace 保证稳健收敛基线，<b>UPGO（Upgoing Policy Update）</b> 专门在真实回报 <code>Q ≥ V</code> 时向上穿透回溯，把神级高光操作的正向梯度强力放大！</td>
+              <td><b>③ Asymmetric Critic<br>（非对称特权 Critic <code>V_φ</code>）</b></td>
+              <td>共享前 10 层主干<br>+ <b>~0.6M</b> 独立特权头<br><span class="dd-badge grn">可训练 ∇φ</span></td>
+              <td>GPU 2–7 (仅训练)<br>吃 <code>obs</code> + <b>128维特权态</b></td>
+              <td>源码 <code>AsymmetricPrivilegedCritic</code>：把 <code>privileged_state(128)</code>（实时采矿/采气速率、累计击杀单位与建筑价值）经 <code>Linear(128→384→384)</code> 编码，与主干摘要、对阵嵌入拼成 <b>1152 维</b>，在 <b>强制关闭 BF16 的严格 FP32</b> 下经 <code>RMSNorm→Linear(1152→384→1)</code> 输出精确胜率基线 <code>V(s)</code>，降方差 3~5×，<b>上线部署直接裁剪零作弊！</b></td>
             </tr>
             <tr>
-              <td><b>4. 异步策略滞后<br>的理论保障</b></td>
-              <td>PPO 数学假设是严格 On-Policy（<code>μ = π_old</code>），强行异步化后会破坏 Trust Region 保证，一旦滞后超过 2 步极易熵崩塌。</td>
-              <td><b>原生为异步而生</b>：Espeholt et al. (ICML 2018) 严格证明了 V-trace 算子在存在策略滞后 <code>μ ≠ π</code> 时仍是收敛的压缩映射，且精确指向修正后的最优价值不动点 $V^{\pi_{\bar{\rho}}}$。</td>
+              <td><b>④ Frozen SL Anchor<br>（冻结人类先验锚点 <code>π_SL</code>）</b></td>
+              <td><b>35.50M</b> 独立拷贝<br><span class="dd-badge pur">永久冻结 eval()</span></td>
+              <td>GPU 2–7 常驻显存<br>仅吃战争迷雾 <code>obs</code></td>
+              <td><b>最容易被忽略的第 3 套完整神经网络！</b> 启动瞬间 <code>sl_anchor = copy.deepcopy(model).eval()</code> 且全部 <code>requires_grad=False</code>。每个训练步无梯度跑一遍前向输出 <code>log π_SL(a|s)</code>，喂给 Schulman k3 KL 散度，像一根弹性安全绳拉住 RL 策略，防止它忘记人类造农民/开矿/攀科技基本功！</td>
+            </tr>
+            <tr>
+              <td><b>⑤ Opponent Pool<br>（对手策略群 <code>π_opp</code>）<br>+ 系统控制面</b></td>
+              <td>多份冻结快照 /<br>红军 Exploiter /<br>外部强 Bot</td>
+              <td>160 核 CPU /<br>独立推理槽 + ZMQ</td>
+              <td>坐镇 SC2 对面的第 4 路模型群（由 <code>PFSPMatchmaker</code> 动态排赛，与主将零梯度耦合）；配合 <b>Watchdog 自愈</b>（每 200 局或 RSS&gt;3.5G 重启）、<b><code>max_policy_lag=3</code> 滞后门控</b>、<b>MoE Router 前期冻结控制器</b> 构成完整工业级闭环。</td>
             </tr>
           </tbody>
         </table>
 
-        <h4>三、深度拆解：异步采样到底怎么采？必然带来哪些大坑？我们怎么逐一解决？</h4>
-        <!-- SVG FIGURE 4: ASYNC ACTOR-LEARNER + V-TRACE / UPGO / KL / PBRS DIAGRAM -->
+        <h4>三、架构级正面拆解（Figure 4A）：经典同步 PPO 架构 vs SC-RL（异步 IMPALA + V-trace + UPGO）</h4>
+        <p class="dd-prose">
+          为什么我们不直接套用 LLM/Gym 界最流行的 <b>PPO</b>，而选择 <b>异步 IMPALA + V-trace + UPGO + 非对称特权 Critic + 冻结 SL 锚点</b>？把两套系统的完整计算图画在一起，工程瓶颈与算法差异一目了然：
+        </p>
+
+        <!-- SVG FIGURE 4A: SIDE-BY-SIDE ARCHITECTURE OF SYNC PPO VS SC-RL ASYNC IMPALA + V-TRACE + UPGO -->
         <div class="dd-svg-frame">
-          <svg viewBox="0 0 1120 385" width="1120" height="385" xmlns="http://www.w3.org/2000/svg">
+          <svg viewBox="0 0 1120 650" width="1120" height="650" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <marker id="uSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
               <marker id="uGrn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#4ade80"/></marker>
               <marker id="uPur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#c084fc"/></marker>
               <marker id="uAmb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#fbbf24"/></marker>
+              <marker id="uRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#f87171"/></marker>
             </defs>
 
-            <text x="20" y="24" fill="#7dd3fc" font-size="13.5" font-weight="900" font-family="ui-monospace, monospace">Figure 4 · Phase 2 异步 IMPALA Actor-Learner 完整采样、队列与 FP32 稳态更新闭环（8×H100 + 188 CPU）</text>
+            <text x="20" y="24" fill="#f8fafc" font-size="14" font-weight="900" font-family="-apple-system, sans-serif">Figure 4A · 经典同步 PPO 架构（上） vs SC-RL 异步 IMPALA × V-trace × UPGO 四网络协同架构（下）</text>
 
-            <!-- Left Column: 160-Core SC2 + PFSP -->
-            <rect x="20" y="46" width="230" height="142" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
-            <text x="135" y="70" text-anchor="middle" fill="#7dd3fc" font-size="12.5" font-weight="800">① 160 核无头 SC2 进程池</text>
-            <text x="135" y="91" text-anchor="middle" fill="#cbd5e1" font-size="11">mp.spawn + sched_setaffinity 绑核</text>
-            <text x="135" y="110" text-anchor="middle" fill="#86efac" font-size="11" font-family="ui-monospace, monospace">~7.5 游戏年/天 · 5,000+ sps</text>
-            <text x="135" y="130" text-anchor="middle" fill="#94a3b8" font-size="10.5">Watchdog: 每200局或RSS&gt;3.5G自愈</text>
-            <text x="135" y="149" text-anchor="middle" fill="#fde047" font-size="10.5">隔离端口 15000+ · step_mul = 8</text>
-            <text x="135" y="169" text-anchor="middle" fill="#e9d5ff" font-size="10.5">产: obs + priv_state + rew + done</text>
+            <!-- ==================== TOP PANEL: CLASSIC SYNC PPO ==================== -->
+            <rect x="16" y="38" width="1088" height="218" rx="14" fill="rgba(239,68,68,0.05)" stroke="rgba(248,113,113,0.48)" stroke-width="1.6"/>
+            <text x="32" y="61" fill="#fca5a5" font-size="13" font-weight="900">A. 经典同步 On-Policy PPO 架构（单步/短动作空间极佳，但在 SC2 160核 + 6头动作下会撞上两堵死墙）</text>
 
-            <rect x="20" y="212" width="230" height="122" rx="12" fill="#0f172a" stroke="#a855f7" stroke-width="1.6"/>
-            <text x="135" y="236" text-anchor="middle" fill="#e9d5ff" font-size="12.5" font-weight="800">PFSP 联盟对手池 (见 3.9)</text>
-            <text x="135" y="257" text-anchor="middle" fill="#cbd5e1" font-size="10.5">• 历史 Main 快照 + SL 锚点</text>
-            <text x="135" y="276" text-anchor="middle" fill="#fca5a5" font-size="10.5">• Multi-Race Exploiter 漏洞猎手</text>
-            <text x="135" y="295" text-anchor="middle" fill="#fde047" font-size="10.5">• 25% AI Arena 开源强 Bot</text>
-            <text x="135" y="316" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-family="ui-monospace, monospace">p=(w+1)/(g+2) · 权重 (1-p)²</text>
-            <path d="M 135 212 L 135 188" stroke="#c084fc" stroke-width="1.8" marker-end="url(#uPur)"/>
+            <!-- PPO Box 1: Sync Env Rollout -->
+            <rect x="32" y="76" width="192" height="106" rx="10" fill="#0f172a" stroke="#94a3b8" stroke-width="1.4"/>
+            <text x="128" y="98" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="800">1. 同步环境采样</text>
+            <text x="128" y="118" text-anchor="middle" fill="#cbd5e1" font-size="10.5">160 核齐步走收集 T 步</text>
+            <text x="128" y="137" text-anchor="middle" fill="#f87171" font-size="10.5" font-weight="800">⛔ 木桶阻塞等待墙!</text>
+            <text x="128" y="155" text-anchor="middle" fill="#94a3b8" font-size="10">全机必须等最慢一核完结</text>
+            <text x="128" y="172" text-anchor="middle" fill="#fca5a5" font-size="10">采样时 8×H100 全部空转</text>
 
-            <!-- Middle Column: GPU 0-1 Actor Batch Inference -->
-            <path d="M 250 96 L 286 96" stroke="#38bdf8" stroke-width="2" marker-end="url(#uSky)"/>
-            <path d="M 286 138 L 250 138" stroke="#4ade80" stroke-width="2" marker-end="url(#uGrn)"/>
-            <rect x="290" y="52" width="222" height="132" rx="12" fill="#0b1830" stroke="#4ade80" stroke-width="1.8"/>
-            <text x="401" y="76" text-anchor="middle" fill="#86efac" font-size="12.5" font-weight="800">② GPU 0–1 · 动态合批 Actor</text>
-            <text x="401" y="97" text-anchor="middle" fill="#cbd5e1" font-size="11">行为策略 μ_old (BF16 + KV-Cache)</text>
-            <text x="401" y="117" text-anchor="middle" fill="#7dd3fc" font-size="11" font-family="ui-monospace, monospace">Batch=64 &lt; 2.0 ms · detach_()</text>
-            <text x="401" y="137" text-anchor="middle" fill="#fde047" font-size="10.5">关键记录: behavior_log_prob log μ(a|s)</text>
-            <text x="401" y="157" text-anchor="middle" fill="#94a3b8" font-size="10.5">第 T+1 帧计算 boot_val = V(s_{T+1})</text>
-            <text x="401" y="174" text-anchor="middle" fill="#fca5a5" font-size="10">done=1 瞬间清零该环境 KV-Cache!</text>
+            <path d="M 224 129 L 254 129" stroke="#f87171" stroke-width="2" marker-end="url(#uRed)"/>
 
-            <!-- ZMQ Queue -->
-            <path d="M 512 118 L 548 118" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#uAmb)"/>
-            <rect x="552" y="74" width="128" height="88" rx="10" fill="#17101f" stroke="#fbbf24" stroke-width="1.6"/>
-            <text x="616" y="98" text-anchor="middle" fill="#fde047" font-size="11.5" font-weight="800">③ 异步轨迹队列</text>
-            <text x="616" y="118" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">(B, T=64) 切片</text>
-            <text x="616" y="136" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="700">max_policy_lag ≤ 3</text>
-            <text x="616" y="152" text-anchor="middle" fill="#94a3b8" font-size="9.5">超时旧轨迹直接丢弃</text>
+            <!-- PPO Box 2: On-Policy Rollout Buffer + GAE -->
+            <rect x="258" y="76" width="184" height="106" rx="10" fill="#0f172a" stroke="#fbbf24" stroke-width="1.4"/>
+            <text x="350" y="98" text-anchor="middle" fill="#fde047" font-size="12" font-weight="800">2. On-Policy Buffer</text>
+            <text x="350" y="118" text-anchor="middle" fill="#cbd5e1" font-size="10.5">一次性离线计算 GAE(λ)</text>
+            <text x="350" y="138" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-family="ui-monospace, monospace">A_t = Σ(γλ)^l δ_{t+l}</text>
+            <text x="350" y="158" text-anchor="middle" fill="#94a3b8" font-size="10">好坏轨迹一视同仁平均</text>
+            <text x="350" y="173" text-anchor="middle" fill="#94a3b8" font-size="10">更新时 160 CPU 全部干等</text>
 
-            <!-- Right Column: GPU 2-7 DDP Learner -->
-            <path d="M 680 118 L 714 118" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#uAmb)"/>
-            <rect x="718" y="46" width="382" height="288" rx="14" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-width="2"/>
-            <text x="909" y="72" text-anchor="middle" fill="#7dd3fc" font-size="13" font-weight="900">④ GPU 2–7 · 6×H100 DDP Learner (强制 FP32 Loss)</text>
+            <path d="M 442 129 L 472 129" stroke="#fbbf24" stroke-width="2" marker-end="url(#uAmb)"/>
 
-            <rect x="736" y="88" width="166" height="62" rx="9" fill="#0f172a" stroke="#4ade80"/>
-            <text x="819" y="110" text-anchor="middle" fill="#86efac" font-size="11.5" font-weight="800">V-trace + UPGO</text>
-            <text x="819" y="128" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">ρ=min(1,π/μ) 纠偏滞后</text>
-            <text x="819" y="143" text-anchor="middle" fill="#86efac" font-size="9.5">UPGO 仅正向放大 Q≥V</text>
+            <!-- PPO Box 3: Multi-Epoch Mini-Batch Clip Loop -->
+            <rect x="476" y="72" width="388" height="114" rx="10" fill="#170d16" stroke="#f87171" stroke-width="1.8" stroke-dasharray="5,3"/>
+            <text x="670" y="94" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="900">3. K = 3~4 个 Epoch 反复切 Mini-Batch 更新 Actor + Critic</text>
+            <rect x="492" y="106" width="174" height="66" rx="8" fill="#0f172a" stroke="#60a5fa"/>
+            <text x="579" y="125" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">计算 6 头连乘概率比</text>
+            <text x="579" y="143" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-family="ui-monospace, monospace">r = ∏_{h=1..6}(π_h/μ_h)</text>
+            <text x="579" y="161" text-anchor="middle" fill="#fca5a5" font-size="10">每头动5% → 连乘破 1.34×!</text>
 
-            <rect x="916" y="88" width="166" height="62" rx="9" fill="#0f172a" stroke="#f87171"/>
-            <text x="999" y="110" text-anchor="middle" fill="#fca5a5" font-size="11.5" font-weight="800">特权 Critic TD(λ)</text>
-            <text x="999" y="128" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">γ=0.997 · λ=0.95</text>
-            <text x="999" y="143" text-anchor="middle" fill="#fca5a5" font-size="9.5">吃特权采集/击杀降方差</text>
+            <path d="M 666 139 L 688 139" stroke="#f87171" stroke-width="1.8" marker-end="url(#uRed)"/>
 
-            <rect x="736" y="164" width="166" height="62" rx="9" fill="#0f172a" stroke="#a855f7"/>
-            <text x="819" y="186" text-anchor="middle" fill="#e9d5ff" font-size="11.5" font-weight="800">冻结 SL 锚点 KL_k3</text>
-            <text x="819" y="204" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">(r-1)-log(r) ≥ 0 无偏</text>
-            <text x="819" y="219" text-anchor="middle" fill="#e9d5ff" font-size="9.5">防止遗忘人类运营流形</text>
+            <rect x="692" y="106" width="158" height="66" rx="8" fill="#1f0e14" stroke="#ef4444" stroke-width="1.6"/>
+            <text x="771" y="125" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="800">PPO Clip 暴力截断</text>
+            <text x="771" y="143" text-anchor="middle" fill="#fde047" font-size="10" font-family="ui-monospace, monospace">clip(r, 0.8, 1.2)·A</text>
+            <text x="771" y="161" text-anchor="middle" fill="#f87171" font-size="10" font-weight="800">⚠ 越界梯度归零(死区)!</text>
 
-            <rect x="916" y="164" width="166" height="62" rx="9" fill="#0f172a" stroke="#fbbf24"/>
-            <text x="999" y="186" text-anchor="middle" fill="#fde047" font-size="11.5" font-weight="800">MoE 3 重防崩塌护栏</text>
-            <text x="999" y="204" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">前期冻Router · 0.1×LR</text>
-            <text x="999" y="219" text-anchor="middle" fill="#fde047" font-size="9.5">bal 0.01 + z_loss 0.001</text>
+            <path d="M 864 129 L 896 129" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#uSky)"/>
 
-            <rect x="736" y="240" width="346" height="78" rx="9" fill="#050a14" stroke="rgba(56,189,248,0.4)"/>
-            <text x="909" y="262" text-anchor="middle" fill="#bae6fd" font-size="11" font-weight="800" font-family="ui-monospace, monospace">L_RL = L_vtrace + 1.0·L_upgo + 0.5·L_td(λ)</text>
-            <text x="909" y="282" text-anchor="middle" fill="#bae6fd" font-size="11" font-family="ui-monospace, monospace">     + 0.05·KL_k3 - 0.005·H(π) + L_moe_aux</text>
-            <text x="909" y="303" text-anchor="middle" fill="#86efac" font-size="10">AdamW(lr=1e-4) + GradClip(1.0) → 每 N 步广播 θ_new 回 Actor</text>
+            <!-- PPO Box 4: Discard & Restart -->
+            <rect x="900" y="76" width="188" height="106" rx="10" fill="#0f172a" stroke="#94a3b8"/>
+            <text x="994" y="98" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="800">4. 清空 Buffer 重采</text>
+            <text x="994" y="119" text-anchor="middle" fill="#cbd5e1" font-size="10.5">仅含 Actor + Critic 2 模块</text>
+            <text x="994" y="138" text-anchor="middle" fill="#94a3b8" font-size="10.5">强行异步易破坏 Trust Region</text>
+            <text x="994" y="157" text-anchor="middle" fill="#fca5a5" font-size="10.5">SC2 8×H100 利用率 &lt;35%</text>
+            <text x="994" y="173" text-anchor="middle" fill="#86efac" font-size="10">✓ 适合 Atari / MuJoCo / LLM</text>
 
-            <!-- Weight Sync Return Arrow -->
-            <path d="M 718 286 L 401 286 L 401 184" stroke="#4ade80" stroke-width="2" stroke-dasharray="6,4" fill="none" marker-end="url(#uGrn)"/>
-            <text x="558" y="278" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">⑤ 周期异步权重广播 θ_new ⟶ μ_old</text>
-            <text x="558" y="356" text-anchor="middle" fill="#94a3b8" font-size="11">全流程关键不变量：采样用 KV-Cache 逐帧推演 (O(1)/步)；学习用 T=64 整段并行重算 (100% Tensor Core 吞吐)</text>
+            <!-- Sync return dashed arrow -->
+            <path d="M 994 182 L 994 236 L 128 236 L 128 182" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,3" fill="none" marker-end="url(#uRed)"/>
+            <text x="560" y="230" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="700">严格同步串行循环：必须等 GPU 全部 K 轮更完，CPU 才能采下一批；等 CPU 全部采完，GPU 才能更下一轮！</text>
+
+            <!-- ==================== BOTTOM PANEL: SC-RL ASYNC IMPALA + V-TRACE + UPGO ==================== -->
+            <rect x="16" y="274" width="1088" height="362" rx="14" fill="rgba(56,189,248,0.06)" stroke="#38bdf8" stroke-width="2"/>
+            <text x="32" y="298" fill="#7dd3fc" font-size="13" font-weight="900">B. SC-RL 异步 IMPALA + V-trace + UPGO 架构（4 个神经网络角色 + 采样/学习物理全解耦 + 双轨梯度融合）</text>
+
+            <!-- Col 1: 160-Core SC2 + Opponent Pool -->
+            <rect x="32" y="316" width="212" height="126" rx="11" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="138" y="338" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="800">160 核无头 SC2 进程池</text>
+            <text x="138" y="357" text-anchor="middle" fill="#cbd5e1" font-size="10.5">sched_setaffinity 逐核绑定</text>
+            <text x="138" y="375" text-anchor="middle" fill="#86efac" font-size="10.5" font-family="ui-monospace, monospace">~7.5 游戏年/天 · 5,000+ sps</text>
+            <text x="138" y="394" text-anchor="middle" fill="#94a3b8" font-size="10">Watchdog: 200局/3.5G 自愈</text>
+            <text x="138" y="412" text-anchor="middle" fill="#fde047" font-size="10">产: obs + priv_state(128)</text>
+            <text x="138" y="429" text-anchor="middle" fill="#e9d5ff" font-size="10">+ reward + done</text>
+
+            <rect x="32" y="458" width="212" height="94" rx="11" fill="#0f172a" stroke="#a855f7" stroke-width="1.6"/>
+            <text x="138" y="480" text-anchor="middle" fill="#e9d5ff" font-size="11.5" font-weight="800">模块⑤ · 对手策略群 π_opp</text>
+            <text x="138" y="499" text-anchor="middle" fill="#cbd5e1" font-size="10">历史快照 / Exploiter / 强 Bot</text>
+            <text x="138" y="518" text-anchor="middle" fill="#7dd3fc" font-size="10" font-family="ui-monospace, monospace">PFSP 排赛 w=(1-p)² (见3.9)</text>
+            <text x="138" y="537" text-anchor="middle" fill="#94a3b8" font-size="10">冻结只读 · 零梯度耦合</text>
+            <path d="M 138 458 L 138 442" stroke="#c084fc" stroke-width="1.8" marker-end="url(#uPur)"/>
+
+            <!-- Col 2: Behavior Actor on GPU 0-1 -->
+            <path d="M 244 362 L 274 362" stroke="#38bdf8" stroke-width="2" marker-end="url(#uSky)"/>
+            <path d="M 274 398 L 244 398" stroke="#4ade80" stroke-width="2" marker-end="url(#uGrn)"/>
+            <rect x="278" y="322" width="206" height="120" rx="11" fill="#0b1830" stroke="#4ade80" stroke-width="1.8"/>
+            <text x="381" y="344" text-anchor="middle" fill="#86efac" font-size="11.5" font-weight="800">模块② · Behavior Actor μ_old</text>
+            <text x="381" y="363" text-anchor="middle" fill="#cbd5e1" font-size="10.5">GPU 0–1 动态合批 (Batch=64)</text>
+            <text x="381" y="382" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-family="ui-monospace, monospace">KV-Cache &lt;2ms · detach_()</text>
+            <text x="381" y="401" text-anchor="middle" fill="#fde047" font-size="10.5">打包: act + log μ(a|s)</text>
+            <text x="381" y="420" text-anchor="middle" fill="#94a3b8" font-size="10">+ 末帧 boot_val = V(s_{T+1})</text>
+            <text x="381" y="434" text-anchor="middle" fill="#fca5a5" font-size="9.5">done=1 瞬间清空对应 KV 槽</text>
+
+            <!-- Col 3: Async ZMQ Queue -->
+            <path d="M 484 382 L 512 382" stroke="#fbbf24" stroke-width="2" marker-end="url(#uAmb)"/>
+            <rect x="516" y="340" width="112" height="84" rx="10" fill="#17101f" stroke="#fbbf24" stroke-width="1.6"/>
+            <text x="572" y="364" text-anchor="middle" fill="#fde047" font-size="11" font-weight="800">异步轨迹队列</text>
+            <text x="572" y="383" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">(B, T=64) 流式</text>
+            <text x="572" y="401" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="800">Lag ≤ 3 门控</text>
+            <text x="572" y="416" text-anchor="middle" fill="#94a3b8" font-size="9.5">单次消费不复用</text>
+
+            <!-- Col 4: GPU 2-7 DDP Learner with 3 Neural Modules + 4 Loss Tracks -->
+            <path d="M 628 382 L 656 382" stroke="#fbbf24" stroke-width="2" marker-end="url(#uAmb)"/>
+            <rect x="660" y="314" width="428" height="296" rx="12" fill="#071021" stroke="#38bdf8" stroke-width="1.8"/>
+            <text x="874" y="336" text-anchor="middle" fill="#7dd3fc" font-size="12.5" font-weight="900">GPU 2–7 · 6×H100 DDP Learner（3 套模型前向 + 4 轨 FP32 损失）</text>
+
+            <!-- Sub-row 1: The 3 Models on Learner GPUs -->
+            <rect x="674" y="348" width="128" height="62" rx="8" fill="#0b1f1a" stroke="#4ade80" stroke-width="1.5"/>
+            <text x="738" y="367" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">① Target Actor π_θ</text>
+            <text x="738" y="384" text-anchor="middle" fill="#cbd5e1" font-size="9.8">并行 T=64 前向 (可训)</text>
+            <text x="738" y="399" text-anchor="middle" fill="#7dd3fc" font-size="9.8" font-family="ui-monospace, monospace">→ log π_θ, H(π)</text>
+
+            <rect x="810" y="348" width="132" height="62" rx="8" fill="#1f1116" stroke="#f87171" stroke-width="1.5"/>
+            <text x="876" y="367" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="800">③ 特权 Critic V_φ</text>
+            <text x="876" y="384" text-anchor="middle" fill="#cbd5e1" font-size="9.8">obs+priv(128)→1152</text>
+            <text x="876" y="399" text-anchor="middle" fill="#fde047" font-size="9.8" font-family="ui-monospace, monospace">FP32 → V(s_t)</text>
+
+            <rect x="950" y="348" width="124" height="62" rx="8" fill="#171024" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="1012" y="367" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="800">④ SL Anchor π_SL</text>
+            <text x="1012" y="384" text-anchor="middle" fill="#cbd5e1" font-size="9.8">永久冻结 no_grad()</text>
+            <text x="1012" y="399" text-anchor="middle" fill="#e9d5ff" font-size="9.8" font-family="ui-monospace, monospace">→ log π_SL</text>
+
+            <!-- Sub-row 2: 4 FP32 Loss Tracks -->
+            <rect x="674" y="424" width="194" height="54" rx="8" fill="#0f172a" stroke="#4ade80"/>
+            <text x="771" y="443" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">轨1 · V-trace (纠滞后+罚错)</text>
+            <text x="771" y="462" text-anchor="middle" fill="#cbd5e1" font-size="9.8" font-family="ui-monospace, monospace">ρ=min(1,π/μ) → A_t^{VT}</text>
+
+            <rect x="880" y="424" width="194" height="54" rx="8" fill="#0f172a" stroke="#fbbf24"/>
+            <text x="977" y="443" text-anchor="middle" fill="#fde047" font-size="11" font-weight="800">轨2 · UPGO (抓高光+破稀疏)</text>
+            <text x="977" y="462" text-anchor="middle" fill="#cbd5e1" font-size="9.8" font-family="ui-monospace, monospace">G≥V穿透 / G&lt;V截断 → A^{UPGO}</text>
+
+            <rect x="674" y="488" width="194" height="50" rx="8" fill="#0f172a" stroke="#f87171"/>
+            <text x="771" y="507" text-anchor="middle" fill="#fca5a5" font-size="11" font-weight="800">轨3 · Critic TD(λ=0.95)</text>
+            <text x="771" y="525" text-anchor="middle" fill="#cbd5e1" font-size="9.8" font-family="ui-monospace, monospace">0.5·(V_φ - G_t^λ)² (γ=0.997)</text>
+
+            <rect x="880" y="488" width="194" height="50" rx="8" fill="#0f172a" stroke="#c084fc"/>
+            <text x="977" y="507" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="800">轨4 · k3-KL + 熵 + MoE</text>
+            <text x="977" y="525" text-anchor="middle" fill="#cbd5e1" font-size="9.8" font-family="ui-monospace, monospace">0.05·KL_k3 - 0.005·H + L_moe</text>
+
+            <!-- Sub-row 3: Sum & Backprop -->
+            <rect x="674" y="548" width="400" height="50" rx="8" fill="#050a14" stroke="#38bdf8"/>
+            <text x="874" y="568" text-anchor="middle" fill="#bae6fd" font-size="11" font-weight="800" font-family="ui-monospace, monospace">L_total = L_vtrace + 1.0·L_upgo + 0.5·L_td + 0.05·KL_k3 - 0.005·H + L_moe</text>
+            <text x="874" y="587" text-anchor="middle" fill="#86efac" font-size="10">AdamW(lr=1e-4, Router前2k步冻结→0.1×LR) + GradClip(1.0) → 异步推送权重</text>
+
+            <!-- Async weight sync arrow -->
+            <path d="M 660 573 L 381 573 L 381 442" stroke="#4ade80" stroke-width="2.2" stroke-dasharray="6,4" fill="none" marker-end="url(#uGrn)"/>
+            <text x="520" y="565" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">异步权重广播 θ_new ⟶ μ_old（CPU 与 GPU 永不互等！）</text>
           </svg>
-          <div class="dd-svg-caption"><b>图 4</b>：SC-RL 异步 IMPALA Actor-Learner 完整闭环。采样与更新解耦并行，记录采样期 <code>log μ(a|s)</code> 与 <code>boot_val</code>，在 Learner 端强制 FP32 执行 V-trace/UPGO/TD(λ)/KL_k3 联合更新。</div>
+          <div class="dd-svg-caption"><b>图 4A</b>：经典同步 PPO（上）与 SC-RL 异步 IMPALA + V-trace + UPGO 四网络协同架构（下）的完整结构对比。清楚展示了除 Actor/Critic 外，冻结 SL 锚点与对手策略群在系统中的真实位置。</div>
         </div>
+
+        <h4>四、深剖 UPGO（Upgoing Policy Update）微架构与 PPO / V-trace / UPGO 三方优劣全景对比</h4>
+        <p class="dd-prose">
+          很多论文只丢出一个公式就掠过 <b>UPGO</b>，但它在星际争霸这种超长视野稀疏回报任务中其实扮演着极其精妙的「<b>非对称油门</b>」角色。先看它在 <code>algos/rl_losses.py:58-89</code> 中的真实反向扫描微架构（<b>Figure 4B</b>）：
+        </p>
+
+        <!-- SVG FIGURE 4B: UPGO INTERNAL BACKWARD SCAN MICRO-ARCHITECTURE VS TD(lambda) / V-TRACE -->
+        <div class="dd-svg-frame">
+          <svg viewBox="0 0 1120 430" width="1120" height="430" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="gGrn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#4ade80"/></marker>
+              <marker id="gRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#f87171"/></marker>
+              <marker id="gSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
+              <marker id="gAmb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#fbbf24"/></marker>
+            </defs>
+
+            <text x="20" y="24" fill="#f8fafc" font-size="14" font-weight="900" font-family="-apple-system, sans-serif">Figure 4B · UPGO 内部逐帧反向扫描微架构（t = T-1 ⟶ 0）：「高光穿透门」 vs 「失误截断门」</text>
+            <text x="20" y="45" fill="#94a3b8" font-size="11.5" font-family="ui-monospace, monospace">核心代码: target_next = torch.where(next_ret &gt;= next_val, next_ret, next_val)  |  G_t = r_t + γ·(1-d_t)·target_next  |  A_t^{UPGO} = G_t - V_t</text>
+
+            <!-- Step nodes from left (t=0) to right (t=4 + Boot) -->
+            <!-- t=0 -->
+            <rect x="24" y="72" width="166" height="122" rx="10" fill="#0b1f1a" stroke="#4ade80" stroke-width="1.8"/>
+            <text x="107" y="93" text-anchor="middle" fill="#86efac" font-size="12" font-weight="900">t = 0 · 精准开三矿</text>
+            <text x="107" y="112" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">V₀ = +0.20, r₀ = 0</text>
+            <text x="107" y="131" text-anchor="middle" fill="#4ade80" font-size="10.5" font-weight="800">门控: G₁≥V₁ 🟢穿透!</text>
+            <text x="107" y="151" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-family="ui-monospace, monospace">G₀ = +0.84</text>
+            <text x="107" y="172" text-anchor="middle" fill="#4ade80" font-size="11.5" font-weight="900">A₀^{UPGO} = +0.64 ↑↑</text>
+
+            <!-- t=1 -->
+            <rect x="234" y="72" width="166" height="122" rx="10" fill="#0b1f1a" stroke="#4ade80" stroke-width="1.8"/>
+            <text x="317" y="93" text-anchor="middle" fill="#86efac" font-size="12" font-weight="900">t = 1 · 毒爆神级包夹</text>
+            <text x="317" y="112" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">V₁ = +0.25, r₁ = 0</text>
+            <text x="317" y="131" text-anchor="middle" fill="#4ade80" font-size="10.5" font-weight="800">门控: G₂≥V₂ 🟢穿透!</text>
+            <text x="317" y="151" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-family="ui-monospace, monospace">G₁ = +0.85</text>
+            <text x="317" y="172" text-anchor="middle" fill="#4ade80" font-size="11.5" font-weight="900">A₁^{UPGO} = +0.60 ↑↑</text>
+
+            <!-- t=2 -->
+            <rect x="444" y="72" width="166" height="122" rx="10" fill="#0b1f1a" stroke="#4ade80" stroke-width="1.8"/>
+            <text x="527" y="93" text-anchor="middle" fill="#86efac" font-size="12" font-weight="900">t = 2 · 全歼对手主力</text>
+            <text x="527" y="112" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">V₂ = +0.35, r₂ = +0.55</text>
+            <text x="527" y="131" text-anchor="middle" fill="#f87171" font-size="10.5" font-weight="800">门控: G₃&lt;V₃ 🔴截断!</text>
+            <text x="527" y="151" text-anchor="middle" fill="#fde047" font-size="10.5" font-family="ui-monospace, monospace">用 V₃(+0.30) 替代 G₃!</text>
+            <text x="527" y="172" text-anchor="middle" fill="#4ade80" font-size="11.5" font-weight="900">G₂=+0.85 → A₂=+0.50</text>
+
+            <!-- t=3 (Blunder step!) -->
+            <rect x="654" y="72" width="186" height="122" rx="10" fill="#210d14" stroke="#f87171" stroke-width="1.8"/>
+            <text x="747" y="93" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="900">t = 3 · 后续大意送兵!</text>
+            <text x="747" y="112" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">V₃ = +0.30, r₃ = -0.60</text>
+            <text x="747" y="131" text-anchor="middle" fill="#fca5a5" font-size="10.5" font-weight="800">G₃ = -0.35 &lt; V₃(+0.30)</text>
+            <text x="747" y="151" text-anchor="middle" fill="#cbd5e1" font-size="10">后续失误在此被红门拦截，</text>
+            <text x="747" y="168" text-anchor="middle" fill="#fde047" font-size="10" font-weight="700">绝不倒灌污染 t=0,1,2 好操作!</text>
+
+            <!-- t=4 Bootstrap -->
+            <rect x="884" y="84" width="212" height="98" rx="10" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="990" y="108" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="800">t = 4 · Bootstrap 起点</text>
+            <text x="990" y="130" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">next_ret = boot_val (+0.25)</text>
+            <text x="990" y="149" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">next_val = boot_val (+0.25)</text>
+            <text x="990" y="170" text-anchor="middle" fill="#86efac" font-size="10">反向循环从这里向左扫描 ⬅</text>
+
+            <!-- Backward arrows between steps (RIGHT TO LEFT!) -->
+            <path d="M 884 133 L 840 133" stroke="#38bdf8" stroke-width="2.2" marker-end="url(#gSky)"/>
+            <path d="M 654 133 L 610 133" stroke="#f87171" stroke-width="2.4" stroke-dasharray="4,3" marker-end="url(#gRed)"/>
+            <path d="M 444 133 L 400 133" stroke="#4ade80" stroke-width="2.8" marker-end="url(#gGrn)"/>
+            <path d="M 234 133 L 190 133" stroke="#4ade80" stroke-width="2.8" marker-end="url(#gGrn)"/>
+
+            <!-- Gate badges above arrows -->
+            <rect x="613" y="200" width="38" height="20" rx="5" fill="#7f1d1d" stroke="#f87171"/><text x="632" y="214" text-anchor="middle" fill="#fff" font-size="10" font-weight="800">切回V</text>
+            <rect x="403" y="200" width="38" height="20" rx="5" fill="#14532d" stroke="#4ade80"/><text x="422" y="214" text-anchor="middle" fill="#fff" font-size="10" font-weight="800">穿透G</text>
+            <rect x="193" y="200" width="38" height="20" rx="5" fill="#14532d" stroke="#4ade80"/><text x="212" y="214" text-anchor="middle" fill="#fff" font-size="10" font-weight="800">穿透G</text>
+
+            <!-- Bottom comparison strip: What happens to t=0,1,2 under TD(lambda) vs V-trace vs UPGO -->
+            <rect x="24" y="236" width="1072" height="176" rx="12" fill="#070d1a" stroke="rgba(148,163,184,0.3)"/>
+            <text x="42" y="260" fill="#7dd3fc" font-size="12.5" font-weight="900">同一条「前期神级运营(t=0,1,2) + 后期送兵失误(t=3)」轨迹，三大算法给出的梯度信号天差地别：</text>
+
+            <!-- Box 1: Standard TD/GAE -->
+            <rect x="42" y="274" width="330" height="122" rx="9" fill="#0f172a" stroke="#94a3b8"/>
+            <text x="56" y="295" fill="#e2e8f0" font-size="11.5" font-weight="800">① 同步 PPO / GAE(λ=0.95)</text>
+            <text x="56" y="316" fill="#cbd5e1" font-size="10.5">把 t=3 的大失误 (-0.60) 沿 λ=0.95 链条直接</text>
+            <text x="56" y="333" fill="#cbd5e1" font-size="10.5">反向倒灌进 t=0,1,2，把前期神级开三矿与毒爆</text>
+            <text x="56" y="350" fill="#fca5a5" font-size="10.5" font-weight="700">包夹的正向优势严重冲淡甚至打成负分！</text>
+            <text x="56" y="376" fill="#94a3b8" font-size="10">结论：长局探索期信用分配信噪比低。</text>
+
+            <!-- Box 2: V-trace -->
+            <rect x="392" y="274" width="330" height="122" rx="9" fill="#0f172a" stroke="#38bdf8"/>
+            <text x="406" y="295" fill="#7dd3fc" font-size="11.5" font-weight="800">② V-trace（踩刹车 + 纠滞后 + 罚失误）</text>
+            <text x="406" y="316" fill="#cbd5e1" font-size="10.5">对 t=3 送兵失误给出精准、强力的负梯度惩罚，</text>
+            <text x="406" y="333" fill="#cbd5e1" font-size="10.5">并用 ρ=min(1,π/μ) 消除异步策略滞后偏差；</text>
+            <text x="406" y="350" fill="#fde047" font-size="10.5">但连乘 c_i≤1 会让长链条高光信号衰减偏保守。</text>
+            <text x="406" y="376" fill="#86efac" font-size="10">结论：绝佳的理论稳态底座，缺一个正向加速器。</text>
+
+            <!-- Box 3: UPGO -->
+            <rect x="742" y="274" width="336" height="122" rx="9" fill="#0b1f1a" stroke="#4ade80" stroke-width="1.5"/>
+            <text x="756" y="295" fill="#86efac" font-size="11.5" font-weight="800">③ UPGO（踩油门 + 保护好操作 + 抓高光）</text>
+            <text x="756" y="316" fill="#cbd5e1" font-size="10.5">红门直接截断 t=3 失误，绿门把 t=2 全歼敌军的</text>
+            <text x="756" y="333" fill="#cbd5e1" font-size="10.5">高光回报无衰减传回 t=0,1，强力巩固神操作！</text>
+            <text x="756" y="350" fill="#fca5a5" font-size="10.5" font-weight="700">⚠ 缺点：单用有乐观偏差(只记吃不记打)!</text>
+            <text x="756" y="376" fill="#4ade80" font-size="10" font-weight="800">结论：必须与 V-trace 联手，一攻一守才是完全体！</text>
+          </svg>
+          <div class="dd-svg-caption"><b>图 4B</b>：UPGO 反向扫描微架构与「高光穿透门 / 失误截断门」工作机制。直观展示为什么 UPGO 能保护前期神级运营不被后期单次失误污名化，以及为什么它不能单独使用而必须与 V-trace 互补。</div>
+        </div>
+
+        <p class="dd-prose">
+          为了彻底杜绝「只讲优点、隐瞒缺陷」的片面叙述，下面我们把 <b>PPO</b>、<b>V-trace（IMPALA）</b>、<b>UPGO</b> 三大算法的核心机制、真实优点、<b>真实缺点/失效边界</b> 全部摊开对比：
+        </p>
+        <table class="dd-table">
+          <thead>
+            <tr>
+              <th style="width:14%">算法</th>
+              <th style="width:26%">核心更新机理</th>
+              <th style="width:30%">真实优点（什么时候该用它？）</th>
+              <th style="width:30%">真实缺点与失效边界（为什么不能盲用？）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>PPO</b><br><span class="dd-badge sky">同步 On-Policy</span></td>
+              <td>同步采满 Batch → 算 GAE → 多 Epoch 复刷，靠 <code>clip(r, 1-ε, 1+ε)</code> 限制步幅。</td>
+              <td>
+                • 架构极简、超参极其皮实，工程调试成本低；<br>
+                • 多 Epoch 复用让<b>单动作头 / 轻环境</b>（MuJoCo、Atari、LLM 单 Token 对齐）样本效率极高。
+              </td>
+              <td>
+                • <b>同步木桶墙</b>：160 核重型 SC2 进程与 8×H100 互相干等，算力浪费 60%+；<br>
+                • <b>6 头连乘 Dead Clipping</b>：6 步自回归动作概率比连乘瞬间越界 <code>[0.8, 1.2]</code> 导致梯度归零；<br>
+                • 强行异步化破坏 Trust Region 理论前提。
+              </td>
+            </tr>
+            <tr>
+              <td><b>V-trace<br>（IMPALA）</b><br><span class="dd-badge grn">异步 Off-Policy</span></td>
+              <td>Actor/Learner 解耦流式采样；用 <code>ρ=min(1,π/μ)</code> 与 <code>c=min(1,π/μ)</code> 修正多步 TD 目标与策略梯度。</td>
+              <td>
+                • <b>吞吐天花板</b>：CPU 采样与 GPU 训练 100% 并行满载；<br>
+                • <b>严格收敛证明</b>：在异步策略滞后 <code>μ≠π</code> 下仍收敛且无方差爆炸；<br>
+                • 对<b>错误动作惩罚精准</b>，能稳健压制坏习惯。
+              </td>
+              <td>
+                • 单条轨迹只消费一次，对极低成本环境不如多 Epoch PPO 省样本；<br>
+                • 截断系数 <code>∏ c_i ≤ 1</code> 在超长视野稀疏奖励下会指数级衰减远端高光回报，导致前期探索偏慢；<br>
+                • 极度依赖高精度 Critic 基线与 FP32 <code>log(π/μ)</code> 计算。
+              </td>
+            </tr>
+            <tr>
+              <td><b>UPGO</b><br><span class="dd-badge pur">正向加速器</span></td>
+              <td>反向扫描轨迹：<code>G_{t+1} ≥ V_{t+1}</code> 时穿透回溯 <code>G_{t+1}</code>，否则截断回基线 <code>V_{t+1}</code>。</td>
+              <td>
+                • <b>零额外网络参数</b>，纯数学反向算子（30 行 PyTorch）；<br>
+                • <b>专治超长视野稀疏回报</b>：保护前期好操作不被后期偶发失误倒灌污名化，极大加速涌现神级战术；<br>
+                • 坏轨迹自动截断回 <code>V</code>，天然抑制负向极端方差。
+              </td>
+              <td>
+                • <b>⚠ 乐观偏差 / 幸存者偏差</b>：只追好结果、切掉坏结果，<b>单独使用会让 AI 变得疯狂赌博、只记吃不记打！</b><br>
+                • <b>缺少强负向纠错梯度</b>：无法有效惩罚持续性低级失误；<br>
+                • <b>无离策略滞后纠偏</b>：本身不含 <code>π/μ</code> 修正，大滞后下会偏移。
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="dd-callout good">
+          <b>🎯 终极架构结论：为什么 SC-RL 用「V-trace + UPGO + 非对称特权 Critic + 冻结 SL 锚点」四合一？</b><br>
+          这四个模块在数学上是<b>严丝合缝的互补关系</b>：<b>V-trace</b> 当「方向盘 + 刹车」（解决异步滞后、准确惩罚失误、保证收敛）；<b>UPGO</b> 当「涡轮增压油门」（放大稀疏探索中的高光好操作、突破 V-trace 保守衰减）；<b>Asymmetric Privileged Critic（TD(λ)）</b> 当「高精度测速尺」（用特权经济/击杀信息给出低方差 <code>V(s)</code>，直接决定 V-trace 和 UPGO 门控准不准！）；<b>Frozen SL Anchor（KL_k3）</b> 当「护栏安全绳」（防止在自博弈探索中遗忘人类运营基本功）。
+        </div>
+
+        <h4>五、异步采样到底怎么采？必然带来哪 4 大工程/算法大坑？我们怎么逐一解决？</h4>
 
         <p class="dd-prose">
           异步采样把 8×H100 的算力吞吐拉升了 2~3 倍，但它<b>不是免费的午餐</b>——工程与算法层面会立刻暴露出 <b>4 个经典致命大坑</b>。我们在源码里为每一个坑都写了精确的防御机制：
@@ -2829,7 +3076,7 @@ policy_ctx = moe_out + Σ_{r=0..2} race_oh[:, r] * RaceExpert[r](norm(moe_out))<
           </tbody>
         </table>
 
-        <h4>四、6 项联合优化目标逐项数学推导（<code>algos/rl_losses.py</code> &amp; <code>algos/rl_league_train.py</code>）</h4>
+        <h4>六、6 项联合优化目标逐项数学推导（<code>algos/rl_losses.py</code> &amp; <code>algos/rl_league_train.py</code>）</h4>
         <div class="dd-split">
           <div>
             <div class="dd-math-block"># Phase 2 RL 完整联合总损失（严格对照 algos/rl_league_train.py:299-310）
@@ -5350,6 +5597,28 @@ actions:
             <canvas id="rlLagCanvas" width="1020" height="225" class="dd-lab-canvas" style="cursor:default"></canvas>
             <div id="rlLabExplain" style="margin-top:10px;font-size:12.5px;color:#cbd5e1;line-height:1.7"></div>
           </div>
+
+          <!-- PANEL B: 6-STEP UPGO vs V-TRACE vs TD(lambda) BACKWARD-SCAN TRAJECTORY ANATOMY -->
+          <div class="dd-lab-shell" style="margin-top:18px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+              <div>
+                <span class="dd-badge grn">INTERACTIVE LAB · UPGO vs V-TRACE vs TD(λ) 逐帧反向扫描解剖仪</span>
+                <div style="font-size:16px;font-weight:900;color:#fff;margin-top:6px">🔬 6 步星际战局反向扫描：亲眼看 UPGO「穿透/截断门」如何与 V-trace 互补！</div>
+              </div>
+              <div class="dd-chip-bar" id="upgoPresetChips" style="margin-bottom:0">
+                <button class="dd-chip active" data-up="good_then_blunder">⚔️ 前期神运营 + 后期送兵</button>
+                <button class="dd-chip" data-up="comeback">🚀 劣势毒爆包夹大翻盘</button>
+                <button class="dd-chip" data-up="all_bad">💀 全程被平推（暴露 UPGO 短板!）</button>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;font-size:12.5px">
+              <span>调节 V-trace 异步滞后截断因子 <code>ρ = c = min(1, π/μ)</code>：<b id="upgoRhoLbl" style="color:#7dd3fc">0.70</b></span>
+              <input type="range" id="upgoRhoSlider" min="30" max="100" step="5" value="70" style="flex:1;min-width:180px"/>
+              <span style="color:#94a3b8;font-family:ui-monospace,monospace">γ = 0.997 · λ = 0.95</span>
+            </div>
+            <canvas id="rlUpgoCanvas" width="1020" height="310" class="dd-lab-canvas" style="cursor:default"></canvas>
+            <div id="upgoTrajExplain" style="margin-top:10px;font-size:12.5px;color:#cbd5e1;line-height:1.7"></div>
+          </div>
         `;
 
         function drawRLLab() {
@@ -5502,6 +5771,182 @@ actions:
         document.getElementById("rlLagSlider").oninput = (e) => { policyLag = Number(e.target.value); drawRLLab(); };
         document.getElementById("rlDriftSlider").oninput = (e) => { headDrift = Number(e.target.value) / 100; drawRLLab(); };
         drawRLLab();
+
+        // Panel B: 6-Step UPGO vs V-trace vs TD(lambda) Backward-Scan Simulator
+        const UPGO_PRESETS = {
+          good_then_blunder: {
+            names: ["t=0 开三矿", "t=1 造毒爆", "t=2 完美包夹", "t=3 全歼前排", "t=4 大意送主力!", "t=5 退守"],
+            V: [0.18, 0.22, 0.28, 0.35, 0.32, 0.10],
+            r: [0.00, 0.00, 0.15, 0.45, -0.65, 0.00],
+            boot: 0.05,
+            note: "🔥 <b>最经典 RTS 场景：</b>t=0..3 打出教科书级运营与包夹，但 t=4 指挥官大意送了一波兵 (-0.65)！看图中 <b>t=3←4 处的红色截断门</b>：UPGO 果断把 t=4 的失误切回 V₄(+0.32)，让 t=0,1,2,3 完整保住强正向优势；而标准 TD(λ) 把 t=4 失误倒灌回去把好操作全冲淡了！同时 V-trace 在 t=4 给出强烈负梯度惩罚送兵错误，两者完美互补！"
+          },
+          comeback: {
+            names: ["t=0 劣势防守", "t=1 偷产毒爆", "t=2 侧翼绕后", "t=3 埋地伏击", "t=4 炸穿枪兵!", "t=5 翻盘获胜"],
+            V: [-0.30, -0.28, -0.22, -0.15, 0.05, 0.40],
+            r: [0.00, 0.00, 0.00, 0.10, 0.45, 0.65],
+            boot: 0.90,
+            note: "🚀 <b>稀疏回报神翻盘场景：</b>前期 Critic 极其悲观 (V = -0.30)，但 AI 靠探索一路打出神级翻盘！UPGO 所有 6 个门控全部亮绿穿透，把远端翻盘回报无衰减地传回 t=0，给出高达 <b>+1.2+</b> 的强正向激励；相比之下当异步滞后 ρ=0.70 时，V-trace 连乘 c_i^k 衰减明显，推进慢得多！"
+          },
+          all_bad: {
+            names: ["t=0 卡人口", "t=1 漏注卵", "t=2 没探路", "t=3 被隐刀偷", "t=4 丢二矿", "t=5 GG投降"],
+            V: [0.25, 0.20, 0.10, -0.05, -0.25, -0.50],
+            r: [-0.08, -0.10, -0.15, -0.22, -0.25, -0.45],
+            boot: -0.90,
+            note: "⚠️ <b>暴露 UPGO 真实短板的反面教材！</b>全程连续犯错被平推时，UPGO 每一步都触发红色截断门（把下游更惨的真实亏损切回 V_{t+1}），导致 UPGO 给出的负惩罚<b>大幅弱于 V-trace 与 TD(λ)</b>——如果只用 UPGO 不用 V-trace，AI 就会患上「只记吃不记打」的乐观偏差！这正是 SC-RL 坚持 <b>L_vtrace + 1.0·L_upgo</b> 联手的原因！"
+          }
+        };
+        let upgoKey = "good_then_blunder";
+        let upgoRho = 0.70;
+
+        function drawUpgoTraj() {
+          const p = UPGO_PRESETS[upgoKey];
+          const T = p.V.length;
+          const gamma = 0.997, lam = 0.95;
+          document.getElementById("upgoRhoLbl").textContent = upgoRho.toFixed(2);
+
+          // 1. Exact UPGO backward pass
+          const gUpgo = new Array(T).fill(0);
+          const aUpgo = new Array(T).fill(0);
+          const gates = new Array(T).fill(true); // true = pass-through G, false = truncate to V
+          let nextRet = p.boot, nextVal = p.boot;
+          for (let t = T - 1; t >= 0; t--) {
+            const pass = nextRet >= nextVal;
+            gates[t] = pass;
+            const tgt = pass ? nextRet : nextVal;
+            gUpgo[t] = p.r[t] + gamma * tgt;
+            aUpgo[t] = gUpgo[t] - p.V[t];
+            nextRet = gUpgo[t];
+            nextVal = p.V[t];
+          }
+
+          // 2. Exact TD(lambda) advantage
+          const gTd = new Array(T).fill(0);
+          const aTd = new Array(T).fill(0);
+          let tdNext = p.boot, vNextTd = p.boot;
+          for (let t = T - 1; t >= 0; t--) {
+            gTd[t] = p.r[t] + gamma * ((1 - lam) * vNextTd + lam * tdNext);
+            aTd[t] = gTd[t] - p.V[t];
+            tdNext = gTd[t];
+            vNextTd = p.V[t];
+          }
+
+          // 3. Exact V-trace advantage (with rho = c = upgoRho)
+          const vs = new Array(T).fill(0);
+          const aVt = new Array(T).fill(0);
+          let acc = 0;
+          for (let t = T - 1; t >= 0; t--) {
+            const vNext = t === T - 1 ? p.boot : p.V[t + 1];
+            const delta = upgoRho * (p.r[t] + gamma * vNext - p.V[t]);
+            acc = delta + gamma * upgoRho * acc;
+            vs[t] = p.V[t] + acc;
+          }
+          for (let t = 0; t < T; t++) {
+            const vsNext = t === T - 1 ? p.boot : vs[t + 1];
+            aVt[t] = upgoRho * (p.r[t] + gamma * vsNext - p.V[t]);
+          }
+
+          const canvas = document.getElementById("rlUpgoCanvas");
+          const ctx = canvas.getContext("2d");
+          const W = canvas.width, H = canvas.height;
+          ctx.clearRect(0, 0, W, H);
+          ctx.fillStyle = "#030712";
+          ctx.fillRect(0, 0, W, H);
+
+          // Top Zone (y = 14..132): 6 Timeline Cards + Gate Badges
+          const padX = 16, gap = 14;
+          const cardW = (W - padX * 2 - gap * (T - 1)) / T;
+          for (let t = 0; t < T; t++) {
+            const x = padX + t * (cardW + gap);
+            const y = 16, h = 104;
+            const pass = gates[t];
+            ctx.fillStyle = pass ? "rgba(34,197,94,0.10)" : "rgba(239,68,68,0.12)";
+            ctx.strokeStyle = pass ? "#4ade80" : "#f87171";
+            ctx.lineWidth = 1.6;
+            ctx.fillRect(x, y, cardW, h);
+            ctx.strokeRect(x, y, cardW, h);
+
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = "800 11px -apple-system, sans-serif";
+            ctx.fillText(p.names[t], x + 8, y + 20);
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "600 10.5px ui-monospace, monospace";
+            ctx.fillText(`V=${p.V[t].toFixed(2)}  r=${p.r[t] >= 0 ? "+" : ""}${p.r[t].toFixed(2)}`, x + 8, y + 40);
+            ctx.fillStyle = "#7dd3fc";
+            ctx.fillText(`G_upgo=${gUpgo[t] >= 0 ? "+" : ""}${gUpgo[t].toFixed(2)}`, x + 8, y + 58);
+
+            // Gate pill
+            ctx.fillStyle = pass ? "#14532d" : "#7f1d1d";
+            ctx.fillRect(x + 8, y + 70, cardW - 16, 22);
+            ctx.fillStyle = pass ? "#86efac" : "#fca5a5";
+            ctx.font = "800 10px -apple-system, sans-serif";
+            ctx.fillText(pass ? "🟢 穿透 G_{t+1}" : "🔴 截断回 V_{t+1}", x + 14, y + 85);
+
+            // Backward arrow to left
+            if (t > 0) {
+              ctx.strokeStyle = gates[t - 1] ? "#4ade80" : "#f87171";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(x - 1, y + 52);
+              ctx.lineTo(x - gap + 2, y + 52);
+              ctx.stroke();
+            }
+          }
+
+          // Bottom Zone (y = 148..296): Grouped Bar Chart comparing A_UPGO vs A_Vtrace vs A_TD(lambda)
+          const chartTop = 154, chartBot = 286;
+          const zeroY = (chartTop + chartBot) / 2;
+          const maxAbs = Math.max(1.0, ...aUpgo.map(Math.abs), ...aVt.map(Math.abs), ...aTd.map(Math.abs));
+          const halfH = (chartBot - chartTop) / 2 - 10;
+
+          ctx.strokeStyle = "rgba(148,163,184,0.35)";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(padX, zeroY); ctx.lineTo(W - padX, zeroY); ctx.stroke();
+
+          // Legend
+          ctx.font = "700 11px -apple-system, sans-serif";
+          ctx.fillStyle = "#4ade80"; ctx.fillRect(16, 134, 12, 8); ctx.fillStyle = "#86efac"; ctx.fillText("UPGO 优势 A^{UPGO}", 34, 142);
+          ctx.fillStyle = "#38bdf8"; ctx.fillRect(185, 134, 12, 8); ctx.fillStyle = "#7dd3fc"; ctx.fillText(`V-trace 优势 (ρ=${upgoRho.toFixed(2)})`, 203, 142);
+          ctx.fillStyle = "#a855f7"; ctx.fillRect(380, 134, 12, 8); ctx.fillStyle = "#e9d5ff"; ctx.fillText("标准 TD(λ=0.95) 优势", 398, 142);
+          ctx.fillStyle = "#94a3b8"; ctx.fillText("零轴线 (上方=鼓励该动作, 下方=惩罚该动作)", W - 265, 142);
+
+          for (let t = 0; t < T; t++) {
+            const x = padX + t * (cardW + gap);
+            const bw = (cardW - 18) / 3;
+            const vals = [
+              { v: aUpgo[t], col: "#4ade80" },
+              { v: aVt[t], col: "#38bdf8" },
+              { v: aTd[t], col: "#a855f7" }
+            ];
+            vals.forEach((item, bi) => {
+              const bx = x + 6 + bi * (bw + 3);
+              const bh = (item.v / maxAbs) * halfH;
+              ctx.fillStyle = item.col;
+              ctx.fillRect(bx, bh >= 0 ? zeroY - bh : zeroY, bw, Math.max(2, Math.abs(bh)));
+              ctx.fillStyle = item.col;
+              ctx.font = "700 9.5px ui-monospace, monospace";
+              ctx.textAlign = "center";
+              const ty = bh >= 0 ? zeroY - bh - 4 : zeroY + Math.abs(bh) + 10;
+              ctx.fillText((item.v >= 0 ? "+" : "") + item.v.toFixed(2), bx + bw / 2, ty);
+            });
+            ctx.textAlign = "left";
+          }
+
+          document.getElementById("upgoTrajExplain").innerHTML = p.note;
+        }
+
+        body.querySelectorAll("#upgoPresetChips .dd-chip").forEach(btn => {
+          btn.onclick = () => {
+            upgoKey = btn.dataset.up;
+            body.querySelectorAll("#upgoPresetChips .dd-chip").forEach(x => x.classList.toggle("active", x === btn));
+            drawUpgoTraj();
+          };
+        });
+        document.getElementById("upgoRhoSlider").oninput = (e) => {
+          upgoRho = Number(e.target.value) / 100;
+          drawUpgoTraj();
+        };
+        drawUpgoTraj();
       }
 
       // Helper 6: All-Race PFSP League Scheduler & Elo Simulator (Chapter 3.9)
