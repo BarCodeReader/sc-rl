@@ -1,0 +1,27 @@
+{
+  "run_id": "sl_allrace_v2",
+  "phase": "phase1-sl",
+  "mode": "all-race",
+  "strategy_tag": "pure-transformer-dual-moe-bc",
+  "dataset_summary": {
+    "total_episodes": 378,
+    "total_steps": 537362,
+    "total_size_mb": 3192.83,
+    "num_shards": 37,
+    "race_totals": {
+      "zerg": 153,
+      "terran": 100,
+      "protoss": 125
+    }
+  },
+  "hyperparams": {
+    "batch_size_per_gpu": 16,
+    "batch_size_global": 128,
+    "unroll_length": 64,
+    "max_steps": 20000,
+    "lr": 0.0004,
+    "dropout": 0.0,
+    "weight_decay": 0.01,
+    "val_ratio": 0.0
+  }
+}

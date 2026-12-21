@@ -1,0 +1,27 @@
+{
+  "run_id": "sl_allrace_v3_blizz316",
+  "phase": "phase1-sl",
+  "mode": "all-race",
+  "strategy_tag": "pure-transformer-dual-moe-bc",
+  "dataset_summary": {
+    "total_episodes": 5992,
+    "total_steps": 8324922,
+    "total_size_mb": 56474.13,
+    "num_shards": 188,
+    "race_totals": {
+      "zerg": 2138,
+      "terran": 2361,
+      "protoss": 1493
+    }
+  },
+  "hyperparams": {
+    "batch_size_per_gpu": 16,
+    "batch_size_global": 128,
+    "unroll_length": 64,
+    "max_steps": 30000,
+    "lr": 0.0004,
+    "dropout": 0.0,
+    "weight_decay": 0.01,
+    "val_ratio": 0.1
+  }
+}

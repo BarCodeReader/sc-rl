@@ -272,6 +272,8 @@ def main() -> None:
     parser.add_argument("--lr", type=float, default=3e-4)
     parser.add_argument("--min-lr", type=float, default=3e-5)
     parser.add_argument("--warmup-steps", type=int, default=1000)
+    parser.add_argument("--dropout", type=float, default=None, help="Override Transformer/SwiGLU dropout (e.g. 0.1 for SL regularization)")
+    parser.add_argument("--weight-decay", type=float, default=0.01, help="AdamW weight decay (e.g. 0.05 for SL regularization)")
     parser.add_argument("--router-lr-scale", type=float, default=0.1)
     parser.add_argument("--grad-clip", type=float, default=1.0)
     parser.add_argument("--log-interval", type=int, default=20)
@@ -302,6 +304,8 @@ def main() -> None:
         cfg = SCMoEFormerConfig.base()
     else:
         cfg = SCMoEFormerConfig.from_yaml(args.config)
+    if args.dropout is not None:
+        cfg.dropout = float(args.dropout)
 
     use_val = args.val_ratio > 0.0
     val_loader: DataLoader | None = None
@@ -372,7 +376,7 @@ def main() -> None:
     if device.type == "cuda":
         adam_kwargs["fused"] = True
     optimizer = torch.optim.AdamW(
-        raw_model.get_param_groups(base_lr=args.lr, router_lr_scale=args.router_lr_scale, weight_decay=0.01),
+        raw_model.get_param_groups(base_lr=args.lr, router_lr_scale=args.router_lr_scale, weight_decay=args.weight_decay),
         **adam_kwargs,
     )
 
@@ -425,6 +429,8 @@ def main() -> None:
                 "lr": args.lr,
                 "min_lr": args.min_lr,
                 "warmup_steps": args.warmup_steps,
+                "dropout": cfg.dropout,
+                "weight_decay": args.weight_decay,
                 "router_lr_scale": args.router_lr_scale,
                 "grad_clip": args.grad_clip,
                 "bf16": use_bf16,

@@ -224,17 +224,23 @@ case "${MODE}" in
 
   sl)
     _restore_shards_if_needed
-    echo "=== [sl] Launching ${NGPUS}xH100 DDP All-Race SL (${RUN_ID}) ==="
+    SL_CKPT_DIR="${SL_CKPT_DIR:-checkpoints/sl/${RUN_ID}}"
+    echo "=== [sl] Launching ${NGPUS}xH100 DDP All-Race SL (${RUN_ID} -> ${SL_CKPT_DIR}) ==="
     torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
       --config configs/base.yaml \
       --data-dir "${SHARD_DIR}" \
       --run-id "${RUN_ID}" \
+      --checkpoints-dir "${SL_CKPT_DIR}" \
       --mode "${TRAIN_MODE:-all-race}" \
       --strategy-tag "${STRATEGY_TAG:-pure-transformer-dual-moe-bc}" \
       --batch-size "${BATCH_SIZE:-16}" \
       --unroll-length "${UNROLL_LENGTH:-64}" \
       --max-steps "${MAX_STEPS:-30000}" \
       --lr "${LR:-4e-4}" \
+      --min-lr "${MIN_LR:-3e-5}" \
+      --warmup-steps "${WARMUP_STEPS:-1000}" \
+      --dropout "${DROPOUT:-0.0}" \
+      --weight-decay "${WEIGHT_DECAY:-0.01}" \
       --num-workers "${DATALOADER_WORKERS:-6}" \
       --val-ratio "${VAL_RATIO:-0.1}" \
       --eval-interval "${EVAL_INTERVAL:-500}" \

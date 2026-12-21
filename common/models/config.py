@@ -114,6 +114,7 @@ class SCMoEFormerConfig:
         mapping = {
             "d_model": m.get("d_model"),
             "n_heads": m.get("n_heads"),
+            "dropout": m.get("dropout"),
             "scalar_tokens": m.get("scalar_tokens"),
             "register_tokens": m.get("register_tokens"),
             "spatial_size": m.get("spatial_size"),

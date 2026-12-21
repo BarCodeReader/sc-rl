@@ -131,11 +131,13 @@ class SCMoEFormer(nn.Module):
             num_routed=cfg.moe_num_routed,
             top_k=cfg.moe_top_k,
             hidden_mult=cfg.moe_expert_hidden_mult,
+            dropout=cfg.dropout,
         )
         self.race_experts = RaceConditionedExperts(
             d_model=cfg.d_model,
             num_races=cfg.num_races,
             hidden_mult=cfg.race_expert_hidden_mult,
+            dropout=cfg.dropout,
         )
 
         # Stage D: Autoregressive Action Decoder & Asymmetric Privileged Critic

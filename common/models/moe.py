@@ -31,14 +31,14 @@ class MoEMetrics:
 class RaceConditionedExperts(nn.Module):
     """L1: Deterministic Race-Conditioned FFN Experts (Zerg / Terran / Protoss)."""
 
-    def __init__(self, d_model: int, num_races: int = 3, hidden_mult: float = 2.0) -> None:
+    def __init__(self, d_model: int, num_races: int = 3, hidden_mult: float = 2.0, dropout: float = 0.0) -> None:
         super().__init__()
         self.d_model = d_model
         self.num_races = num_races
         self.pruned_race: int | None = None
         hidden_dim = _round_up_multiple(int(d_model * hidden_mult), 64)
         self.norm = RMSNorm(d_model)
-        self.experts = nn.ModuleList([SwiGLU(d_model, hidden_dim) for _ in range(num_races)])
+        self.experts = nn.ModuleList([SwiGLU(d_model, hidden_dim, dropout=dropout) for _ in range(num_races)])
 
     def prune_to_race(self, race_id: int) -> None:
         """Statically drop unused race experts for zero-overhead single-race AI Arena deployment."""
@@ -75,6 +75,7 @@ class StrategyMoELayer(nn.Module):
         num_routed: int = 8,
         top_k: int = 2,
         hidden_mult: float = 1.5,
+        dropout: float = 0.0,
     ) -> None:
         super().__init__()
         self.d_model = d_model
@@ -88,8 +89,8 @@ class StrategyMoELayer(nn.Module):
         # Step-level gate input: [mean(x), matchup_emb] -> num_routed logits (FP32)
         self.router = nn.Linear(d_model * 2, num_routed, bias=False)
 
-        self.shared_experts = nn.ModuleList([SwiGLU(d_model, hidden_dim) for _ in range(num_shared)])
-        self.routed_experts = nn.ModuleList([SwiGLU(d_model, hidden_dim) for _ in range(num_routed)])
+        self.shared_experts = nn.ModuleList([SwiGLU(d_model, hidden_dim, dropout=dropout) for _ in range(num_shared)])
+        self.routed_experts = nn.ModuleList([SwiGLU(d_model, hidden_dim, dropout=dropout) for _ in range(num_routed)])
 
     def freeze_router(self, freeze: bool = True) -> None:
         """Freeze/unfreeze router weights (used during RL warmup to prevent early routing jitter)."""

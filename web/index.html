@@ -3522,7 +3522,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         <div>
           <div class="sec-tag">SECTION 06 · OBSERVABILITY &amp; TRAINING TELEMETRY</div>
           <h2 class="sec-title">关键指标、观测曲线与全三族 3×3 胜率矩阵</h2>
-          <p class="sec-desc">悬停曲线查看每步精确数值。当前展示为基于 8×H100 算力模型的<b>预期演进蓝图预览</b>；集群开跑后执行 <code>python scripts/build_report.py</code> 将自动注入 <code>results/*/metrics.jsonl</code> 真实曲线。</p>
+          <p class="sec-desc">悬停曲线查看每步精确数值。当前已自动接入 8×H100 真实 <code>sl_allrace_v3_blizz316</code>（30,000 步）与 <code>sl_allrace_v2</code> 实测训练日志；每次新实验完成后执行 <code>python scripts/build_report.py</code> 即可秒级追加最新曲线。</p>
         </div>
       </div>
 
@@ -3568,6 +3568,92 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               <b>为什么纯端到端 RL 也能在 AI Arena 冲进 Top 10%~20%？</b><br/>
               关键不是靠手写防快攻脚本，而是在 PFSP 对手池里固定混入 <b>25% 开源 AI Arena 三族强 Bot</b>，用纯粹的 <code>V-trace + UPGO + KL-to-SL</code> 迫使 MoE 的 <b>E3 防快攻专家</b> 自己学会反制 12D、光炮与死神快攻！
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6B: DEDICATED PHASE 1 SL EXPERIMENT LOGBOOK (v1 -> v2 -> v3 -> v4 PLAN B) -->
+    <section id="sl-experiments">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">SECTION 06B · PHASE 1 SL EXPERIMENT LOGBOOK &amp; OVERFITTING POST-MORTEM</div>
+          <h2 class="sec-title">🧪 Phase 1 SL 迭代实验全记录（v1 → v2 → v3 → v4 方案 B）：真实过拟合复盘与压低 Val Loss 攻坚</h2>
+          <p class="sec-desc">真实研发不是一帆风顺的——本节完整归档我们在 8×H100 集群上跑过的每一轮 Phase 1 监督学习实验（全部数据取自真实飞书遥测与 <code>results/*/metrics.jsonl</code>），记录每一次踩坑、定量定位 <b>v3 在 6,250 步出现 U 型过拟合拐点（<code>best_val_loss = 5.7195</code>）</b> 的数学根因，并给出 <b>v4（方案 B）</b> 进一步压低验证集 Loss 的精确处方。</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <!-- Real U-Shaped Overfitting & Multi-Run Comparison Canvas -->
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div>
+            <span class="placeholder-tag real">REAL 8×H100 TELEMETRY · 116 步实测点</span>
+            <span style="font-weight:800;font-size:15.5px;margin-left:8px">📈 真实实验对比曲线：v2（378 轨记忆化） vs v3（5,992 轨 U 型 Val 曲线 · best=5.7195）</span>
+          </div>
+          <div class="tab-bar" id="slExpZoomTabs" style="margin-bottom:0">
+            <button class="tab-btn active" data-zoom="zoom" style="padding:5px 12px;font-size:12px">🔍 聚焦谷底 [0 ~ 11]（看清 Val=5.7195 拐点）</button>
+            <button class="tab-btn" data-zoom="full" style="padding:5px 12px;font-size:12px">📊 全局视野 [0 ~ 25]（看清 30k 步飙至 22.63）</button>
+          </div>
+        </div>
+        <canvas id="slExpCompareCanvas" width="1240" height="360" style="display:block;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,0.28);background:#040812"></canvas>
+
+        <!-- 4-Generation Experiment Comparison Table -->
+        <h4 style="margin:22px 0 10px;font-size:16px;color:#7dd3fc">📋 Phase 1 全三族 SL 历次实验档案总表（v1 → v4）</h4>
+        <table class="dd-table" style="margin-top:0">
+          <thead>
+            <tr>
+              <th style="width:14%">实验代号 &amp; 状态</th>
+              <th style="width:18%">数据规模 &amp; 来源</th>
+              <th style="width:16%">关键超参 &amp; 正则</th>
+              <th style="width:18%">实测核心指标</th>
+              <th style="width:34%">核心发现、问题归因与工程演进决策</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b><code>sl_allrace_v1</code></b><br><span class="placeholder-tag" style="background:rgba(239,68,68,0.16);border-color:rgba(239,68,68,0.45);color:#fca5a5">诊断终止</span></td>
+              <td>2019 赛事包<br>378 轨 / 53.7 万步<br>(3.19 GB)</td>
+              <td><code>B=16×8, T=64</code><br><code>dropout=0, wd=0.01</code><br>无 90/10 Val</td>
+              <td>Loss 飙升至 <code>5.5×10⁸</code><br>（数值爆炸）</td>
+              <td><b>根因</b>：NO-OP / 空选兵帧的真值索引落在非法 Mask（<code>-1e9</code>）位上，交叉熵直接吃进 <code>+1e9</code>。<br><b>修复</b>：引入 <code>_ensure_given_legal()</code> + NO-OP 帧参数头条件屏蔽。</td>
+            </tr>
+            <tr>
+              <td><b><code>sl_allrace_v2</code></b><br><span class="placeholder-tag" style="background:rgba(251,191,36,0.16);border-color:rgba(251,191,36,0.45);color:#fde68a">记忆化基线</span></td>
+              <td>2019 赛事包<br>378 轨 / 53.7 万步<br><code>Z:153 T:100 P:125</code></td>
+              <td><code>B=16×8, T=64</code><br><code>lr=4e-4</code>, 8,450 步<br><code>dropout=0, wd=0.01</code></td>
+              <td>峰值 <b>14,196 sps</b><br>VRAM <code>51.67 GB×8</code><br>Train Loss: <code>0.217</code><br>Top1: <code>97.7%</code> · 无 Val</td>
+              <td><b>发现</b>：首次跑通 8×H100 满载全三族训练，实测 <code>non_noop=52.73%</code>、<code>selected_units NLL=0.1166</code> 最高。<br><b>缺陷</b>：378 轨仅 53.7 万步，8,450 步刷了 <b>~129 Epochs</b> 属于纯粹背诵！必须切零 Mod 大包并加盲测 Val。</td>
+            </tr>
+            <tr style="background:rgba(34,197,94,0.06)">
+              <td><b><code>sl_allrace_v3_blizz316</code></b><br><span class="placeholder-tag real">已完成 · BEST 锁存</span></td>
+              <td>Blizzard 3.16.1 零Mod<br><b>5,992 轨 / 832 万步</b><br>56.47 GB (99.87% 解码)<br><code>Z:2138 T:2361 P:1493</code></td>
+              <td><code>B=16×8, T=64</code><br><code>lr=4e-4→3e-5</code>, 30k 步<br><code>dropout=0, wd=0.01</code><br><b>首次 90/10 Episode Val</b></td>
+              <td>吞吐 <b>~6,850 sps</b><br>VRAM <code>51.23 GB×8</code><br>MoE <code>H = 0.98</code> (超稳)<br><b>Best Val: <code>5.7195</code> @6.25k</b><br>30k Val: <code>22.63</code> (Train <code>1.32</code>)</td>
+              <td><b>里程碑收获</b>：① 攻克 1.25 TB OOM（Chunk LZ4 7.5G/卡）与 10m NCCL 超时；② <b>精准捕获 U 型泛化拐点</b>——7.5M 训练步每 915 步 1 Epoch，<b>6,250 步（~6.8 Epochs）Val 触底 <code>5.7195</code> 并自动锁存 <code>best.pt</code></b>；随后刷至 32.8 Epochs 无 Dropout 导致严重过拟合。</td>
+            </tr>
+            <tr style="background:rgba(56,189,248,0.06)">
+              <td><b><code>sl_allrace_v4_12k_reg</code></b><br><span class="placeholder-tag" style="background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.5);color:#7dd3fc">方案 B · 即将开跑</span></td>
+              <td>Blizzard 3.16.1 零Mod<br><b>12,000 盘 → ~24,000 轨</b><br><b>~3,300 万步 (4× 扩容!)</b><br>~225 GB LZ4 分片</td>
+              <td><code>B=16×8, T=64</code><br><b><code>DROPOUT=0.1</code> (全网+MoE)</b><br><b><code>WEIGHT_DECAY=0.05</code></b><br><code>LR=3e-4</code>, <b><code>15,000 步</code></b><br><code>EVAL_INTERVAL=250</code></td>
+              <td>目标：<b>~4.1 Epochs</b><br>甜蜜谷内充分收敛<br>目标 Val Loss：<br><b><code>5.72 ──▶ &lt; 4.2</code></b><br>独立存档不覆盖 v3!</td>
+              <td><b>四管齐下破过拟合</b>：① 4× 数据量把 1 Epoch 拉长到 ~3,650 步，15,000 步刚好跑满 4.1 轮最佳泛化区间；② Stage A/B + 全部 MoE 专家接入 <code>Dropout=0.1</code> + 5× Weight Decay 抑制死记硬背；③ 独立目录 <code>checkpoints/sl/sl_allrace_v4_12k_reg/</code> 完整保留 v3 <code>best.pt</code> 供横向对比！</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- Quantitative Overfitting Post-mortem Cards -->
+        <div class="dd-split" style="margin-top:18px">
+          <div class="dd-callout warn" style="margin-top:0">
+            <b>🔬 为什么 <code>v3</code> 恰好在 6,250 步（而非 30,000 步）达到最优？—— 一笔精确的 Epoch 算账</b><br>
+            • <code>v3</code> 共有 <code>8,324,922</code> 步，90% 训练集约 <b>749 万步</b>；<br>
+            • 8×H100 全局步宽为 <code>16 × 8 × 64 = 8,192 步/step</code> → <b>每 915 步过完 1 个完整 Epoch</b>；<br>
+            • 因此 <code>step = 6,250</code> 恰好是 <b>第 6.8 个 Epoch</b>，而跑满 <code>30,000</code> 步相当于把同一批对局在 <code>dropout = 0</code> 的 35.50M 大模型里硬刷了 <b>32.8 遍</b>！这完美解释了为什么 <code>Train Acc</code> 飙到 97.0% 而未见对局 <code>Val Loss</code> 反弹到 22.63——同时也证明了我们 <b>Episode 级 90/10 严格切分</b> 的含金量（如果是帧级切分，根本发现不了这个过拟合！）。
+          </div>
+          <div class="dd-callout ok" style="margin-top:0">
+            <b>🚀 为什么 <code>v4（方案 B）</code> 预期能把盲测 Val Loss 显著压低？</b><br>
+            • <b>数据扩容 4×</b>：直接从已落盘的 Blizzard 60,000 盘官方包解出 <b>12,000 盘（~24,000 轨 / ~3,300 万步）</b>，训练量翻 4 倍，单 Epoch 扩至 ~3,650 步；<br>
+            • <b>全网正则化补齐</b>：代码已升级支持 <code>--dropout 0.1</code>（穿透 Stage A/B Attention + SwiGLU + 全部 L1/L2 MoE Experts，且与旧权重 100% 兼容）与 <code>--weight-decay 0.05</code>；<br>
+            • <b>更密评估 + 独立存档</b>：每 250 步测一次 Val，精准锁存 <code>checkpoints/sl/sl_allrace_v4_12k_reg/best.pt</code>，训完直接横向对比 <code>v3 (5.7195)</code> 与 <code>v4</code>，择最强者热启动 Phase 2 RL！
           </div>
         </div>
       </div>
@@ -6798,6 +6884,148 @@ actions:
       window.addEventListener("resize", drawMetricChart);
       drawMetricChart();
 
+      // =========================
+      // 6B. PHASE 1 SL EXPERIMENT LOGBOOK COMPARISON CHART (REAL v2 vs v3 U-CURVE)
+      // =========================
+      let slExpZoom = "zoom"; // "zoom" [0..11] | "full" [0..25]
+      function drawSLExpCompare() {
+        const c = document.getElementById("slExpCompareCanvas");
+        if (!c) return;
+        const ctx = c.getContext("2d");
+        const dpr = window.devicePixelRatio || 1;
+        const rect = c.getBoundingClientRect();
+        const W = Math.max(680, rect.width || 1100);
+        const H = 360;
+        c.width = W * dpr;
+        c.height = H * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#040812";
+        ctx.fillRect(0, 0, W, H);
+
+        const pad = { l: 56, r: 28, t: 44, b: 42 };
+        const cw = W - pad.l - pad.r;
+        const ch = H - pad.t - pad.b;
+        const maxStep = 30000;
+        const yMax = slExpZoom === "zoom" ? 11.0 : 25.0;
+        const xAt = (s) => pad.l + (Math.min(maxStep, Math.max(0, s)) / maxStep) * cw;
+        const yAt = (v) => pad.t + ch - (Math.min(yMax, Math.max(0, v)) / yMax) * ch;
+
+        // Shade generalization zone (0..6250) vs overfitting zone (6250..30000)
+        ctx.fillStyle = "rgba(34,197,94,0.065)";
+        ctx.fillRect(xAt(0), pad.t, xAt(6250) - xAt(0), ch);
+        ctx.fillStyle = "rgba(239,68,68,0.055)";
+        ctx.fillRect(xAt(6250), pad.t, xAt(30000) - xAt(6250), ch);
+
+        // Y grid
+        const ySteps = slExpZoom === "zoom" ? [0, 2, 4, 6, 8, 10] : [0, 5, 10, 15, 20, 25];
+        ctx.font = "11px ui-monospace, monospace";
+        ySteps.forEach(yv => {
+          const y = yAt(yv);
+          ctx.strokeStyle = "rgba(148,163,184,0.14)";
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+          ctx.fillStyle = "#64748b";
+          ctx.fillText(yv.toFixed(1), 10, y + 4);
+        });
+        // X grid
+        [0, 5000, 10000, 15000, 20000, 25000, 30000].forEach(sv => {
+          const x = xAt(sv);
+          ctx.strokeStyle = "rgba(148,163,184,0.1)";
+          ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ch); ctx.stroke();
+          ctx.fillStyle = "#64748b";
+          ctx.fillText(sv === 0 ? "0" : (sv / 1000) + "k", x - 10, H - 14);
+        });
+
+        // Golden vertical line at step = 6250 (best.pt)
+        ctx.strokeStyle = "#4ade80";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(xAt(6250), pad.t); ctx.lineTo(xAt(6250), pad.t + ch); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#86efac";
+        ctx.font = "800 11px -apple-system, sans-serif";
+        ctx.fillText("★ Best Val = 5.7195 @ 6.25k (~6.8 Ep · best.pt)", xAt(6250) + 8, pad.t + 16);
+        ctx.fillStyle = "#fca5a5";
+        ctx.font = "700 11px -apple-system, sans-serif";
+        ctx.fillText("过拟合反弹区 (7 → 33 Epochs · 无 Dropout 导致背诵训练集)", xAt(14000), pad.t + 16);
+
+        // Plan B target reference line (Val < 4.2)
+        ctx.strokeStyle = "rgba(56,189,248,0.55)";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(pad.l, yAt(4.2)); ctx.lineTo(W - pad.r, yAt(4.2)); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#7dd3fc";
+        ctx.font = "700 10.5px ui-monospace, monospace";
+        ctx.fillText("v4 (方案B) 目标盲测 Val Loss < 4.2 (12k盘 + Dropout 0.1 + WD 0.05)", pad.l + 10, yAt(4.2) - 5);
+
+        const runs = DATA.real_runs || [];
+        const v3 = runs.find(r => r.run_id === "sl_allrace_v3_blizz316");
+        const v2 = runs.find(r => r.run_id === "sl_allrace_v2");
+
+        function plotPts(pts, color, width, dashed, markers) {
+          if (!pts.length) return;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = width;
+          if (dashed) ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          let started = false;
+          pts.forEach(([sx, vy]) => {
+            if (vy == null) return;
+            const px = xAt(sx), py = yAt(vy);
+            if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+          if (dashed) ctx.setLineDash([]);
+          if (markers) {
+            ctx.fillStyle = color;
+            pts.forEach(([sx, vy]) => {
+              if (vy == null || vy > yMax) return;
+              ctx.beginPath(); ctx.arc(xAt(sx), yAt(vy), 3.0, 0, Math.PI * 2); ctx.fill();
+            });
+          }
+        }
+
+        if (v2 && v2.history) {
+          plotPts(v2.history.map(r => [r.step, r.loss]), "#a855f7", 2.0, true, false);
+        }
+        if (v3 && v3.history) {
+          plotPts(v3.history.map(r => [r.step, r.loss]), "#38bdf8", 2.0, false, false);
+          const valPts = v3.history.filter(r => r.val_loss != null).map(r => [r.step, r.val_loss]);
+          plotPts(valPts, "#f87171", 2.8, false, true);
+          // Highlight global min Val marker
+          ctx.fillStyle = "#4ade80";
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(xAt(6250), yAt(5.7195), 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+
+        // Legend top bar
+        const leg = [
+          ["#f87171", "v3 实测 Val Loss (90/10 留出 · 最低 5.72 → 22.63)"],
+          ["#38bdf8", "v3 实测 Train Loss (5,992 轨 · 8.92 → 1.32)"],
+          ["#a855f7", "v2 实测 Train Loss (378 轨记忆化 · 虚线)"]
+        ];
+        let lx = pad.l;
+        ctx.font = "700 11.5px -apple-system, sans-serif";
+        leg.forEach(([col, txt]) => {
+          ctx.fillStyle = col; ctx.fillRect(lx, 12, 13, 8);
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(txt, lx + 18, 20);
+          lx += ctx.measureText(txt).width + 36;
+        });
+      }
+
+      document.querySelectorAll("#slExpZoomTabs .tab-btn").forEach(b => {
+        b.onclick = () => {
+          document.querySelectorAll("#slExpZoomTabs .tab-btn").forEach(x => x.classList.remove("active"));
+          b.classList.add("active");
+          slExpZoom = b.dataset.zoom;
+          drawSLExpCompare();
+        };
+      });
+      window.addEventListener("resize", drawSLExpCompare);
+      drawSLExpCompare();
+
       // 3x3 Winrate Matrix
       function renderMatrix(stageKey) {
         const m = PREVIEW.winrate_matrices[stageKey];
@@ -7211,6 +7439,7 @@ actions:
         ["sandbox", "04", "64×64 战术沙盘", false],
         ["data-compute", "05", "一键数据 & 算力计算", false],
         ["curves", "06", "观测曲线 & 胜率矩阵", false],
+        ["sl-experiments", "06B", "SL 实验全记录 (v1→v4)", false],
         ["battle-arena", "07", "对战剧场 & League 图", false],
         ["lark-ops", "08", "飞书监控 & 一键开跑", false]
       ];
@@ -7290,6 +7519,7 @@ actions:
           if (location.hash === "#knowledge") history.replaceState(null, "", "#overview");
           requestAnimationFrame(() => {
             drawMetricChart();
+            drawSLExpCompare();
             drawSelfPlay();
             drawLeagueGraph();
             drawSandbox();

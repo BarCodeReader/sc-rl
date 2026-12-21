@@ -1,0 +1,47 @@
+{
+  "run_id": "sl_allrace_v2",
+  "phase": "phase1-sl",
+  "status": "running",
+  "step": 8450,
+  "total_steps": 20000,
+  "loss": 0.2172,
+  "steps_per_sec": 12941.2,
+  "acc_action_type": 0.9773,
+  "moe_balance_loss": 1.2525,
+  "per_race_loss": {
+    "zerg": 0.2877,
+    "terran": 0.1802,
+    "protoss": 0.1292
+  },
+  "alert": null,
+  "moe_usage": [
+    0.19,
+    0.12,
+    0.17,
+    0.13,
+    0.05,
+    0.08,
+    0.1,
+    0.17
+  ],
+  "policy_stats": {
+    "moe_entropy_norm": 0.97,
+    "action_type_perplexity": 1.0
+  },
+  "per_race": {
+    "zerg": {
+      "loss": 0.2877,
+      "count": 100
+    },
+    "terran": {
+      "loss": 0.1802,
+      "count": 100
+    },
+    "protoss": {
+      "loss": 0.1292,
+      "count": 100
+    }
+  },
+  "bc_loss": 0.2172,
+  "timestamp": "2026-12-19 01:50"
+}
