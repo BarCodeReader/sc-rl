@@ -2018,6 +2018,27 @@ Four Hard Boolean Masks (FP32 下 logits.masked_fill(~mask, -1e9)):
           在 <code>common/models/embeddings.py</code> 中，我们<b>一行 <code>Conv2d</code> 都没写</b>：直接把 <code>(N, 24, 64, 64)</code> 的空间图沿高宽各切 16 刀（每块 4×4 像素），通过一次纯张量重排 <code>view(N, 24, 16, 4, 16, 4).permute(0, 2, 4, 1, 3, 5).reshape(N, 256, 384)</code>，每块恰好包含 <code>24 × 4 × 4 = 384</code> 维原始局部地形与兵力信息，再经一层全连接 <code>Linear(384 → 384)</code> 投影为 256 个空间 Token。这样在 H100 上全部转为高密度 GEMM 矩阵乘，Tensor Core 利用率拉满！
         </p>
 
+        <div class="dd-callout info">
+          <b>💡 第一性原理 Q&amp;A：我们的数据既然不是 RGB 视频，为什么还需要 ViT？如果删掉 ViT 只留 <code>entities</code> 会怎样？</b><br>
+          <b>一句话结论：ViT 不是在看「游戏视频画面」，而是在编码星际的「24 通道 × 64×64 全局战术地理栅格图（<code>spatial</code>）」，并直接充当第 6 步空间点击动作（<code>target_xy</code>）的坐标底座！</b>
+          <div class="dd-split" style="margin-top:10px">
+            <div>
+              <ul class="dd-list" style="margin:0">
+                <li><b>1. <code>entities</code> 看不到连续地理场</b>：离散实体表只知道每个单位的血量与坐标，但<b>完全不知道哪里是高地悬崖（<code>height_map</code>）、哪里有战争迷雾（<code>visibility</code>）、哪里铺了菌毯（<code>creep</code>）、哪里能走（<code>pathable</code>）与能拍建筑（<code>buildable</code>）</b>。删掉 <code>spatial + ViT</code>，AI 立刻变成只会撞悬崖、在不可建造的斜坡上疯狂点兵营的「地形瞎子」！</li>
+                <li><b>2. <code>target_xy</code> 空间点击动作依赖 ViT Token</b>：Stage D 第 6 步往地图空白处移动、A 地板、拍分矿、放力场、空投时，需要用 <b>ViT 输出的 256 个 <code>16×16</code> Patch Token（<code>spatial_emb</code>）</b> 做点积选出粗坐标 <code>(cx, cy)</code>，再精修 <code>4×4</code> 偏移 <code>(fx, fy)</code>。没有 ViT，模型连往地图任意位置点选坐标的 Key 都没有！</li>
+              </ul>
+            </div>
+            <div>
+              <ul class="dd-list" style="margin:0">
+                <li><b>3. 为什么选 ViT 而不是 AlphaStar (2019) 的 ResNet CNN？</b>
+                  <br>• <b>跨模态零损对齐</b>：256 个 ViT 地形块与 256 个单位实体直接拼进同一条序列，用同源 2D Fourier 编码在 FlashAttention 里一步交互，彻底消除 CNN 的 Scatter-Add 覆盖损失；
+                  <br>• <b>第 1 层即全局视野</b>：右下角受击警报与左上角主力部队一步打通，无需 CNN 叠十几层 3×3 卷积；
+                  <br>• <b>零反卷积 + 工程延伸</b>：256 个 Patch 天然充当 Coarse Key 吃满 H100 GEMM；此外当前 24 通道中有 14 层有效数据（<code>ch0..6</code> + <code>ch8..14</code>），未来做极速轻量版还可直接紧缩至 14~16 通道再省 ~35% 空间带宽！</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
         <!-- Always-visible Live Lab #2: Obs & 4-Mask Inspector -->
         <div id="labObsMaskMount"></div>
 
