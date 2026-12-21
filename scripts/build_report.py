@@ -397,11 +397,97 @@ def _load_dataset_profile() -> dict[str, Any]:
     }
 
 
+def _load_arena_leaderboard() -> dict[str, Any]:
+    lb_file = RESULTS_DIR / "ai_arena_leaderboard.json"
+    if lb_file.exists():
+        try:
+            data = json.loads(lb_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("our_bots"):
+                data.setdefault("is_placeholder", False)
+                return data
+        except Exception:
+            pass
+    return {
+        "is_placeholder": True,
+        "season": "AI Arena SC2 Public Ladder (Global ~130 Active Bots)",
+        "ladder_total_bots": 130,
+        "elo_min": 1200,
+        "elo_max": 2450,
+        "status_banner": "Phase 1 SL 冲刺中（v3 Best Val=5.72 · v4 12k 盘扩容中）→ Phase 2 RL 自博弈完成后，将把 4 个单族/全族裁剪模型正式注册上线 AI Arena，写入 `results/ai_arena_leaderboard.json` 自动切为实时全球排位！",
+        "benchmarks": [
+            {"label": "Built-in Elite", "elo": 1420, "rank_hint": "~#98 / 130", "color": "#94a3b8"},
+            {"label": "中游脚本 Bot", "elo": 1720, "rank_hint": "~#65 (Top 50%)", "color": "#38bdf8"},
+            {"label": "SC-RL 目标线 (Top 20%)", "elo": 1980, "rank_hint": "#26 (Top 20%)", "color": "#4ade80"},
+            {"label": "SC-RL 冲刺线 (Top 10%)", "elo": 2150, "rank_hint": "#13 (Top 10%)", "color": "#c084fc"},
+            {"label": "天梯王者 (Top 5)", "elo": 2340, "rank_hint": "#1–#5", "color": "#fbbf24"},
+        ],
+        "our_bots": [
+            {
+                "name": "SC-RL-Zerg",
+                "race": "Zerg",
+                "race_color": "#a855f7",
+                "model": "Tiny 单族裁剪 (5.99M)",
+                "rank": "待定级",
+                "percentile": "目标 Top 15%",
+                "elo": None,
+                "target_elo": 2050,
+                "winrate": "—",
+                "games": 0,
+                "cpu_ms": "18.4ms FP32 → <10ms INT8",
+                "division": "Pending Phase 3",
+            },
+            {
+                "name": "SC-RL-Terran",
+                "race": "Terran",
+                "race_color": "#38bdf8",
+                "model": "Tiny 单族裁剪 (5.99M)",
+                "rank": "待定级",
+                "percentile": "目标 Top 20%",
+                "elo": None,
+                "target_elo": 1980,
+                "winrate": "—",
+                "games": 0,
+                "cpu_ms": "18.4ms FP32 → <10ms INT8",
+                "division": "Pending Phase 3",
+            },
+            {
+                "name": "SC-RL-Protoss",
+                "race": "Protoss",
+                "race_color": "#fbbf24",
+                "model": "Tiny 单族裁剪 (5.99M)",
+                "rank": "待定级",
+                "percentile": "目标 Top 20%",
+                "elo": None,
+                "target_elo": 1960,
+                "winrate": "—",
+                "games": 0,
+                "cpu_ms": "18.4ms FP32 → <10ms INT8",
+                "division": "Pending Phase 3",
+            },
+            {
+                "name": "SC-RL-Random",
+                "race": "Random (全三族)",
+                "race_color": "#4ade80",
+                "model": "Tiny 全三族 (6.44M)",
+                "rank": "待定级",
+                "percentile": "全族纯端到端标杆",
+                "elo": None,
+                "target_elo": 2000,
+                "winrate": "—",
+                "games": 0,
+                "cpu_ms": "19.8ms FP32 → <11ms INT8",
+                "division": "Pending Phase 3",
+            },
+        ],
+    }
+
+
 def build_report() -> None:
     real_runs = _load_real_runs()
     video_slots = _load_video_slots()
     league_graph = _load_league_graph()
     arena_matches = _load_arena_matches()
+    arena_leaderboard = _load_arena_leaderboard()
     dataset_profile = _load_dataset_profile()
 
     payload = {
@@ -432,6 +518,7 @@ def build_report() -> None:
         "real_runs": real_runs,
         "video_slots": video_slots,
         "league_graph": league_graph,
+        "arena_leaderboard": arena_leaderboard,
         "arena_matches": arena_matches,
         "preview": _build_blueprint_preview(),
     }

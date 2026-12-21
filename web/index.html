@@ -942,35 +942,141 @@
     .video-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 14px;
-      margin-top: 12px;
+      gap: 24px;
+      margin-top: 18px;
     }
-    @media (max-width: 820px) { .video-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 900px) { .video-grid { grid-template-columns: 1fr; } }
     .video-slot {
-      background: rgba(7, 13, 26, 0.85);
-      border: 1px dashed rgba(148, 163, 184, 0.32);
-      border-radius: 12px;
-      padding: 14px;
+      background: rgba(7, 13, 26, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 16px;
+      padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 12px;
+      transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
     }
-    .video-slot.recorded { border-style: solid; border-color: rgba(34, 197, 94, 0.5); }
+    .video-slot:hover {
+      transform: translateY(-2px);
+      border-color: rgba(56, 189, 248, 0.6);
+      box-shadow: 0 14px 36px rgba(2, 6, 23, 0.65);
+    }
+    .video-slot.recorded { border-color: rgba(34, 197, 94, 0.55); }
     .video-frame {
-      height: 195px;
-      border-radius: 10px;
-      background: radial-gradient(circle at center, rgba(56, 189, 248, 0.14), rgba(5, 9, 18, 0.96));
-      border: 1px solid rgba(148, 163, 184, 0.16);
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      min-height: 295px;
+      border-radius: 12px;
+      overflow: hidden;
+      background:
+        linear-gradient(rgba(56, 189, 248, 0.05) 1px, transparent 1px) 0 0 / 28px 28px,
+        linear-gradient(90deg, rgba(56, 189, 248, 0.05) 1px, transparent 1px) 0 0 / 28px 28px,
+        radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.22), rgba(168, 85, 247, 0.1) 45%, rgba(4, 8, 18, 0.98) 85%);
+      border: 1px solid rgba(148, 163, 184, 0.22);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
-      padding: 16px;
+      padding: 24px;
       color: var(--text-dim);
-      font-size: 13px;
+      font-size: 14px;
     }
-    .video-frame video { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+    .video-play-orb {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(168, 85, 247, 0.34));
+      border: 2px solid rgba(125, 211, 252, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      color: #fff;
+      margin-bottom: 14px;
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.32);
+    }
+    .video-corner-tl {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: rgba(2, 6, 23, 0.8);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-family: ui-monospace, monospace;
+      font-size: 11.5px;
+      color: #7dd3fc;
+      font-weight: 700;
+    }
+    .video-corner-tr {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      background: rgba(2, 6, 23, 0.8);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+    .video-progress-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 5px;
+      background: rgba(148, 163, 184, 0.18);
+    }
+    .video-progress-bar > span {
+      display: block;
+      height: 100%;
+      width: 36%;
+      background: linear-gradient(90deg, #38bdf8, #a855f7);
+    }
+    .video-frame video { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
+    .lb-track-wrap {
+      background: #040812;
+      border: 1px solid rgba(56, 189, 248, 0.26);
+      border-radius: 14px;
+      padding: 18px 20px 22px;
+      margin-bottom: 18px;
+    }
+    .lb-scale {
+      position: relative;
+      height: 14px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #475569 0%, #38bdf8 34%, #4ade80 62%, #a855f7 80%, #fbbf24 100%);
+      margin: 34px 10px 44px;
+      box-shadow: inset 0 0 8px rgba(0,0,0,0.45);
+    }
+    .lb-pin {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .lb-pin-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 0 12px rgba(255,255,255,0.45);
+    }
+    .lb-pin-lbl {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      font-size: 11px;
+      font-weight: 800;
+      font-family: ui-monospace, monospace;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(7, 13, 26, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+    }
     .league-grid {
       display: grid;
       grid-template-columns: 1.55fr 1fr;
@@ -1441,9 +1547,10 @@
           告别 2019 年 ResNet + Scatter + LSTM 的异构缝合怪。<b>SC-MoE-Former</b> 以 <b>ViT 空间 Patch + 同源 2D 实体编码 + 4-Register KV-Cache 时序 + 轻量双层 MoE（显式种族专家 × Top-2 策略专家）</b>，在 <b>8×H100 + 188 CPU + 1.6 TB RAM</b> 上单机冲击 <b>AI Arena 全球公开天梯前列</b>与<b>大师~宗师级实战水准</b>。
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#sandbox">🎮 试玩 64×64 战术决策沙盘</a>
-          <a class="btn" href="#deep-dive">🔬 阅读核心技术深潜</a>
-          <button class="btn" id="btnHeroKnowledge">📚 打开 RL × 星际知识点百科 (15 讲)</button>
+          <a class="btn btn-primary" href="#arena-showcase">🏆 AI Arena 天梯排位 &amp; 3D 录屏剧场</a>
+          <a class="btn" href="#sl-experiments">📈 SL 实验全记录 (v3 实测)</a>
+          <a class="btn" href="#deep-dive">🔬 核心技术深潜</a>
+          <button class="btn" id="btnHeroKnowledge">📚 RL × 星际百科 (15 讲)</button>
           <a class="btn" href="https://github.com/BarCodeReader/sc-rl" target="_blank" rel="noopener">↗ GitHub</a>
         </div>
       </div>
@@ -1481,6 +1588,55 @@
       <div class="phase-row" id="phaseRow"></div>
       <div class="phase-detail" id="phaseDetail"></div>
     </div>
+
+    <!-- TOP FEATURED SHOWCASE: AI ARENA LEADERBOARD + FULL-WIDTH 3D MP4 THEATER + MATCH WALL (STACKED VERTICALLY) -->
+    <section id="arena-showcase">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">FEATURED SHOWCASE · AI ARENA GLOBAL LADDER &amp; 3D REPLAY THEATER</div>
+          <h2 class="sec-title">🏆 AI Arena 全球天梯实时排位 &amp; 🎬 实机 3D MP4 录屏剧场</h2>
+          <p class="sec-desc">作为 SC-RL 的核心成果展示橱窗，我们将 <b>AI Arena 全球公开天梯 Leaderboard 位置</b>、<b>全宽 16:9 实机 3D MP4 录屏剧场</b> 与 <b>公开天梯战绩回流墙</b> 按垂直通栏上下舒展排布于首页最前端，直观追踪 4 个全三族/单族马甲从 Phase 1 走向全球天梯前列的全过程。</p>
+        </div>
+      </div>
+
+      <!-- BLOCK 1 (FULL WIDTH): AI ARENA GLOBAL LEADERBOARD POSITION -->
+      <div class="panel" style="margin-bottom:24px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+          <div>
+            <span style="font-weight:900;font-size:17px">🏆 AI Arena 全球天梯 Leaderboard 位置追踪（~130 活跃 Bot）</span>
+            <span class="placeholder-tag" id="lbStatusTag" style="margin-left:8px">待上线定级 · Phase 3</span>
+          </div>
+          <a href="https://aiarena.net/" target="_blank" rel="noopener" class="btn" style="padding:6px 13px;font-size:12px">↗ 访问 AI Arena 官方天梯</a>
+        </div>
+        <div id="arenaLeaderboardMount"></div>
+      </div>
+
+      <!-- BLOCK 2 (FULL WIDTH ENLARGED CINEMA): 3D MP4 VIDEO THEATER -->
+      <div class="panel" style="margin-bottom:24px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+          <div>
+            <span style="font-weight:900;font-size:17px">🎬 实机 3D MP4 录屏剧场（全宽 16:9 影院大预览 · 4 场里程碑大片）</span>
+            <span style="font-size:12px;color:var(--text-dim);display:block;margin-top:4px">将无头 SC2 导出的 <code>.SC2Replay</code> 渲染为 1080p MP4 并登记至 <code>videos/manifest.json</code> 后，下方超大宽屏预览位将自动切换为原生 HTML5 播放器。</span>
+          </div>
+          <span class="placeholder-tag">CINEMA 16:9 · 4 MILESTONE REELS</span>
+        </div>
+        <div class="video-grid" id="videoSlotsGrid"></div>
+      </div>
+
+      <!-- BLOCK 3 (FULL WIDTH STACKED BELOW): AI ARENA MATCH WALL & LOSS REFLOW POOL -->
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+          <div>
+            <span style="font-weight:900;font-size:17px">🏟️ AI Arena 公开天梯战绩墙 &amp; 败局回流池</span>
+            <span class="placeholder-tag" id="arenaTag" style="margin-left:8px">待上线 Phase 3</span>
+          </div>
+          <span style="font-size:12px;color:var(--text-dim)">数据源：<code>results/ai_arena_matches.json</code>（败局 <code>.SC2Replay</code> 自动回流至 PFSP 对手池微调）</span>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="match-tbl" id="arenaMatchTable"></table>
+        </div>
+      </div>
+    </section>
 
     <!-- SECTION 2: INTERACTIVE ARCHITECTURE EXPLORER -->
     <section id="architecture">
@@ -3734,28 +3890,9 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         </div>
       </div>
 
-      <!-- 6C: Reserved 3D MP4 Video Showcase & AI Arena Match Wall -->
-      <div class="dual-grid" style="margin-top:0">
-        <div class="panel">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-            <span style="font-weight:800;font-size:15px">🎬 实机 3D MP4 录屏剧场（预留 4 场里程碑大片）</span>
-            <span style="font-size:11.5px;color:var(--text-dim)">放入 <code>videos/manifest.json</code> 自动切换播放器</span>
-          </div>
-          <div class="video-grid" id="videoSlotsGrid"></div>
-        </div>
-
-        <div class="panel">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
-            <span style="font-weight:800;font-size:15px">🏟️ AI Arena 公开天梯战绩墙 &amp; 败局回流池</span>
-            <span class="placeholder-tag" id="arenaTag">待上线 Phase 3</span>
-          </div>
-          <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px">
-            单族静态裁剪模型上线 AI Arena 后，将自动同步公开对局记录与 <code>.SC2Replay</code> 回流微调队列（数据源：<code>results/ai_arena_matches.json</code>）。
-          </div>
-          <div style="overflow-x:auto">
-            <table class="match-tbl" id="arenaMatchTable"></table>
-          </div>
-        </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 18px;border-radius:12px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.28);font-size:13px;color:#cbd5e1">
+        <span>🎬 <b>提示</b>：全宽 16:9 <b>实机 3D MP4 录屏剧场</b>、<b>AI Arena 全球天梯 Leaderboard</b> 与 <b>公开天梯战绩墙</b> 已置顶至首页最前端橱窗！</span>
+        <a href="#arena-showcase" class="btn btn-primary" style="padding:6px 14px;font-size:12px">↑ 返回顶部观看天梯榜与 3D 录屏</a>
       </div>
     </section>
 
@@ -7491,25 +7628,115 @@ actions:
       renderLeagueNodeDetail();
 
       // =========================
-      // 6C. 3D MP4 VIDEO SLOTS & AI ARENA MATCH WALL
+      // 6C. AI ARENA LEADERBOARD, ENLARGED 16:9 3D MP4 THEATER & MATCH WALL
       // =========================
+      function renderArenaLeaderboard() {
+        const mount = document.getElementById("arenaLeaderboardMount");
+        const lb = DATA.arena_leaderboard;
+        if (!mount || !lb) return;
+        const tag = document.getElementById("lbStatusTag");
+        if (tag && !lb.is_placeholder) {
+          tag.textContent = "LIVE AI ARENA LADDER";
+          tag.classList.add("real");
+        }
+        const eMin = lb.elo_min || 1200;
+        const eMax = lb.elo_max || 2450;
+        const pctAt = (elo) => Math.max(2, Math.min(98, ((elo - eMin) / (eMax - eMin)) * 100));
+        const benchmarks = lb.benchmarks || [];
+        const bots = lb.our_bots || [];
+        const liveBestElo = bots.reduce((mx, b) => (b.elo != null && b.elo > mx ? b.elo : mx), 0);
+
+        mount.innerHTML = `
+          <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:14px;padding:10px 14px;border-radius:10px;background:${lb.is_placeholder ? "rgba(251,191,36,0.08)" : "rgba(34,197,94,0.1)"};border:1px solid ${lb.is_placeholder ? "rgba(251,191,36,0.3)" : "rgba(34,197,94,0.4)"}">
+            ${lb.status_banner || ""}
+          </div>
+
+          <div class="lb-track-wrap">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:#94a3b8">
+              <span><b>${lb.season || "AI Arena SC2 Ladder"}</b> · Elo 标尺刻度 (${eMin} → ${eMax})</span>
+              <span style="color:#4ade80;font-weight:700">${liveBestElo > 0 ? "当前最高实战 Elo: " + liveBestElo : "目标落位区间: Top 10% ~ Top 20% (Elo 1980 ~ 2150+)"}</span>
+            </div>
+            <div class="lb-scale">
+              ${benchmarks.map((bm, i) => {
+                const pos = pctAt(bm.elo);
+                const topSide = i % 2 === 0;
+                return `
+                  <div class="lb-pin" style="left:${pos}%">
+                    <div class="lb-pin-dot" style="background:${bm.color}"></div>
+                    <div class="lb-pin-lbl" style="${topSide ? "bottom:20px" : "top:20px"};color:${bm.color};border-color:${bm.color}55">${bm.label} · ${bm.elo} (${bm.rank_hint})</div>
+                  </div>
+                `;
+              }).join("")}
+              ${bots.filter(b => b.elo != null).map(b => `
+                <div class="lb-pin" style="left:${pctAt(b.elo)}%;z-index:4">
+                  <div class="lb-pin-dot" style="width:18px;height:18px;background:${b.race_color};border-width:3px"></div>
+                  <div class="lb-pin-lbl" style="bottom:24px;background:#020617;color:#fff;border-color:${b.race_color}">★ ${b.name} (${b.elo})</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+
+          <div style="overflow-x:auto">
+            <table class="match-tbl" style="margin-top:0">
+              <thead>
+                <tr>
+                  <th>参赛马甲 (Bot)</th>
+                  <th>种族</th>
+                  <th>部署模型档位</th>
+                  <th>当前天梯排名</th>
+                  <th>实时 / 目标 Elo</th>
+                  <th>胜率 / 场次</th>
+                  <th>AI Arena 纯 CPU 耗时</th>
+                  <th>段位状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${bots.map(b => `
+                  <tr>
+                    <td><b style="color:${b.race_color}">${b.name}</b></td>
+                    <td>${b.race}</td>
+                    <td style="font-family:ui-monospace,monospace;font-size:12px">${b.model}</td>
+                    <td><b>${b.rank}</b> <span style="font-size:11px;color:#94a3b8">(${b.percentile})</span></td>
+                    <td style="font-family:ui-monospace,monospace;color:${b.elo != null ? "#4ade80" : "#7dd3fc"}"><b>${b.elo != null ? b.elo : "目标 " + b.target_elo + "+"}</b></td>
+                    <td style="font-family:ui-monospace,monospace">${b.winrate} (${b.games} 局)</td>
+                    <td style="font-family:ui-monospace,monospace;font-size:12px;color:#86efac">${b.cpu_ms}</td>
+                    <td><span class="placeholder-tag ${b.elo != null ? "real" : ""}">${b.division}</span></td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+      renderArenaLeaderboard();
+
       const videoGrid = document.getElementById("videoSlotsGrid");
-      (DATA.video_slots || []).forEach(v => {
+      (DATA.video_slots || []).forEach((v, idx) => {
         const card = document.createElement("div");
         card.className = "video-slot" + (v.is_placeholder ? "" : " recorded");
+        const reelNum = "REEL 0" + (idx + 1);
         card.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-            <span class="placeholder-tag ${v.is_placeholder ? "" : "real"}">${v.stage}</span>
-            <span style="font-size:11px;color:#7dd3fc;font-family:ui-monospace,monospace">${v.matchup}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span class="placeholder-tag ${v.is_placeholder ? "" : "real"}">${v.stage}</span>
+              <span style="font-weight:900;font-size:15.5px;color:#f8fafc">${v.title}</span>
+            </div>
+            <span style="font-size:12px;color:#7dd3fc;font-family:ui-monospace,monospace;font-weight:700">${v.matchup}</span>
           </div>
-          <div style="font-weight:800;font-size:13.5px">${v.title}</div>
           <div class="video-frame">
             ${v.video_url
-              ? `<video controls preload="metadata" src="${v.video_url}"></video>`
-              : `<div style="font-size:24px;margin-bottom:6px">🎥</div><div><b>${v.result}</b></div><div style="margin-top:4px;font-size:11px;color:#64748b">待 8×H100 导出 .SC2Replay 渲染 MP4</div>`
+              ? `<video controls preload="metadata" ${v.poster_url ? `poster="${v.poster_url}"` : ""} src="${v.video_url}"></video>`
+              : `
+                <span class="video-corner-tl">${reelNum} · ${v.matchup}</span>
+                <span class="video-corner-tr">1080p · 60fps · 3D SC2</span>
+                <div class="video-play-orb">▶</div>
+                <div style="font-size:16px;font-weight:800;color:#f8fafc">${v.result}</div>
+                <div style="margin-top:6px;font-size:12.5px;color:#94a3b8;max-width:420px;line-height:1.55">待 8×H100 导出 <code>.SC2Replay</code> 渲染 3D MP4 实机大片并写入 <code>videos/manifest.json</code></div>
+                <div class="video-progress-bar"><span></span></div>
+              `
             }
           </div>
-          <div style="font-size:11.5px;color:var(--text-dim)">${v.summary}</div>
+          <div style="font-size:13px;color:var(--text-dim);line-height:1.65">${v.summary}</div>
         `;
         videoGrid.appendChild(card);
       });
@@ -7522,7 +7749,7 @@ actions:
         t.classList.add("real");
       }
       arenaTbl.innerHTML = `
-        <thead><tr><th>Match ID</th><th>对手 / 标尺</th><th>地图</th><th>对阵</th><th>结果</th><th>单步耗时</th></tr></thead>
+        <thead><tr><th>Match ID</th><th>对手 / 标尺</th><th>地图</th><th>对阵</th><th>结果</th><th>Elo 变动</th><th>单步 CPU 耗时</th></tr></thead>
         <tbody>
           ${arenaMatches.map(m => `
             <tr>
@@ -7531,6 +7758,7 @@ actions:
               <td>${m.map}</td>
               <td>${m.matchup}</td>
               <td><span class="placeholder-tag ${m.is_placeholder ? "" : "real"}">${m.result}</span></td>
+              <td style="font-family:ui-monospace,monospace;color:#94a3b8">${m.elo_delta || "—"}</td>
               <td style="font-family:ui-monospace,monospace">${m.step_ms}</td>
             </tr>
           `).join("")}
@@ -7563,6 +7791,7 @@ actions:
 
       const MAIN_NAV_ITEMS = [
         ["overview", "01", "战况总览 & 路线图", false],
+        ["arena-showcase", "01B", "AI Arena 榜单 & 3D 录屏", false],
         ["architecture", "02", "SC-MoE-Former 速览", false],
         ["deep-dive", "03", "核心技术原理全文深潜", false],
         ["dd-data-anatomy", "3.0", "星际数据解剖与真实样本", true],
