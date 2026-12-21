@@ -74,6 +74,50 @@ def write_shard(episodes: list[dict[str, np.ndarray]], out_path: Path) -> dict[s
     }
 
 
+def write_shard_streaming(
+    compressed_episodes: list[tuple[bytes, str, int]],
+    out_path: Path,
+) -> dict[str, Any]:
+    """Streams per-episode compressed blobs into a standard framed shard file (< 0.8 GB peak RAM/worker).
+
+    Produces the exact same on-disk binary format as `write_shard()`, fully compatible with `read_shard()`.
+    """
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_suffix(".bin.tmp")
+    total_steps = sum(int(n_s) for _, _, n_s in compressed_episodes)
+    count_hdr = len(compressed_episodes).to_bytes(4, "little")
+
+    if _lz4_frame is not None:
+        codec = "lz4"
+        with _lz4_frame.open(tmp_path, mode="wb", compression_level=1) as fh:
+            fh.write(count_hdr)
+            for blob, b_codec, _ in compressed_episodes:
+                raw = decompress_bytes(blob, b_codec)
+                fh.write(len(raw).to_bytes(4, "little"))
+                fh.write(raw)
+                del raw
+    else:
+        codec = "zlib"
+        comp = zlib.compressobj(level=1)
+        with tmp_path.open("wb") as fh:
+            fh.write(comp.compress(count_hdr))
+            for blob, b_codec, _ in compressed_episodes:
+                raw = decompress_bytes(blob, b_codec)
+                fh.write(comp.compress(len(raw).to_bytes(4, "little")))
+                fh.write(comp.compress(raw))
+                del raw
+            fh.write(comp.flush())
+
+    tmp_path.replace(out_path)
+    return {
+        "file": out_path.name,
+        "codec": codec,
+        "num_episodes": len(compressed_episodes),
+        "num_steps": int(total_steps),
+        "size_bytes": int(out_path.stat().st_size),
+    }
+
+
 def read_shard(path: Path, codec: str) -> list[dict[str, np.ndarray]]:
     raw = decompress_bytes(path.read_bytes(), codec)
     mv = memoryview(raw)

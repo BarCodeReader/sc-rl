@@ -170,6 +170,8 @@ def _print_snapshot(storage_root: Path, shard_dir_override: Path | None) -> None
 
         print(f"  ⚙️  当前阶段: {n_workers} 核无头 SC2 并行解码 (已耗时 {_fmt_dur(etime)})")
         print(f"     活跃进程: SC2_x64 = {len(sc2_procs)} 个  |  Python Worker = {len(prep_procs)} 个")
+        if len(prep_procs) <= 1 and len(sc2_procs) > 0:
+            print("     🚨 警报  : Python Worker 子进程已全部消失（OOM/崩溃），仅剩孤儿 SC2 进程空转！请立即执行 `bash scripts/launch_8xh100.sh stop` 清理后重跑！")
         print(f"     目标目录: {shard_dir}  (每分片 {eps_per_shard} 盘 = {eps_per_shard * 2} 轨)")
 
         if total_shards > 0:

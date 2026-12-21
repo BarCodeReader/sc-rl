@@ -155,6 +155,9 @@ case "${MODE}" in
     echo "=== [stop] Stopping sc-rl decode / train / SC2 processes ==="
     pkill -f "prepare_all_data.sh|prepare_dataset.py|algos/sl_train.py|algos/rl_league_train.py|SC2_x64" 2>/dev/null || true
     sleep 2
+    # Force-kill any orphaned headless SC2_x64 (Linux renames comm to Main_Thread)
+    pkill -9 -f "SC2_x64" 2>/dev/null || true
+    sleep 1
     echo "Remaining processes: $(pgrep -fc 'prepare_dataset.py|sl_train.py|rl_league_train.py|SC2_x64' 2>/dev/null || echo 0)"
     ;;
 

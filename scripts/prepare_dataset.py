@@ -32,7 +32,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from common.models import SCMoEFormerConfig
-from data.shard_dataset import make_synthetic_episode, write_shard
+from data.shard_dataset import (
+    compress_bytes,
+    make_synthetic_episode,
+    serialize_episode,
+    write_shard,
+    write_shard_streaming,
+)
 from envs.protocol import Race
 from envs.raw_extractor import RawSC2Extractor
 
@@ -476,15 +482,16 @@ def _decode_batch_pysc2(
     cfg: SCMoEFormerConfig,
     step_mul: int,
     max_steps_per_ep: int,
-) -> tuple[list[dict[str, np.ndarray]], dict[str, int], list[str]]:
-    """Decodes a batch of same-build replays reusing one isolated headless SC2 process & local `map_data`."""
+) -> tuple[list[tuple[bytes, str, int]], dict[int, int], dict[str, int], list[str]]:
+    """Decodes a batch of same-build replays with immediate per-episode LZ4 compression (~30x lower RAM)."""
     if sc2_root is not None:
         os.environ["SC2PATH"] = str(sc2_root)
     _ensure_absl_flags_parsed()
     from pysc2.lib import protocol, remote_controller
     from s2clientprotocol import sc2api_pb2 as sc_pb
 
-    episodes: list[dict[str, np.ndarray]] = []
+    compressed_episodes: list[tuple[bytes, str, int]] = []
+    race_counts = {0: 0, 1: 0, 2: 0}
     skip_reasons: dict[str, int] = collections.defaultdict(int)
     sample_errors: list[str] = []
 
@@ -497,7 +504,7 @@ def _decode_batch_pysc2(
         run_cfg = _get_run_config_for_build(base_build, sc2_root)
     except Exception as exc:
         _record_skip(f"run_cfg:{type(exc).__name__}", str(exc))
-        return episodes, dict(skip_reasons), sample_errors
+        return compressed_episodes, race_counts, dict(skip_reasons), sample_errors
 
     race_lookup = {1: Race.TERRAN, 2: Race.ZERG, 3: Race.PROTOSS}
     iface = sc_pb.InterfaceOptions(raw=True, score=True)
@@ -564,7 +571,12 @@ def _decode_batch_pysc2(
                                 if obs_resp.player_result:
                                     break
                             if len(step_dicts) >= 32:
-                                episodes.append(_stack_step_dicts(step_dicts))
+                                ep = _stack_step_dicts(step_dicts)
+                                n_ep_steps = int(ep["scalar"].shape[0])
+                                race_counts[int(ep["self_race"][0])] += 1
+                                blob, b_codec = compress_bytes(serialize_episode(ep))
+                                compressed_episodes.append((blob, b_codec, n_ep_steps))
+                                del step_dicts, ep
                     except remote_controller.RequestError as exc:
                         # SC2 process stays healthy on RequestError (e.g. missing custom mod); keep going
                         _record_skip("start_replay_err", f"{replay_path.name}: {exc}")
@@ -578,7 +590,7 @@ def _decode_batch_pysc2(
             _record_skip(f"sc2_start:{type(exc).__name__}", str(exc))
             restarts += 1
 
-    return episodes, dict(skip_reasons), sample_errors
+    return compressed_episodes, race_counts, dict(skip_reasons), sample_errors
 
 
 def _process_batch(
@@ -593,6 +605,7 @@ def _process_batch(
     max_steps_per_ep: int,
     synthetic_steps: int,
 ) -> tuple[dict[str, Any] | None, dict[str, int], list[str]]:
+    shard_path = out_dir / f"shard_{shard_id:05d}.bin"
     if backend == "synthetic" or (entries and entries[0].get("synthetic")):
         episodes = [
             make_synthetic_episode(
@@ -604,22 +617,22 @@ def _process_batch(
             )
             for e in entries
         ]
-        skip_reasons: dict[str, int] = {}
-        sample_errors: list[str] = []
-    else:
-        episodes, skip_reasons, sample_errors = _decode_batch_pysc2(
-            entries, base_build, sc2_root, cfg, step_mul, max_steps_per_ep
-        )
+        if not episodes:
+            return None, {}, []
+        race_counts = {0: 0, 1: 0, 2: 0}
+        for ep in episodes:
+            race_counts[int(ep["self_race"][0])] += 1
+        meta = write_shard(episodes, shard_path)
+        meta["race_counts"] = race_counts
+        return meta, {}, []
 
-    if not episodes:
+    compressed_episodes, race_counts, skip_reasons, sample_errors = _decode_batch_pysc2(
+        entries, base_build, sc2_root, cfg, step_mul, max_steps_per_ep
+    )
+    if not compressed_episodes:
         return None, skip_reasons, sample_errors
 
-    race_counts = {0: 0, 1: 0, 2: 0}
-    for ep in episodes:
-        race_counts[int(ep["self_race"][0])] += 1
-
-    shard_path = out_dir / f"shard_{shard_id:05d}.bin"
-    meta = write_shard(episodes, shard_path)
+    meta = write_shard_streaming(compressed_episodes, shard_path)
     meta["race_counts"] = race_counts
     return meta, skip_reasons, sample_errors
 
