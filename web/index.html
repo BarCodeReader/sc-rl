@@ -3812,11 +3812,11 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               <td><b>里程碑收获</b>：① 攻克 1.25 TB OOM（Chunk LZ4 7.5G/卡）与 10m NCCL 超时；② <b>精准捕获 U 型泛化拐点</b>——7.5M 训练步每 915 步 1 Epoch，<b>6,250 步（~6.8 Epochs）Val 触底 <code>5.7195</code> 并自动锁存 <code>best.pt</code></b>；随后刷至 32.8 Epochs 无 Dropout 导致严重过拟合。</td>
             </tr>
             <tr style="background:rgba(56,189,248,0.06)">
-              <td><b><code>sl_allrace_v4_12k_reg</code></b><br><span class="placeholder-tag" style="background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.5);color:#7dd3fc">方案 B · 即将开跑</span></td>
-              <td>Blizzard 3.16.1 零Mod<br><b>12,000 盘 → ~24,000 轨</b><br><b>~3,300 万步 (4× 扩容!)</b><br>~225 GB LZ4 分片</td>
-              <td><code>B=16×8, T=64</code><br><b><code>DROPOUT=0.1</code> (全网+MoE)</b><br><b><code>WEIGHT_DECAY=0.05</code></b><br><code>LR=3e-4</code>, <b><code>15,000 步</code></b><br><code>EVAL_INTERVAL=250</code></td>
-              <td>目标：<b>~4.1 Epochs</b><br>甜蜜谷内充分收敛<br>目标 Val Loss：<br><b><code>5.72 ──▶ &lt; 4.2</code></b><br>独立存档不覆盖 v3!</td>
-              <td><b>四管齐下破过拟合</b>：① 4× 数据量把 1 Epoch 拉长到 ~3,650 步，15,000 步刚好跑满 4.1 轮最佳泛化区间；② Stage A/B + 全部 MoE 专家接入 <code>Dropout=0.1</code> + 5× Weight Decay 抑制死记硬背；③ 独立目录 <code>checkpoints/sl/sl_allrace_v4_12k_reg/</code> 完整保留 v3 <code>best.pt</code> 供横向对比！</td>
+              <td><b><code>sl_allrace_v4_12k_reg</code></b><br><span class="placeholder-tag" style="background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.5);color:#7dd3fc">方案 B · 训练中</span></td>
+              <td>Blizzard 3.16.1 零Mod<br><b>12,000 盘 → ~24,000 轨</b><br><b>~3,300 万步 (4× 扩容!)</b><br>~225 GB 流式 LZ4 分片</td>
+              <td><code>B=16×8, T=64</code><br><b><code>DROPOUT=0.1</code> (全网+MoE)</b><br><b><code>WEIGHT_DECAY=0.05</code></b><br><code>LR=3e-4→3e-5</code>, <b><code>30,000 步</code></b><br><code>EVAL_INTERVAL=250</code></td>
+              <td>总预算：<b>~8.2 Epochs</b><br>实测进展（@12.2k 步）：<br>吞吐 <b>~6,150 sps</b> · <code>54.69 GB×8</code><br>MoE <code>H = 0.99</code> · Top1 <b><code>79.4%</code></b><br>阶段最优 Val：<b><code>6.1655</code></b></td>
+              <td><b>四管齐下破过拟合 + 工程加固</b>：① 流式单局 LZ4 解码（内存降 30×，根治 144 核 OOM）；② 4× 数据把 1 Epoch 拉长到 ~3,660 步，30,000 步（~8.2 Epochs）让 Cosine LR 精准退火到泛化谷底；③ 全网 + MoE 接入 <code>Dropout=0.1</code> + 5× Weight Decay；④ 独立目录 <code>checkpoints/sl/sl_allrace_v4_12k_reg/</code> 保留 v3 供同卷盲测与实战内战！</td>
             </tr>
           </tbody>
         </table>
@@ -3830,10 +3830,75 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
             • 因此 <code>step = 6,250</code> 恰好是 <b>第 6.8 个 Epoch</b>，而跑满 <code>30,000</code> 步相当于把同一批对局在 <code>dropout = 0</code> 的 35.50M 大模型里硬刷了 <b>32.8 遍</b>！这完美解释了为什么 <code>Train Acc</code> 飙到 97.0% 而未见对局 <code>Val Loss</code> 反弹到 22.63——同时也证明了我们 <b>Episode 级 90/10 严格切分</b> 的含金量（如果是帧级切分，根本发现不了这个过拟合！）。
           </div>
           <div class="dd-callout ok" style="margin-top:0">
-            <b>🚀 为什么 <code>v4（方案 B）</code> 预期能把盲测 Val Loss 显著压低？</b><br>
-            • <b>数据扩容 4×</b>：直接从已落盘的 Blizzard 60,000 盘官方包解出 <b>12,000 盘（~24,000 轨 / ~3,300 万步）</b>，训练量翻 4 倍，单 Epoch 扩至 ~3,650 步；<br>
-            • <b>全网正则化补齐</b>：代码已升级支持 <code>--dropout 0.1</code>（穿透 Stage A/B Attention + SwiGLU + 全部 L1/L2 MoE Experts，且与旧权重 100% 兼容）与 <code>--weight-decay 0.05</code>；<br>
-            • <b>更密评估 + 独立存档</b>：每 250 步测一次 Val，精准锁存 <code>checkpoints/sl/sl_allrace_v4_12k_reg/best.pt</code>，训完直接横向对比 <code>v3 (5.7195)</code> 与 <code>v4</code>，择最强者热启动 Phase 2 RL！
+            <b>🚀 为什么 <code>v4（方案 B）</code> 预期能把泛化上限再推高？</b><br>
+            • <b>数据扩容 4×</b>：从已落盘的 Blizzard 64,000 盘官方包解出 <b>12,000 盘（~24,000 轨 / ~3,300 万步）</b>，单 Epoch 扩至 ~3,660 步，30,000 步跑 ~8.2 Epochs，避免了 v3 刷 32.8 遍的算力浪费；<br>
+            • <b>全网正则化补齐</b>：代码已升级支持 <code>--dropout 0.1</code>（穿透 Stage A/B Attention + SwiGLU + 全部 L1/L2 MoE Experts）与 <code>--weight-decay 0.05</code>；且 <code>model.eval()</code> 推理时 Dropout 自动退化为恒等映射，与 v3 保持 100% 相同前向图与 35.50M 参数量，支持绝对公平盲测！<br>
+            • <b>更密评估 + 独立存档</b>：每 250 步测一次 Val，精准锁存 <code>checkpoints/sl/sl_allrace_v4_12k_reg/best.pt</code>，训完直接同卷盲测 + SC2 实机互打，择最强者热启动 Phase 2 RL！
+          </div>
+        </div>
+
+        <!-- Engineering Decision Note: Why 12k Games First Instead of Jumping Straight to All 64k -->
+        <div style="margin-top:22px;padding:18px 20px;border-radius:14px;border:1px solid rgba(56,189,248,0.28);background:linear-gradient(135deg,rgba(14,165,233,0.06),rgba(168,85,247,0.05))">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+            <h4 style="margin:0;font-size:16px;color:#7dd3fc">🧭 工程决策笔记：手头有 64,000 盘现成官方录像，为什么 <code>v4</code> 先选 <code>12k</code> 盘而不是直接冲全量？</h4>
+            <span class="placeholder-tag" style="background:rgba(168,85,247,0.16);border-color:rgba(168,85,247,0.45);color:#d8b4fe">DESIGN RATIONALE · DATA vs COMPUTE</span>
+          </div>
+          <p style="margin:0 0 14px;font-size:13.5px;color:var(--muted);line-height:1.7">
+            我们在 ByteNAS 已经解压落盘了完整的暴雪 <code>3.16.1-Pack_1-fix.zip</code>（约 <b>64,000 盘</b>无 Mod 天梯录像，另已内建 <code>Pack_2</code> 约 50 万盘源）。放弃“一把梭哈全量 64k”、先以 <b>12,000 盘</b>作为 <code>v4</code> 黄金探测点，背后是四层硬核的硬件、实验设计与算法权衡：
+          </p>
+
+          <table class="dd-table" style="margin-top:0;margin-bottom:14px">
+            <thead>
+              <tr>
+                <th style="width:16%">数据规模档位</th>
+                <th style="width:14%">双视角轨迹数</th>
+                <th style="width:14%">LZ4 分片体积</th>
+                <th style="width:15%">128 核解码耗时</th>
+                <th style="width:17%"><code>/dev/shm (673 GB)</code> &amp; 内存</th>
+                <th style="width:24%">工程定位</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b><code>v3 · 3,000 盘</code></b></td>
+                <td>~6,000 轨</td>
+                <td><code>56.5 GB</code></td>
+                <td>~1.3 小时</td>
+                <td>仅占 8%，全内存秒载</td>
+                <td>快速跑通 8×H100 链路，定位 U 型过拟合基线</td>
+              </tr>
+              <tr style="background:rgba(56,189,248,0.08)">
+                <td><b><code>v4 · 12,000 盘 ★</code></b></td>
+                <td><b>~24,000 轨</b></td>
+                <td><b><code>~225 GB</code></b></td>
+                <td><b>~5 小时</b></td>
+                <td><b>占 ~33%，零 IO 瓶颈满速 6,150 sps</b></td>
+                <td><b>当前最优探测点：4× 放量 + 全网正则，一晚出结果</b></td>
+              </tr>
+              <tr>
+                <td><b><code>全量 · 64,000 盘</code></b></td>
+                <td>~128,000 轨</td>
+                <td><code>~1.2 TB</code></td>
+                <td><b>~26 小时 (&gt;1 天)</b></td>
+                <td><span style="color:#fca5a5"><b>超出 673 GB <code>/dev/shm</code>！</b></span><br>全量预载会击穿 1.8 TiB 内存</td>
+                <td>需先将 <code>InRAMShardDataset</code> 升级为<b>磁盘流式读取</b>，并建议按高 MMR 精筛</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="dd-split" style="margin-top:0">
+            <div class="dd-callout" style="margin-top:0;background:rgba(15,23,42,0.55)">
+              <b>① 硬件边界 &amp; 零泄露留池</b><br>
+              • 当前 <code>InRAMShardDataset</code> 将分片全量常驻 RAM 换取极致 GPU 利用率；<code>12k</code> 盘（~225 GB）恰好卡在 <code>/dev/shm</code> 安全甜蜜区，而全量 <code>1.2 TB</code> 必须先改造为<b>按分片轮换的流式磁盘 Loader</b>；<br>
+              • 同时按固定 <code>shuffle_seed=42</code> 截取前 12k 后，<b>第 12,001 ~ 64,000 盘天然保留 ~52,000 盘全新对局</b>——可零下载切出 1,000 盘独立黄金测试集，给 <code>v3</code> 与 <code>v4</code> 做 100% 无数据泄露的同卷公平盲测！
+            </div>
+            <div class="dd-callout" style="margin-top:0;background:rgba(15,23,42,0.55)">
+              <b>② SL 只是“学走路”，Phase 2 RL 才是天花板（后续分叉决策）</b><br>
+              • 行为克隆（SL）本质是模仿人类天梯平均操作，只负责给 <code>35.50M</code> 网络建立开矿、暴兵与基础微操先验；真正突破人类上限靠 <b>Phase 2 异步自博弈 + PFSP League</b>。<br>
+              • <b>盲测后的二选一决策树</b>：<br>
+                — <b>分支 A（仍吃得下数据）</b>：若 <code>v4</code> 在同卷盲测与 SC2 实机对打中大幅碾压 <code>v3</code> → 升级流式 Shard Reader，从剩余 52k 盘中按高 MMR 精筛 <code>30k~64k</code> 精品局冲刺 <code>v5</code>；<br>
+                — <b>分支 B（逼近 35.5M SL 上限）</b>：若边际收益收窄 → 立刻锁最优 <code>best.pt</code> 发车 <b>Phase 2 RL 自博弈</b>，把 8×H100 算力砸在刀刃上！
+            </div>
           </div>
         </div>
       </div>
