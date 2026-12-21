@@ -310,7 +310,7 @@ def main() -> None:
     parser.add_argument("--mode", type=str, default="all-race", help="Training mode tag (e.g. all-race / single-race-zerg)")
     parser.add_argument("--strategy-tag", type=str, default="pure-transformer-dual-moe-bc", help="Strategy tag for experiment registry")
     parser.add_argument("--results-dir", type=Path, default=Path("results"))
-    parser.add_argument("--checkpoints-dir", type=Path, default=Path("checkpoints/sl"))
+    parser.add_argument("--checkpoints-dir", type=Path, default=None, help="Checkpoint dir (defaults to checkpoints/sl/<run_id>)")
     parser.add_argument("--batch-size", type=int, default=8, help="Per-GPU sequence batch size")
     parser.add_argument("--unroll-length", type=int, default=64)
     parser.add_argument("--max-steps", type=int, default=50_000)
@@ -333,6 +333,8 @@ def main() -> None:
     parser.add_argument("--resume", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    if args.checkpoints_dir is None:
+        args.checkpoints_dir = Path("checkpoints/sl") / args.run_id
 
     rank, world_size, local_rank, device = _setup_distributed()
     is_rank0 = rank == 0
@@ -485,6 +487,7 @@ def main() -> None:
                 "val_ratio": args.val_ratio,
                 "eval_interval": args.eval_interval,
                 "early_stop_patience": args.early_stop_patience,
+                "checkpoints_dir": str(args.checkpoints_dir),
             },
             model_params=counts,
             dataset_summary=dataset_summary,

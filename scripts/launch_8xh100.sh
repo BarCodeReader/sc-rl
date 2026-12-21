@@ -177,6 +177,7 @@ case "${MODE}" in
       --config configs/base.yaml \
       --data-dir "${SC_RL_STORAGE}/smoke_shards" \
       --run-id "${RUN_ID}" \
+      --checkpoints-dir "checkpoints/smoke/${RUN_ID}" \
       --batch-size 2 \
       --unroll-length 64 \
       --max-steps 20 \
@@ -258,10 +259,12 @@ case "${MODE}" in
       echo "=== [rl] Installing SC2 4.10 on persistent NAS (${SC2_PARENT}) for live League self-play ==="
       bash scripts/setup_cluster.sh --add-sc2 "4.10"
     fi
-    echo "=== [rl] Launching Phase 2 All-Race PFSP League (${RUN_ID}, sl_ckpt=${SL_CKPT}) ==="
+    RL_CKPT_DIR="${RL_CKPT_DIR:-checkpoints/rl/${RUN_ID}}"
+    echo "=== [rl] Launching Phase 2 All-Race PFSP League (${RUN_ID} -> ${RL_CKPT_DIR}, sl_ckpt=${SL_CKPT}) ==="
     python3 algos/rl_league_train.py \
       --config configs/base.yaml \
       --sl-checkpoint "${SL_CKPT}" \
+      --checkpoints-dir "${RL_CKPT_DIR}" \
       --backend "${RL_BACKEND:-pysc2}" \
       --num-envs "${NUM_ENVS:-160}" \
       --unroll-length 64 \

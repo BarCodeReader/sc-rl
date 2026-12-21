@@ -155,11 +155,13 @@ def main() -> None:
     parser.add_argument("--mode", type=str, default="all-race-pfsp-league")
     parser.add_argument("--strategy-tag", type=str, default="vtrace-upgo-kl-sl-dual-moe")
     parser.add_argument("--results-dir", type=Path, default=Path("results"))
-    parser.add_argument("--checkpoints-dir", type=Path, default=Path("checkpoints/rl"))
+    parser.add_argument("--checkpoints-dir", type=Path, default=None, help="Checkpoint dir (defaults to checkpoints/rl/<run_id>)")
     parser.add_argument("--log-interval", type=int, default=10)
     parser.add_argument("--snapshot-interval", type=int, default=500)
     parser.add_argument("--lark-interval-sec", type=float, default=300.0)
     args = parser.parse_args()
+    if args.checkpoints_dir is None:
+        args.checkpoints_dir = Path("checkpoints/rl") / args.run_id
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
