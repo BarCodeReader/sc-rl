@@ -3441,6 +3441,9 @@ def sample_opponent(self, rng, mode="hard", race_weights=(1,1,1)):
       </div>
 
       <div class="panel">
+        <!-- Live Dataset Inventory, Engine Versions & Composition Dashboard (auto-synced from scripts/inspect_dataset.py) -->
+        <div id="datasetInventoryMount" style="margin-bottom:26px"></div>
+
         <div class="pipe-steps">
           <div class="pipe-card">
             <div class="pipe-num">STEP 01</div>
@@ -6201,6 +6204,123 @@ actions:
         });
         drawLeagueSim();
       }
+
+      function renderDatasetInventory() {
+        const mount = document.getElementById("datasetInventoryMount");
+        const prof = DATA.dataset_profile;
+        if (!mount || !prof) return;
+        const env = prof.environment || {};
+        const builds = env.installed_builds || [];
+        const manifests = prof.manifests || [];
+        const datasets = prof.shard_datasets || [];
+        let activeDsIdx = 0;
+
+        function draw() {
+          const ds = datasets[activeDsIdx] || datasets[0];
+          const pr = (ds && ds.probe) ? ds.probe : {};
+          const rt = (ds && ds.race_totals) ? ds.race_totals : {};
+          const rtTot = Math.max(1, (rt.zerg || 0) + (rt.terran || 0) + (rt.protoss || 0));
+          const zPct = ((rt.zerg || 0) * 100 / rtTot).toFixed(1);
+          const tPct = ((rt.terran || 0) * 100 / rtTot).toFixed(1);
+          const pPct = ((rt.protoss || 0) * 100 / rtTot).toFixed(1);
+          const mf = manifests[0] || null;
+          const topMaps = mf && mf.top_maps ? Object.entries(mf.top_maps).slice(0, 7) : [];
+          const verEntries = mf && mf.versions ? Object.entries(mf.versions) : [];
+          const lenHist = pr.episode_length_hist ? Object.entries(pr.episode_length_hist) : [];
+          const lenTot = Math.max(1, lenHist.reduce((a, [, v]) => a + v, 0));
+
+          mount.innerHTML = `
+            <div style="background:rgba(6,12,24,0.86);border:1px solid rgba(56,189,248,0.34);border-radius:16px;padding:22px 24px">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+                <div>
+                  <span class="placeholder-tag real">LIVE DATASET INVENTORY · scripts/inspect_dataset.py</span>
+                  <div style="font-size:17px;font-weight:900;color:#fff;margin-top:6px">📦 当前数据集体检仪表板：数据成分、SC2 版本号矩阵与落盘分片资产</div>
+                  <div style="font-size:12px;color:#94a3b8;margin-top:3px">${prof.source_note || ("最后体检时间：" + (prof.generated_at || "—") + " · 存储根：" + (env.storage_root || "data/"))}</div>
+                </div>
+                <div style="font-family:ui-monospace,monospace;font-size:11.5px;background:#030712;border:1px solid rgba(56,189,248,0.35);border-radius:10px;padding:8px 12px;color:#7dd3fc">
+                  一键终端体检 &amp; 同步网页：<br><b style="color:#4ade80">bash scripts/launch_8xh100.sh dataset</b>
+                </div>
+              </div>
+
+              <!-- Row 1: Installed SC2 Engine Builds + Map & s2ma Cache -->
+              <div class="dd-split" style="margin-bottom:16px">
+                <div style="background:#050a14;border:1px solid rgba(148,163,184,0.2);border-radius:12px;padding:14px 16px">
+                  <div style="font-size:12.5px;font-weight:800;color:#7dd3fc;margin-bottom:8px">🎮 已安装 SC2 无头引擎版本号（隔离 CASC 共 ${builds.length} 个版本）</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+                    ${builds.map(b => `<span class="tok-chip" style="border-color:${b.base_build === 55958 ? "rgba(34,197,94,0.6)" : "rgba(148,163,184,0.25)"}"><b>${b.version}</b> (Base${b.base_build})</span>`).join("") || '<span style="color:#94a3b8;font-size:12px">未检测到本地引擎</span>'}
+                  </div>
+                  <div style="font-size:12px;color:#cbd5e1;display:flex;gap:14px;flex-wrap:wrap">
+                    <span>🗺️ 本地图包：<b>${env.local_map_files || 0}</b> 张 <code>.SC2Map</code></span>
+                    <span>☁️ <code>.s2ma</code> Depot 缓存：<b>${env.s2ma_cached_files || 0}</b> 文件 (<code>${env.s2ma_cache_mb || 0} MB</code>)</span>
+                  </div>
+                </div>
+
+                <div style="background:#050a14;border:1px solid rgba(148,163,184,0.2);border-radius:12px;padding:14px 16px">
+                  <div style="font-size:12.5px;font-weight:800;color:#fde047;margin-bottom:8px">🗂️ 原始录像版本成分 &amp; 官方地图池（${mf ? mf.total_entries.toLocaleString() + " 盘清单" : "待扫描"}）</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+                    ${verEntries.map(([vk, vc]) => `<span class="tok-chip" style="background:rgba(34,197,94,0.14);border-color:rgba(34,197,94,0.45);color:#86efac"><b>${vk}</b>: ${vc.toLocaleString()} 盘</span>`).join("")}
+                  </div>
+                  <div style="font-size:11.5px;color:#94a3b8;line-height:1.65">
+                    <b style="color:#cbd5e1">高频天梯图：</b>${topMaps.map(([mk, mc]) => `${mk} (${mc})`).join(" · ") || "—"}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Row 2: Dataset Switcher Tabs + KPI + Race Bars -->
+              ${datasets.length ? `
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+                  <div class="tab-bar" id="dsInvTabs" style="margin-bottom:0">
+                    ${datasets.map((d, i) => `<button class="tab-btn ${i === activeDsIdx ? "active" : ""}" data-dsi="${i}" style="padding:5px 12px;font-size:12px">💾 ${d.name} (${(d.total_episodes || 0).toLocaleString()} 轨)</button>`).join("")}
+                  </div>
+                  <span style="font-size:11.5px;color:#94a3b8;font-family:ui-monospace,monospace">${ds.dir} · codec=${(ds.codecs || ["lz4"]).join(",")}</span>
+                </div>
+
+                <div class="rd-kpi-4">
+                  <div class="mini-stat"><div class="k">解码轨迹 / 成功率</div><div class="v" style="color:#4ade80;font-size:17px">${(ds.total_episodes || 0).toLocaleString()} 轨</div><div style="font-size:11px;color:#94a3b8">解码率 <b>${ds.decode_rate_pct}%</b> · ${ds.num_shards} 分片</div></div>
+                  <div class="mini-stat"><div class="k">有效步数 / 单局均长</div><div class="v" style="color:#38bdf8;font-size:17px">${((ds.total_steps || 0) / 1e6).toFixed(2)}M 步</div><div style="font-size:11px;color:#94a3b8">均 ${ds.avg_steps_per_ep} 步 (≈ ${ds.avg_minutes_per_ep} 分钟)</div></div>
+                  <div class="mini-stat"><div class="k">压缩体积 / 压缩比</div><div class="v" style="color:#c084fc;font-size:17px">${ds.total_size_gb} GB</div><div style="font-size:11px;color:#94a3b8">${ds.compressed_kb_per_step} KB/步 · <b>${pr.compression_ratio || 22}×</b> (展开 ${pr.est_uncompressed_gb || "?"}GB)</div></div>
+                  <div class="mini-stat"><div class="k">有效动作 / 空间稀疏度</div><div class="v" style="color:#fbbf24;font-size:17px">${pr.active_action_pct != null ? pr.active_action_pct + "%" : "—"}</div><div style="font-size:11px;color:#94a3b8">NO-OP ${pr.noop_pct != null ? pr.noop_pct + "%" : "—"} · 0值稀疏 ${pr.spatial_zero_sparsity_pct != null ? pr.spatial_zero_sparsity_pct + "%" : "—"}</div></div>
+                </div>
+
+                <div class="dd-split">
+                  <div style="background:#050a14;border:1px solid rgba(148,163,184,0.18);border-radius:12px;padding:14px 16px">
+                    <div style="font-size:12px;font-weight:800;color:#e2e8f0;margin-bottom:8px">🧬 三族样本成分占比（双视角全 6 大对阵）</div>
+                    ${[
+                      ["🟣 Zerg (虫族)", rt.zerg || 0, zPct, "#a855f7"],
+                      ["🔵 Terran (人族)", rt.terran || 0, tPct, "#38bdf8"],
+                      ["🟡 Protoss (神族)", rt.protoss || 0, pPct, "#fbbf24"]
+                    ].map(([lbl, cnt, pct, col]) => `
+                      <div style="margin-bottom:8px">
+                        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px"><span>${lbl}</span><b style="color:${col};font-family:ui-monospace,monospace">${cnt.toLocaleString()} 轨 (${pct}%)</b></div>
+                        <div style="height:8px;border-radius:99px;background:rgba(148,163,184,0.14);overflow:hidden"><div style="height:100%;width:${pct}%;background:${col}"></div></div>
+                      </div>
+                    `).join("")}
+                  </div>
+
+                  <div style="background:#050a14;border:1px solid rgba(148,163,184,0.18);border-radius:12px;padding:14px 16px">
+                    <div style="font-size:12px;font-weight:800;color:#e2e8f0;margin-bottom:8px">📊 张量体检与解码异常归因</div>
+                    <div style="font-size:12px;color:#cbd5e1;line-height:1.8">
+                      • 8×H100 单卡 Chunk-LZ4 预计内存：<b>≈ ${(ds.total_size_gb / 8 * 1.07).toFixed(1)} GB / GPU</b><br>
+                      • 平均每帧可见单位数：<b>${pr.avg_visible_entities || "—"} / 256</b> · 单帧原始大小：<b>${pr.raw_kb_per_step || 230} KB</b><br>
+                      • 跳过/错误明细：<code>${JSON.stringify(ds.skip_reasons || {})}</code>
+                      ${lenHist.length ? `<br>• 局步数分布：${lenHist.map(([k, v]) => `${k}步(${Math.round(v * 100 / lenTot)}%)`).join(" · ")}` : ""}
+                    </div>
+                  </div>
+                </div>
+              ` : ""}
+            </div>
+          `;
+
+          mount.querySelectorAll("#dsInvTabs .tab-btn").forEach(btn => {
+            btn.onclick = () => {
+              activeDsIdx = Number(btn.dataset.dsi);
+              draw();
+            };
+          });
+        }
+        draw();
+      }
+      renderDatasetInventory();
 
       function mountAllDeepDiveLabs() {
         const realDataEl = document.getElementById("labRealDataMount");

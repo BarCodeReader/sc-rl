@@ -17,6 +17,7 @@
 #   bash scripts/launch_8xh100.sh status               # Check shards, processes, GPU usage & latest run
 #   bash scripts/launch_8xh100.sh stop                 # Cleanly stop running decode / train / SC2 processes
 #   bash scripts/launch_8xh100.sh report               # Rebuild web/report_data.js from results/
+#   bash scripts/launch_8xh100.sh dataset              # Inspect current dataset composition, SC2 versions & sync HTML
 #   bash scripts/launch_8xh100.sh inspect              # Fast MPQ audit of replays vs installed SC2 builds
 # ==============================================================================
 set -euo pipefail
@@ -86,6 +87,7 @@ Usage:
   bash scripts/launch_8xh100.sh smoke                 2-min 8xH100 + Lark end-to-end smoke check
   bash scripts/launch_8xh100.sh status                Inspect shards, GPUs, running jobs & latest run
   bash scripts/launch_8xh100.sh stop                  Cleanly stop decode / train / SC2 worker processes
+  bash scripts/launch_8xh100.sh dataset               Inspect dataset versions, composition & export to HTML
   bash scripts/launch_8xh100.sh report                Refresh web/report_data.js from results/
 
 Common overrides:
@@ -275,6 +277,11 @@ case "${MODE}" in
       --log-interval 10 \
       --snapshot-interval 500 \
       --lark-interval-sec 300
+    ;;
+
+  dataset)
+    echo "=== [dataset] Inspecting Current Dataset Composition, SC2 Versions & Syncing HTML ==="
+    python3 scripts/inspect_dataset.py --rebuild-report
     ;;
 
   report)
