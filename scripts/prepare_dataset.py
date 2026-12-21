@@ -889,8 +889,22 @@ def main() -> None:
                     )
                     for sid, (bb, root_for_bb, batch) in enumerate(batch_specs)
                 ]
+                done_b = 0
+                total_b = len(batch_specs)
+                t_dec = time.perf_counter()
                 for fut in concurrent.futures.as_completed(futs):
                     _merge(fut.result())
+                    done_b += 1
+                    if done_b == 1 or done_b % 10 == 0 or done_b == total_b:
+                        el = max(1e-3, time.perf_counter() - t_dec)
+                        eta_min = ((total_b - done_b) / (done_b / el)) / 60.0
+                        cur_eps = sum(m["num_episodes"] for m in shard_metas)
+                        cur_gb = sum(m["size_bytes"] for m in shard_metas) / (1024**3)
+                        print(
+                            f"[prepare] Progress {done_b}/{total_b} shards ({100.0 * done_b / total_b:.1f}%) | "
+                            f"episodes={cur_eps:,} | size={cur_gb:.2f} GB | elapsed={el / 60.0:.1f}m | ETA≈{eta_min:.1f}m",
+                            flush=True,
+                        )
 
     shard_metas.sort(key=lambda m: m["file"])
     total_episodes = sum(m["num_episodes"] for m in shard_metas)
