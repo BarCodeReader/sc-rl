@@ -64,7 +64,52 @@ def _setup_distributed() -> tuple[int, int, int, torch.device]:
 
 def _cleanup_distributed() -> None:
     if dist.is_available() and dist.is_initialized():
-        dist.destroy_process_group()
+        try:
+            dist.destroy_process_group()
+        except Exception:
+            pass
+
+
+def _shutdown_dataloader(loader: DataLoader | None) -> None:
+    """Force-stops DataLoader persistent workers & pin_memory_thread with bounded timeout (never hangs)."""
+    if loader is None:
+        return
+    try:
+        it = getattr(loader, "_iterator", None)
+        if it is None:
+            return
+        # Signal shutdown event first so workers stop queuing new batches
+        ev = getattr(it, "_workers_done_event", None)
+        if ev is not None:
+            ev.set()
+        # Drain & unbind queues so workers blocked on pipe .put() unblock immediately
+        for q_name in ("_data_queue", "_worker_result_queue"):
+            q = getattr(it, q_name, None)
+            if q is not None:
+                if hasattr(q, "cancel_join_thread"):
+                    try:
+                        q.cancel_join_thread()
+                    except Exception:
+                        pass
+                try:
+                    while True:
+                        q.get_nowait()
+                except Exception:
+                    pass
+        workers = getattr(it, "_workers", None) or []
+        for w in workers:
+            try:
+                if w.is_alive():
+                    w.join(timeout=1.0)
+                if w.is_alive():
+                    w.terminate()
+                    w.join(timeout=1.0)
+            except Exception:
+                pass
+        if hasattr(loader, "_iterator"):
+            loader._iterator = None
+    except Exception:
+        pass
 
 
 def _collate_cpu(batch: list) -> object:
@@ -458,6 +503,7 @@ def main() -> None:
     t_window = time.perf_counter()
     agent_steps_window = 0
     args.checkpoints_dir.mkdir(parents=True, exist_ok=True)
+    completed_cleanly = False
 
     try:
         while step < args.max_steps and not early_stopped:
@@ -626,11 +672,21 @@ def main() -> None:
             if last_val_loss is not None:
                 done_metrics["val_loss"] = round(best_val_loss, 4)
             telemetry.log(done_metrics, status="completed", force_lark=True)
+            print(
+                f"[sl_train] Completed {step}/{args.max_steps} cleanly "
+                f"(best_val_loss={best_val_loss if best_val_loss < float('inf') else 'N/A'}). Exiting...",
+                flush=True,
+            )
+
+        # Tear down persistent DataLoader workers & pin_memory_thread BEFORE NCCL barrier/exit
+        _shutdown_dataloader(loader)
+        _shutdown_dataloader(val_loader)
         # Synchronize all ranks cleanly before NCCL teardown so torchrun exits promptly
         if device.type == "cuda":
             torch.cuda.synchronize()
         if dist.is_available() and dist.is_initialized():
             dist.barrier()
+        completed_cleanly = True
     except Exception as exc:
         tb = traceback.format_exc()[-900:]
         if is_rank0:
@@ -642,7 +698,15 @@ def main() -> None:
             )
         raise
     finally:
+        _shutdown_dataloader(loader)
+        _shutdown_dataloader(val_loader)
         _cleanup_distributed()
+        sys.stdout.flush()
+        sys.stderr.flush()
+
+    if completed_cleanly:
+        # Guard against PyTorch persistent_workers / pin_memory_thread / Inductor atexit deadlocks under torchrun
+        os._exit(0)
 
 
 if __name__ == "__main__":

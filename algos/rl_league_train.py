@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 import sys
 import time
 import traceback
@@ -229,6 +230,7 @@ def main() -> None:
     args.checkpoints_dir.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(42)
 
+    completed_cleanly = False
     try:
         obs_list = pool.reset()
         kv_cache = None
@@ -414,6 +416,8 @@ def main() -> None:
             status="completed",
             force_lark=True,
         )
+        print(f"[rl_league] Completed {args.max_updates} updates cleanly (Elo={league.main_elo:.1f}). Exiting...", flush=True)
+        completed_cleanly = True
     except Exception as exc:
         tb = traceback.format_exc()[-900:]
         telemetry.log(
@@ -425,6 +429,11 @@ def main() -> None:
         raise
     finally:
         pool.close()
+        sys.stdout.flush()
+        sys.stderr.flush()
+
+    if completed_cleanly:
+        os._exit(0)
 
 
 if __name__ == "__main__":
