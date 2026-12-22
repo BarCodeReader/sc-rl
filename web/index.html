@@ -196,36 +196,157 @@
       min-width: 22px;
     }
 
-    /* StarCraft II Cinematic Chapter & Hero Banners */
-    .sc2-hero-banner {
+    /* StarCraft II Cinematic Hero & Minimalist Stat Ribbon */
+    .sc2-hero-stage {
       position: relative;
-      border-radius: 20px;
+      border-radius: 22px;
       overflow: hidden;
-      border: 1px solid rgba(56, 189, 248, 0.42);
+      border: 1px solid rgba(148, 163, 184, 0.22);
       background: #050914;
-      margin-bottom: 22px;
-      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(56, 189, 248, 0.12) inset;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
     }
-    .sc2-hero-banner img {
+    .sc2-hero-media {
+      position: relative;
+      height: clamp(440px, 60vh, 590px);
+      overflow: hidden;
+    }
+    .sc2-hero-media img {
       display: block;
       width: 100%;
-      height: clamp(230px, 28vw, 350px);
+      height: 100%;
       object-fit: cover;
-      object-position: center 32%;
-      filter: saturate(1.08) contrast(1.04);
-      transition: transform 0.6s ease;
+      object-position: center 26%;
+      filter: saturate(1.06) contrast(1.03);
+      transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .sc2-hero-banner:hover img { transform: scale(1.025); }
-    .sc2-hero-scrim {
+    .sc2-hero-stage:hover .sc2-hero-media img { transform: scale(1.025); }
+    .sc2-hero-overlay {
       position: absolute;
       inset: 0;
+      padding: 26px 34px 30px;
       background:
-        linear-gradient(90deg, rgba(5, 9, 20, 0.86) 0%, rgba(5, 9, 20, 0.42) 45%, rgba(5, 9, 20, 0.12) 100%),
-        linear-gradient(180deg, rgba(5, 9, 20, 0.12) 0%, rgba(5, 9, 20, 0.78) 100%);
+        linear-gradient(180deg, rgba(5, 9, 20, 0.38) 0%, rgba(5, 9, 20, 0.0) 26%, rgba(5, 9, 20, 0.14) 56%, rgba(5, 9, 20, 0.92) 92%, rgba(5, 9, 20, 0.98) 100%);
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 20px 26px;
+    }
+    .sc2-hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .sc2-hero-kicker {
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      text-transform: uppercase;
+      color: rgba(226, 232, 240, 0.92);
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(5, 9, 20, 0.52);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(10px);
+    }
+    .sc2-hero-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .sc2-hero-title {
+      margin: 0 0 8px;
+      font-size: clamp(28px, 3.6vw, 44px);
+      line-height: 1.15;
+      font-weight: 900;
+      letter-spacing: -0.6px;
+      color: #ffffff;
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.72);
+    }
+    .sc2-hero-lead {
+      margin: 0;
+      font-size: 15px;
+      color: rgba(226, 232, 240, 0.88);
+      font-weight: 500;
+      letter-spacing: 0.2px;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
+    }
+    .sc2-hero-cta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .btn-glass {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #f8fafc;
+      text-decoration: none;
+      cursor: pointer;
+      background: rgba(15, 23, 42, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(12px);
+      transition: all 0.2s ease;
+    }
+    .btn-glass:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.4);
+      transform: translateY(-1px);
+    }
+    .btn-glass.primary {
+      background: rgba(255, 255, 255, 0.94);
+      color: #060a14;
+      border-color: transparent;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+    .btn-glass.primary:hover {
+      background: #ffffff;
+      box-shadow: 0 10px 32px rgba(56, 189, 248, 0.35);
+    }
+    .sc2-stat-ribbon {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: rgba(9, 15, 29, 0.92);
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    @media (max-width: 820px) {
+      .sc2-stat-ribbon { grid-template-columns: repeat(2, 1fr); }
+      .sc2-hero-overlay { padding: 18px 20px 22px; }
+    }
+    .sc2-stat-cell {
+      padding: 14px 20px;
+      border-right: 1px solid rgba(148, 163, 184, 0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .sc2-stat-cell:last-child { border-right: none; }
+    .sc2-stat-val {
+      font-size: 16.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: -0.2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .sc2-stat-lbl {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      font-weight: 500;
+    }
+    .sc2-compact-roadmap {
+      margin-top: 16px;
+      padding: 14px 18px;
+      border-radius: 16px;
+      background: rgba(11, 18, 34, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.14);
     }
     .sc2-chapter-banner {
       position: relative;
@@ -567,24 +688,20 @@
 
     /* Hero */
     .hero {
-      padding: 58px 0 42px;
-      display: grid;
-      grid-template-columns: 1.25fr 1fr;
-      gap: 36px;
-      align-items: center;
+      padding: 6px 0 0;
+      display: block;
     }
-    @media (max-width: 960px) {
-      .hero { grid-template-columns: 1fr; }
-    }
-    .hero h1 {
-      margin: 16px 0 18px;
-      font-size: clamp(32px, 4.2vw, 50px);
-      line-height: 1.16;
+    .hero h1.sc2-hero-title {
+      margin: 0 0 8px;
+      font-size: clamp(28px, 3.6vw, 44px);
+      line-height: 1.15;
       font-weight: 900;
-      letter-spacing: -0.5px;
-      background: linear-gradient(120deg, #ffffff 10%, #7dd3fc 52%, #c084fc 85%, #fde68a 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      letter-spacing: -0.6px;
+      color: #ffffff;
+      background: none;
+      -webkit-background-clip: border-box;
+      -webkit-text-fill-color: #ffffff;
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.78);
     }
     .hero-sub {
       color: var(--text-dim);
@@ -1742,78 +1859,65 @@
 
   <div class="app-main">
   <main class="wrap" id="pageMain">
-    <div id="dataProvenanceBanner" class="notice-banner">
-      <span>⚠️ <b>数据来源说明</b>：Phase 0 模型参数量（35.50M / 5.99M）、单族 CPU 延迟（18.42ms）、8×H100 真实 SL 满载吞吐（<b>13,932 steps/s · 51.67 GB VRAM ×8 · MoE H=0.99</b>）、7 版本隔离 SC2 + <b>暴雪官方无 Mod 3.16.1-Pack_1（~60,000 盘）+ Classic Depot `.s2ma` 自动缓存</b>与 10/10 单测均为<b>实测数据</b>；下方 SL/League 曲线、Self-Play 剧场、联盟拓扑与天梯战绩目前为<b>交互占位预览</b>，将集群 <code>results/*/metrics.jsonl</code> 同步回仓库并运行 <code>python scripts/build_report.py</code> 将自动切换为实时实训曲线。</span>
-      <span class="placeholder-tag" id="bannerTag">PLACEHOLDER PREVIEW</span>
-    </div>
-    <!-- SECTION 1: HERO & OVERVIEW -->
+    <!-- SECTION 1: MINIMALIST CINEMATIC HERO & COMPACT STATS RIBBON -->
     <section id="overview" class="hero" style="margin-top:0">
-      <div class="sc2-hero-banner">
-        <img src="assets/sc2_hero_allrace.jpg" alt="StarCraft II All-Race Warfare: Terran Marine & Siege Tank, Protoss Zealot & Stalker, Zerg Hydralisk & Zergling" loading="eager" />
-        <div class="sc2-hero-scrim">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-            <span class="badge" style="background:rgba(5,9,20,0.75);backdrop-filter:blur(8px)">CHAPTER I · COMMAND OVERVIEW · ALL-RACE PURE TRANSFORMER</span>
-            <div class="sc2-faction-strip">
-              <span class="faction-chip t">🔵 TERRAN · 机枪坦克</span>
-              <span class="faction-chip p">🟡 PROTOSS · 狂热者追猎</span>
-              <span class="faction-chip z">🟣 ZERG · 刺蛇跳虫群</span>
+      <div class="sc2-hero-stage">
+        <div class="sc2-hero-media">
+          <img src="assets/sc2_hero_allrace.jpg" alt="StarCraft II All-Race Warfare: Terran Marine & Siege Tank, Protoss Zealot & Stalker, Zerg Hydralisk & Zergling" loading="eager" />
+          <div class="sc2-hero-overlay">
+            <div class="sc2-hero-top">
+              <span class="sc2-hero-kicker">SC-RL · ALL-RACE STARCRAFT II AI</span>
+              <div class="sc2-faction-strip">
+                <span class="faction-chip t">TERRAN</span>
+                <span class="faction-chip p">PROTOSS</span>
+                <span class="faction-chip z">ZERG</span>
+              </div>
+            </div>
+            <div class="sc2-hero-bottom">
+              <div>
+                <h1 class="sc2-hero-title">纯 Transformer 征服《星际争霸 II》全三族</h1>
+                <p class="sc2-hero-lead">SC-MoE-Former · 单机 8×H100 端到端监督学习与真机自我博弈指挥中心</p>
+              </div>
+              <div class="sc2-hero-cta">
+                <a class="btn-glass primary" href="#phase1-sl">Phase 1 有监督 →</a>
+                <a class="btn-glass" href="#phase2-rl">Phase 2 RL</a>
+                <a class="btn-glass" href="#architecture">核心架构</a>
+                <button class="btn-glass" id="btnHeroKnowledge">知识点百科</button>
+              </div>
             </div>
           </div>
-          <div>
-            <div style="font-size:12px;font-weight:800;letter-spacing:1px;color:#7dd3fc;text-transform:uppercase;margin-bottom:4px">KOPRULU SECTOR · 8×H100 NEURAL COMMAND CENTER</div>
-            <div style="font-size:clamp(18px,2.2vw,24px);font-weight:900;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,0.8)">单套 35.50M 纯 Transformer + 双层 MoE · 驾驭星际争霸 II 全三族实战</div>
+        </div>
+
+        <div class="sc2-stat-ribbon">
+          <div class="sc2-stat-cell">
+            <div class="sc2-stat-val" id="kpiBaseParams">35.50M / 29.75M</div>
+            <div class="sc2-stat-lbl">Base 总参 / 激活 · 双层 MoE</div>
+          </div>
+          <div class="sc2-stat-cell">
+            <div class="sc2-stat-val" id="kpiTinyLatency">5.99M · 18.4ms</div>
+            <div class="sc2-stat-lbl">单族静态裁剪 · 纯 CPU 延迟</div>
+          </div>
+          <div class="sc2-stat-cell">
+            <div class="sc2-stat-val" style="color:#4ade80" id="kpiTests">13,932 sps · 51.7 GB</div>
+            <div class="sc2-stat-lbl">8×H100 实测吞吐 · 12k 盘官方录像</div>
+          </div>
+          <div class="sc2-stat-cell">
+            <div class="sc2-stat-val">8×H100 · 48 路 SC2</div>
+            <div class="sc2-stat-lbl">188 CPU · 1.6 TB RAM · 真机自博弈</div>
           </div>
         </div>
       </div>
 
-      <div>
-        <span class="badge">ALL-RACE · PURE TRANSFORMER · LIGHTWEIGHT DUAL-MOE</span>
-        <h1>用一台 8×H100，让纯 Transformer 征服《星际争霸 II》全三族</h1>
-        <p class="hero-sub">
-          告别 2019 年 ResNet + Scatter + LSTM 的异构缝合怪。<b>SC-MoE-Former</b> 以 <b>ViT 空间 Patch + 同源 2D 实体编码 + 4-Register KV-Cache 时序 + 轻量双层 MoE（显式种族专家 × Top-2 策略专家）</b>，在 <b>8×H100 + 188 CPU + 1.6 TB RAM</b> 上单机冲击 <b>AI Arena 全球公开天梯前列</b>与<b>大师~宗师级实战水准</b>。
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="#arena-showcase">🏆 榜单 &amp; 3D 录屏</a>
-          <a class="btn" href="#phase1-sl" style="border-color:rgba(251,191,36,0.5);color:#fde68a">🎓 Phase 1 · 有监督学习</a>
-          <a class="btn" href="#phase2-rl" style="border-color:rgba(192,132,252,0.5);color:#e9d5ff">⚔️ Phase 2 · 强化学习 RL</a>
-          <a class="btn" href="#archive-ops" style="border-color:rgba(74,222,128,0.45);color:#86efac">📋 版本日志 &amp; 排坑</a>
-          <button class="btn" id="btnHeroKnowledge">📚 知识点百科 (15 讲)</button>
+      <!-- COMPACT 4-PHASE CAMPAIGN STRIP -->
+      <div class="sc2-compact-roadmap">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+          <div style="font-weight:700;font-size:13px;color:#cbd5e1">四阶段演进路线</div>
+          <div style="font-size:11.5px;color:var(--text-muted)" id="generatedAtText">同步自 scripts/build_report.py</div>
         </div>
-      </div>
-
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-label">集群硬件尺度</div>
-          <div class="kpi-val">8×H100 · 188 CPU</div>
-          <div class="kpi-sub">640 GB HBM3 · 1600 GB RAM · 160 并发 SC2</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Base 训练模型（实测）</div>
-          <div class="kpi-val" id="kpiBaseParams">35.50M / 29.75M</div>
-          <div class="kpi-sub">总参 / 单步激活 · 全三族共享感知 + 双层 MoE</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">AI Arena 单族裁剪（实测）</div>
-          <div class="kpi-val" id="kpiTinyLatency">5.99M · 18.4ms</div>
-          <div class="kpi-sub">纯 FP32 CPU 延迟（ONNX INT8 目标 &lt; 10ms）</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">8×H100 实训满载吞吐（实测）</div>
-          <div class="kpi-val" style="color:#4ade80" id="kpiTests">13,932 sps · 51.7 GB</div>
-          <div class="kpi-sub">10/10 单测 · 7 版本 SC2 + .s2ma 自动缓存 · 90/10 Val 早停</div>
-        </div>
+        <div class="phase-row" id="phaseRow"></div>
+        <div class="phase-detail" id="phaseDetail"></div>
       </div>
     </section>
-
-    <!-- 4-PHASE CAMPAIGN TRACKER -->
-    <div class="panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px">
-        <div style="font-weight:800;font-size:15px">🗺️ 四阶段冲榜战役路线图（点击查看每阶段验收标准与启动命令）</div>
-        <div style="font-size:12px;color:var(--text-dim)" id="generatedAtText">实时同步自 scripts/build_report.py</div>
-      </div>
-      <div class="phase-row" id="phaseRow"></div>
-      <div class="phase-detail" id="phaseDetail"></div>
-    </div>
 
     <!-- TOP FEATURED SHOWCASE: AI ARENA LEADERBOARD + FULL-WIDTH 3D MP4 THEATER + MATCH WALL (STACKED VERTICALLY) -->
     <section id="arena-showcase">
@@ -5099,6 +5203,11 @@ bash scripts/launch_8xh100.sh stop rec</div>
       </div>
     </section>
 
+    <div id="dataProvenanceBanner" class="notice-banner" style="margin-top:40px;opacity:0.85">
+      <span>ℹ️ <b>数据来源说明</b>：Phase 0 参数量、单族 CPU 延迟、8×H100 SL 实训曲线（v2/v3/v4/v5）与 204,800 帧同卷盲测均为实测数据；Phase 3 AI Arena 天梯与部分 3D MP4 槽位为预留位，同步集群数据后运行 <code>python3 scripts/build_report.py</code> 自动刷新。</span>
+      <span class="placeholder-tag" id="bannerTag">LIVE TELEMETRY</span>
+    </div>
+
     <footer>
       <div><b>SC-RL</b> · All-Race Pure-Transformer + Lightweight Dual-MoE StarCraft II RL · Built for 8×H100 + 188 CPU + 1.6 TB RAM</div>
       <div>GitHub: <a href="https://github.com/BarCodeReader/sc-rl" target="_blank" rel="noopener" style="color:#7dd3fc">BarCodeReader/sc-rl</a></div>
@@ -5177,6 +5286,11 @@ bash scripts/launch_8xh100.sh stop rec</div>
       </div>
       <div class="kb-grid" id="kbGrid"></div>
     </section>
+
+    <div id="dataProvenanceBanner" class="notice-banner" style="margin-top:40px;opacity:0.85">
+      <span>ℹ️ <b>数据来源说明</b>：Phase 0 参数量、单族 CPU 延迟、8×H100 SL 实训曲线（v2/v3/v4/v5）与 204,800 帧同卷盲测均为实测数据；Phase 3 AI Arena 天梯与部分 3D MP4 槽位为预留位，同步集群数据后运行 <code>python3 scripts/build_report.py</code> 自动刷新。</span>
+      <span class="placeholder-tag" id="bannerTag">LIVE TELEMETRY</span>
+    </div>
 
     <footer>
       <div><b>SC-RL Knowledge Base</b> · 从零读懂现代纯 Transformer × 星际争霸 II 强化学习</div>
