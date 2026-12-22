@@ -24,11 +24,15 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from algos.rl_league_train import _action_sample_to_dicts, _strip_orig_mod_prefix
+from algos.rl_league_train import _action_sample_to_dicts
 from common.models import SCMoEFormer, SCMoEFormerConfig
 from data.shard_dataset import align_episode_causal, read_shard
 from envs.protocol import Race, RawObservation, collate_observations
 from envs.sc2_worker_pool import WorkerConfig, _PySC2BotInstance
+
+
+def _strip_orig_mod_prefix(state_dict: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+    return {(k[10:] if k.startswith("_orig_mod.") else k): v for k, v in state_dict.items()}
 
 
 def _run_parity_check(shard_dir: Path, live_obs_list: list[RawObservation]) -> None:
