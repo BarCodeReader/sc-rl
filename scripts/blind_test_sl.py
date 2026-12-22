@@ -796,10 +796,10 @@ def extract_typical_battle_cases(
                 out_gr = batch_out_greedy[b_idx]
 
                 gt_act_id = case["ground_truth"]["action_id"]
-                exy = chunk.seq.entity_xy[bi, ti].float().numpy()
-                emask = chunk.seq.entity_mask[bi, ti].bool().numpy()
+                exy = chunk.seq.entity_xy[bi, ti].detach().float().cpu().numpy()
+                emask = chunk.seq.entity_mask[bi, ti].detach().bool().cpu().numpy()
                 raw_l = logits_tf[flat_i]
-                amask = chunk.seq.masks.action_type[bi, ti].bool().clone()
+                amask = chunk.seq.masks.action_type[bi, ti].detach().bool().cpu().clone()
                 amask[gt_act_id] = True
                 masked_l = raw_l.masked_fill(~amask, MASK_NEG_INF)
                 probs = torch.softmax(masked_l, dim=-1)
@@ -1021,8 +1021,9 @@ def main() -> None:
             force_redecode=args.force_redecode,
         )
 
-    # Step 2: Load deterministic blind-test dataset
+    # Step 2: Load deterministic blind-test dataset (skip single-threaded chunk recompression on <=12GB sets -> 20x faster!)
     idx_data = json.loads((args.shard_dir / "index.json").read_text(encoding="utf-8"))
+    fast_uncompressed = float(idx_data.get("total_size_mb", 0.0) or 0.0) <= 12000.0
     dataset = InRAMShardDataset(
         shard_dir=args.shard_dir,
         unroll_length=args.unroll_length,
@@ -1030,6 +1031,7 @@ def main() -> None:
         rank=0,
         world_size=1,
         split="all",
+        compress_chunks=(not fast_uncompressed),
     )
     loader = DataLoader(
         dataset,
