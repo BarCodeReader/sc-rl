@@ -130,21 +130,53 @@
     .side-nav {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
       flex: 1;
+    }
+    .side-chapter-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin: 14px 0 5px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid var(--ch-bd, rgba(56, 189, 248, 0.35));
+      border-left: 3px solid var(--ch-col, #38bdf8);
+      color: var(--ch-col, #7dd3fc);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    }
+    .side-chapter-hdr:first-child { margin-top: 2px; }
+    .side-chapter-pill {
+      font-family: ui-monospace, monospace;
+      font-size: 9.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--ch-bg, rgba(56, 189, 248, 0.16));
+      color: var(--ch-col, #7dd3fc);
     }
     .side-nav a {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       color: var(--text-dim);
       text-decoration: none;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 600;
-      padding: 9px 12px;
-      border-radius: 10px;
+      padding: 7px 11px;
+      border-radius: 9px;
       border: 1px solid transparent;
       transition: all 0.18s;
+    }
+    .side-nav a.sub-item {
+      font-size: 12px;
+      padding: 4.5px 10px 4.5px 22px;
+      color: #7c8ea8;
     }
     .side-nav a:hover {
       color: #fff;
@@ -152,16 +184,179 @@
     }
     .side-nav a.active {
       color: #fff;
-      background: rgba(56, 189, 248, 0.16);
-      border-color: rgba(56, 189, 248, 0.4);
-      box-shadow: inset 3px 0 0 var(--accent);
+      background: var(--ch-bg, rgba(56, 189, 248, 0.16));
+      border-color: var(--ch-bd, rgba(56, 189, 248, 0.4));
+      box-shadow: inset 3px 0 0 var(--ch-col, var(--accent));
     }
     .side-num {
       font-family: ui-monospace, monospace;
-      font-size: 11px;
-      color: var(--accent);
+      font-size: 10.5px;
+      color: var(--ch-col, var(--accent));
       font-weight: 800;
-      min-width: 18px;
+      min-width: 22px;
+    }
+
+    /* StarCraft II Cinematic Chapter & Hero Banners */
+    .sc2-hero-banner {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      background: #050914;
+      margin-bottom: 22px;
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(56, 189, 248, 0.12) inset;
+    }
+    .sc2-hero-banner img {
+      display: block;
+      width: 100%;
+      height: clamp(230px, 28vw, 350px);
+      object-fit: cover;
+      object-position: center 32%;
+      filter: saturate(1.08) contrast(1.04);
+      transition: transform 0.6s ease;
+    }
+    .sc2-hero-banner:hover img { transform: scale(1.025); }
+    .sc2-hero-scrim {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, rgba(5, 9, 20, 0.86) 0%, rgba(5, 9, 20, 0.42) 45%, rgba(5, 9, 20, 0.12) 100%),
+        linear-gradient(180deg, rgba(5, 9, 20, 0.12) 0%, rgba(5, 9, 20, 0.78) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px 26px;
+    }
+    .sc2-chapter-banner {
+      position: relative;
+      margin: 56px 0 24px;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid var(--ch-bd, rgba(56, 189, 248, 0.45));
+      background: #060b18;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.52), 0 0 28px var(--ch-glow, rgba(56, 189, 248, 0.14));
+      min-height: 230px;
+      display: flex;
+      align-items: stretch;
+    }
+    .sc2-chapter-banner .ch-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center 35%;
+      opacity: 0.92;
+      transition: transform 0.55s ease;
+    }
+    .sc2-chapter-banner:hover .ch-bg { transform: scale(1.03); }
+    .sc2-chapter-banner .ch-scrim {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      padding: 26px 30px;
+      background:
+        linear-gradient(90deg, rgba(5, 9, 20, 0.94) 0%, rgba(5, 9, 20, 0.82) 46%, rgba(5, 9, 20, 0.22) 100%),
+        linear-gradient(180deg, rgba(5, 9, 20, 0.15) 0%, rgba(5, 9, 20, 0.62) 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 10px;
+    }
+    .sc2-chapter-banner::before,
+    .sc2-chapter-banner::after {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      z-index: 3;
+      pointer-events: none;
+      border-color: var(--ch-col, #38bdf8);
+      border-style: solid;
+    }
+    .sc2-chapter-banner::before { top: 10px; left: 10px; border-width: 2px 0 0 2px; border-radius: 3px 0 0 0; }
+    .sc2-chapter-banner::after { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; border-radius: 0 0 3px 0; }
+    .ch-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      font-family: ui-monospace, monospace;
+      font-size: 11.5px;
+      font-weight: 900;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: var(--ch-bg, rgba(56, 189, 248, 0.18));
+      border: 1px solid var(--ch-bd, rgba(56, 189, 248, 0.5));
+      color: var(--ch-col, #7dd3fc);
+    }
+    .ch-title {
+      margin: 0;
+      font-size: clamp(22px, 2.6vw, 31px);
+      font-weight: 900;
+      line-height: 1.22;
+      color: #f8fafc;
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65);
+      max-width: 660px;
+    }
+    .ch-desc {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: #dbeafe;
+      max-width: 600px;
+      text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7);
+    }
+    .ch-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .ch-pills a {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
+      text-decoration: none;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(7, 13, 28, 0.78);
+      border: 1px solid var(--ch-bd, rgba(56, 189, 248, 0.45));
+      backdrop-filter: blur(8px);
+      transition: all 0.18s;
+    }
+    .ch-pills a:hover {
+      background: var(--ch-bg, rgba(56, 189, 248, 0.25));
+      border-color: var(--ch-col, #38bdf8);
+      transform: translateY(-1px);
+    }
+    .sc2-faction-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .faction-chip {
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      backdrop-filter: blur(8px);
+    }
+    .faction-chip.t { background: rgba(56, 189, 248, 0.22); border: 1px solid rgba(56, 189, 248, 0.6); color: #bae6fd; }
+    .faction-chip.p { background: rgba(251, 191, 36, 0.20); border: 1px solid rgba(251, 191, 36, 0.6); color: #fde68a; }
+    .faction-chip.z { background: rgba(168, 85, 247, 0.22); border: 1px solid rgba(192, 132, 252, 0.6); color: #e9d5ff; }
+    @media (max-width: 720px) {
+      .sc2-chapter-banner .ch-scrim {
+        background: linear-gradient(180deg, rgba(5, 9, 20, 0.55) 0%, rgba(5, 9, 20, 0.94) 100%);
+        padding: 20px 18px;
+      }
     }
     .sidebar-foot {
       margin-top: 18px;
@@ -1553,6 +1748,24 @@
     </div>
     <!-- SECTION 1: HERO & OVERVIEW -->
     <section id="overview" class="hero" style="margin-top:0">
+      <div class="sc2-hero-banner">
+        <img src="assets/sc2_hero_allrace.jpg" alt="StarCraft II All-Race Warfare: Terran Marine & Siege Tank, Protoss Zealot & Stalker, Zerg Hydralisk & Zergling" loading="eager" />
+        <div class="sc2-hero-scrim">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <span class="badge" style="background:rgba(5,9,20,0.75);backdrop-filter:blur(8px)">CHAPTER I · COMMAND OVERVIEW · ALL-RACE PURE TRANSFORMER</span>
+            <div class="sc2-faction-strip">
+              <span class="faction-chip t">🔵 TERRAN · 机枪坦克</span>
+              <span class="faction-chip p">🟡 PROTOSS · 狂热者追猎</span>
+              <span class="faction-chip z">🟣 ZERG · 刺蛇跳虫群</span>
+            </div>
+          </div>
+          <div>
+            <div style="font-size:12px;font-weight:800;letter-spacing:1px;color:#7dd3fc;text-transform:uppercase;margin-bottom:4px">KOPRULU SECTOR · 8×H100 NEURAL COMMAND CENTER</div>
+            <div style="font-size:clamp(18px,2.2vw,24px);font-weight:900;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,0.8)">单套 35.50M 纯 Transformer + 双层 MoE · 驾驭星际争霸 II 全三族实战</div>
+          </div>
+        </div>
+      </div>
+
       <div>
         <span class="badge">ALL-RACE · PURE TRANSFORMER · LIGHTWEIGHT DUAL-MOE</span>
         <h1>用一台 8×H100，让纯 Transformer 征服《星际争霸 II》全三族</h1>
@@ -1560,11 +1773,11 @@
           告别 2019 年 ResNet + Scatter + LSTM 的异构缝合怪。<b>SC-MoE-Former</b> 以 <b>ViT 空间 Patch + 同源 2D 实体编码 + 4-Register KV-Cache 时序 + 轻量双层 MoE（显式种族专家 × Top-2 策略专家）</b>，在 <b>8×H100 + 188 CPU + 1.6 TB RAM</b> 上单机冲击 <b>AI Arena 全球公开天梯前列</b>与<b>大师~宗师级实战水准</b>。
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#arena-showcase">🏆 AI Arena 天梯排位 &amp; 3D 录屏剧场</a>
-          <a class="btn" href="#sl-experiments">📈 SL 实验全记录 (v3 实测)</a>
-          <a class="btn" href="#deep-dive">🔬 核心技术深潜</a>
-          <button class="btn" id="btnHeroKnowledge">📚 RL × 星际百科 (15 讲)</button>
-          <a class="btn" href="https://github.com/BarCodeReader/sc-rl" target="_blank" rel="noopener">↗ GitHub</a>
+          <a class="btn btn-primary" href="#arena-showcase">🏆 榜单 &amp; 3D 录屏</a>
+          <a class="btn" href="#phase1-sl" style="border-color:rgba(251,191,36,0.5);color:#fde68a">🎓 Phase 1 · 有监督学习</a>
+          <a class="btn" href="#phase2-rl" style="border-color:rgba(192,132,252,0.5);color:#e9d5ff">⚔️ Phase 2 · 强化学习 RL</a>
+          <a class="btn" href="#archive-ops" style="border-color:rgba(74,222,128,0.45);color:#86efac">📋 版本日志 &amp; 排坑</a>
+          <button class="btn" id="btnHeroKnowledge">📚 知识点百科 (15 讲)</button>
         </div>
       </div>
 
@@ -1653,6 +1866,21 @@
 
     <!-- SECTION 2: INTERACTIVE ARCHITECTURE EXPLORER -->
     <section id="architecture">
+      <div class="sc2-chapter-banner" style="margin-top:24px;--ch-col:#38bdf8;--ch-bd:rgba(56,189,248,0.48);--ch-bg:rgba(56,189,248,0.18);--ch-glow:rgba(56,189,248,0.16)">
+        <img class="ch-bg" src="assets/sc2_arch_protoss.jpg" alt="Protoss Colossus, High Templar and Pylon Neural Grid" loading="lazy" />
+        <div class="ch-scrim">
+          <span class="ch-eyebrow">⚡ CORE ARCHITECTURE · 星灵灵能神经矩阵 · SC-MOE-FORMER</span>
+          <h2 class="ch-title">核心技术底座：纯 Transformer × 双层 MoE × 6 步自回归解码</h2>
+          <p class="ch-desc">如同星灵水晶塔编织灵能矩阵，将 24 通道空间图、256 个单位实体与 4-Register 滑动 KV-Cache 融为统一序列，用 35.50M Base / 5.99M 裁剪版实现纯 CPU 毫秒级端到端决策。</p>
+          <div class="ch-pills">
+            <a href="#architecture">🧠 交互架构解剖</a>
+            <a href="#deep-dive">🔬 12 讲原理深潜</a>
+            <a href="#dd-spatial-head">🎯 空间坐标头缺陷审计</a>
+            <a href="#sandbox">🗺️ 64×64 战术沙盘</a>
+          </div>
+        </div>
+      </div>
+
       <div class="sec-head">
         <div>
           <div class="sec-tag">SECTION 02 · NEURAL ARCHITECTURE ANATOMY</div>
@@ -3838,8 +4066,26 @@ def sample_opponent(self, rng, mode="hard", race_weights=(1,1,1)):
       </div>
     </section>
 
+    <!-- ================================================================ -->
+    <!-- CHAPTER II: PHASE 1 SUPERVISED LEARNING (SL)                     -->
+    <!-- ================================================================ -->
+    <div id="phase1-sl" class="sc2-chapter-banner" style="--ch-col:#fbbf24;--ch-bd:rgba(251,191,36,0.52);--ch-bg:rgba(251,191,36,0.16);--ch-glow:rgba(251,191,36,0.16)">
+      <img class="ch-bg" src="assets/sc2_phase1_terran.jpg" alt="Terran Siege Tank, Marines, Medivac and Command Center Base" loading="lazy" />
+      <div class="ch-scrim">
+        <span class="ch-eyebrow">🎓 CHAPTER II · PHASE 1 有监督学习（SUPERVISED LEARNING · v1 → v5）</span>
+        <h2 class="ch-title">Phase 1 有监督学习：从 12,000 盘暴雪人类录像锻造全三族基座</h2>
+        <p class="ch-desc">完整记录从 378 轨过拟合、1.25 TB OOM、3k→12k 扩容正则化、同卷零泄露盲测，到 6 行消融抓出双重因果泄露并上线 <b>v5_causal</b>（1k 步即在真机 4.10 破冰、11.5k 步人族双矿 25 枪兵杀 525）的全过程。</p>
+        <div class="ch-pills">
+          <a href="#data-compute">💾 12k 数据管线 &amp; 算力</a>
+          <a href="#curves">📈 实时 SL 训练曲线</a>
+          <a href="#sl-experiments">🧪 SL 实验总账 (v1→v5)</a>
+          <a href="#blind-test">🏆 零泄露同卷盲测 &amp; 动画解剖</a>
+        </div>
+      </div>
+    </div>
+
     <!-- SECTION 4: DATA PIPELINE & CLUSTER CALCULATOR -->
-    <section id="data-compute">
+    <section id="data-compute" style="margin-top:22px">
       <div class="sec-head">
         <div>
           <div class="sec-tag">SECTION 05 · UNIFIED DATA PIPELINE &amp; COMPUTE SCALING</div>
@@ -4277,8 +4523,26 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
       </div>
     </section>
 
+    <!-- ================================================================ -->
+    <!-- CHAPTER III: PHASE 2 REINFORCEMENT LEARNING (SELF-PLAY & LEAGUE) -->
+    <!-- ================================================================ -->
+    <div id="phase2-rl" class="sc2-chapter-banner" style="--ch-col:#c084fc;--ch-bd:rgba(192,132,252,0.52);--ch-bg:rgba(168,85,247,0.18);--ch-glow:rgba(168,85,247,0.18)">
+      <img class="ch-bg" src="assets/sc2_phase2_zerg_battle.jpg" alt="Zerg Ultralisk and Mutalisks clashing against Protoss Void Rays and Stalkers" loading="lazy" />
+      <div class="ch-scrim">
+        <span class="ch-eyebrow">⚔️ CHAPTER III · PHASE 2 强化学习（REAL SC2 SELF-PLAY &amp; PFSP LEAGUE）</span>
+        <h2 class="ch-title">Phase 2 强化学习：48 路真星际 2 在线左右互搏与联盟进化</h2>
+        <p class="ch-desc">合上离线棋谱，84 个无头 SC2 4.10 进程并发 1v1 联机对抗！以 <b>V-Trace + UPGO + KL-to-SL 双锚点 + AlphaStar 三阶段热启动 + PFSP 对手池 + 自动升阶 AI 梯子</b> 突破人类录像上限。</p>
+        <div class="ch-pills">
+          <a href="#battle-arena">🛰️ 2D 双视角对战剧场</a>
+          <a href="#battle-arena">🕸️ PFSP 联盟拓扑图</a>
+          <a href="#rl-engineering-log">🔬 Self-Play 原理与热启动</a>
+          <a href="#rlTimelineList">📝 RL 实训里程碑日志</a>
+        </div>
+      </div>
+    </div>
+
     <!-- SECTION 6: SELF-PLAY & LEAGUE BATTLE VISUALIZATION ARENA -->
-    <section id="battle-arena">
+    <section id="battle-arena" style="margin-top:22px">
       <div class="sec-head">
         <div>
           <div class="sec-tag">SECTION 07 · SELF-PLAY &amp; LEAGUE BATTLE VISUALIZATION</div>
@@ -4661,7 +4925,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
       </div>
 
       <!-- 07B-3: Real 8xH100 Bring-up Postmortems -->
-      <div class="panel" style="margin-bottom:18px">
+      <div class="panel" id="rl-postmortem-panel" style="margin-bottom:18px">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
           <div style="font-weight:900;font-size:15.5px;color:#f8fafc">🔧 07B-3 · 8×H100 真机拉起排坑实录（4 大真实故障根因 → 代码解法 → 实测验证）</div>
           <span style="font-size:11.5px;color:var(--text-dim)">每一条均来自真实节点报错与飞书报警卡复盘</span>
@@ -4719,8 +4983,25 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
       </div>
     </section>
 
+    <!-- ================================================================ -->
+    <!-- CHAPTER IV: ARCHIVE, VERSION LOG, POSTMORTEMS & CLUSTER OPS      -->
+    <!-- ================================================================ -->
+    <div id="archive-ops" class="sc2-chapter-banner" style="--ch-col:#4ade80;--ch-bd:rgba(74,222,128,0.48);--ch-bg:rgba(34,197,94,0.16);--ch-glow:rgba(34,197,94,0.15)">
+      <img class="ch-bg" src="assets/sc2_archive_battlecruiser.jpg" alt="Terran Battlecruiser flagship hovering over alien planet with tactical radar" loading="lazy" />
+      <div class="ch-scrim">
+        <span class="ch-eyebrow">📋 CHAPTER IV · 归档与运维（VERSION LOG · POSTMORTEMS · LARK OPS）</span>
+        <h2 class="ch-title">工程归档与舰桥运维：全版本迭代总日志、排坑录与 8×H100 总控</h2>
+        <p class="ch-desc">一艘好战巡舰离不开精密的舰桥遥测与航行日志。这里沉淀了从 <b>v1 → v5.1 → v6</b> 每一个版本的问题/解法/效果总账、真实节点排坑实录，以及飞书实时卡片与统一运维脚本。</p>
+        <div class="ch-pills">
+          <a href="#version-iteration-log">🗂️ 全版本迭代总日志 (v1→v6)</a>
+          <a href="#rl-postmortem-panel">🔧 8×H100 排坑实录</a>
+          <a href="#lark-ops">📡 飞书监控 &amp; 一键运维</a>
+        </div>
+      </div>
+    </div>
+
     <!-- SECTION 07C: FULL VERSION ITERATION LOG (v1 -> v5.1 -> v6) -->
-    <section id="version-iteration-log">
+    <section id="version-iteration-log" style="margin-top:22px">
       <div class="sec-head">
         <div>
           <div class="sec-tag">SECTION 07C · MASTER VERSION ITERATION LOG (v1 → v5.1 → v6)</div>
@@ -10460,33 +10741,75 @@ actions:
       const btnPageKnowledge = document.getElementById("btnPageKnowledge");
       const btnMobileSwitchPage = document.getElementById("btnMobileSwitchPage");
 
-      const MAIN_NAV_ITEMS = [
-        ["overview", "01", "战况总览 & 路线图", false],
-        ["arena-showcase", "01B", "AI Arena 榜单 & 3D 录屏", false],
-        ["architecture", "02", "SC-MoE-Former 速览", false],
-        ["deep-dive", "03", "核心技术原理全文深潜", false],
-        ["dd-data-anatomy", "3.0", "星际数据解剖与真实样本", true],
-        ["dd-obs", "3.1", "画面→24通道与四重Mask", true],
-        ["dd-fourier", "3.2", "2D Fourier 位置编码", true],
-        ["dd-arch", "3.3", "论文级网络结构总图", true],
-        ["dd-kvcache", "3.4", "4-Register KV-Cache", true],
-        ["dd-moe", "3.5", "双层 MoE 路由与裁剪", true],
-        ["dd-pointer", "3.6", "GRU Pointer 精准选兵", true],
-        ["dd-data", "3.7", "8×H100 工程故障复盘", true],
-        ["dd-update", "3.8", "IMPALA 异步采样与Loss", true],
-        ["dd-league", "3.9", "Self-Play 与 PFSP 联盟", true],
-        ["dd-reward", "3.10", "Reward 思辨与PBRS塑形", true],
-        ["dd-infer", "3.11", "蒸馏与AI Arena部署", true],
-        ["sandbox", "04", "64×64 战术沙盘", false],
-        ["data-compute", "05", "一键数据 & 算力计算", false],
-        ["curves", "06", "观测曲线 & 胜率矩阵", false],
-        ["sl-experiments", "06B", "SL 实验全记录 (v1→v4)", false],
-        ["blind-test", "06C", "盲测对决与战场解剖", false],
-        ["battle-arena", "07", "对战剧场 & League 图", false],
-        ["rl-engineering-log", "07B", "RL 实战日志 & 排坑录", false],
-        ["version-iteration-log", "07C", "版本迭代总日志 (v1→v6)", false],
-        ["lark-ops", "08", "飞书监控 & 一键开跑", false]
+      const MAIN_NAV_GROUPS = [
+        {
+          title: "🧭 总览 · OVERVIEW",
+          pill: "CH.I",
+          col: "#38bdf8",
+          bg: "rgba(56,189,248,0.16)",
+          bd: "rgba(56,189,248,0.42)",
+          items: [
+            ["overview", "01", "战况总览 & 路线图", false],
+            ["arena-showcase", "01B", "🏆 榜单 & 精彩 3D 录屏", false],
+            ["architecture", "02", "🧠 SC-MoE-Former 架构", false],
+            ["deep-dive", "03", "🔬 核心技术原理深潜", false],
+            ["dd-data-anatomy", "3.0", "星际数据解剖与样本", true],
+            ["dd-obs", "3.1", "24通道与四重Mask", true],
+            ["dd-fourier", "3.2", "2D 位置编码与坐标", true],
+            ["dd-arch", "3.3", "论文级网络结构总图", true],
+            ["dd-kvcache", "3.4", "4-Register KV-Cache", true],
+            ["dd-moe", "3.5", "双层 MoE 与静态裁剪", true],
+            ["dd-pointer", "3.6", "GRU Pointer & 坐标头", true],
+            ["dd-data", "3.7", "8×H100 工程故障复盘", true],
+            ["dd-update", "3.8", "IMPALA 异步与 Loss", true],
+            ["dd-league", "3.9", "Self-Play 与 PFSP 联盟", true],
+            ["dd-reward", "3.10", "Reward 与 PBRS 塑形", true],
+            ["dd-infer", "3.11", "蒸馏与 AI Arena 部署", true],
+            ["sandbox", "04", "🗺️ 64×64 战术沙盘", false],
+            ["__knowledge__", "KB", "📚 RL × 星际知识点 (15讲)", false]
+          ]
+        },
+        {
+          title: "🎓 PHASE 1 · 有监督学习",
+          pill: "SL",
+          col: "#fbbf24",
+          bg: "rgba(251,191,36,0.16)",
+          bd: "rgba(251,191,36,0.44)",
+          items: [
+            ["phase1-sl", "P1", "有监督学习章节总览", false],
+            ["data-compute", "1.1", "12k 数据管线 & 算力", false],
+            ["curves", "1.2", "SL 训练曲线 & 实时指标", false],
+            ["sl-experiments", "1.3", "SL 实验全记录 (v1→v5)", false],
+            ["blind-test", "1.4", "同卷盲测 & 实战动画", false]
+          ]
+        },
+        {
+          title: "⚔️ PHASE 2 · 强化学习",
+          pill: "RL",
+          col: "#c084fc",
+          bg: "rgba(168,85,247,0.18)",
+          bd: "rgba(192,132,252,0.46)",
+          items: [
+            ["phase2-rl", "P2", "强化学习章节总览", false],
+            ["battle-arena", "2.1", "2D/3D 剧场 & PFSP 联盟", false],
+            ["rl-engineering-log", "2.2", "Self-Play 机制 & RL 日志", false]
+          ]
+        },
+        {
+          title: "📋 其他 · 归档与运维",
+          pill: "OPS",
+          col: "#4ade80",
+          bg: "rgba(34,197,94,0.16)",
+          bd: "rgba(74,222,128,0.44)",
+          items: [
+            ["archive-ops", "A0", "归档与运维总览", false],
+            ["version-iteration-log", "A1", "版本迭代总日志 (v1→v6)", false],
+            ["rl-postmortem-panel", "A2", "🔧 8×H100 工程排坑实录", false],
+            ["lark-ops", "A3", "飞书监控 & 一键开跑", false]
+          ]
+        }
       ];
+      const MAIN_NAV_ITEMS = MAIN_NAV_GROUPS.flatMap(g => g.items.filter(([id]) => id !== "__knowledge__"));
       const DD_TAB_TO_ANCHOR = {
         data_anatomy: "dd-data-anatomy",
         motivation: "dd-arch",
@@ -10545,14 +10868,40 @@ actions:
         sideGroupLabel.textContent = isKB ? "知识点百科目录" : "指挥中心目录";
 
         const items = isKB ? KB_NAV_ITEMS : MAIN_NAV_ITEMS;
-        sidebarNav.innerHTML = items.map(([id, num, label, isSub], idx) => `
-          <a href="#${id}" class="${idx === 0 ? "active" : ""}${isSub ? " sub-item" : ""}">
-            <span class="side-num">${num}</span>
-            <span>${label}</span>
-          </a>
-        `).join("");
+        if (isKB) {
+          sidebarNav.innerHTML = items.map(([id, num, label, isSub], idx) => `
+            <a href="#${id}" class="${idx === 0 ? "active" : ""}${isSub ? " sub-item" : ""}">
+              <span class="side-num">${num}</span>
+              <span>${label}</span>
+            </a>
+          `).join("");
+        } else {
+          let firstRendered = false;
+          sidebarNav.innerHTML = MAIN_NAV_GROUPS.map(g => {
+            const st = `--ch-col:${g.col};--ch-bg:${g.bg};--ch-bd:${g.bd}`;
+            const links = g.items.map(([id, num, label, isSub]) => {
+              const isAct = !firstRendered && id !== "__knowledge__";
+              if (isAct) firstRendered = true;
+              if (id === "__knowledge__") {
+                return `<a href="#knowledge" data-jump-kb="1" style="${st};color:#e9d5ff;background:rgba(168,85,247,0.10);border-color:rgba(192,132,252,0.28);margin-top:3px">
+                  <span class="side-num" style="color:#d8b4fe">${num}</span>
+                  <span>${label}</span>
+                </a>`;
+              }
+              return `<a href="#${id}" class="${isAct ? "active" : ""}${isSub ? " sub-item" : ""}" style="${st}">
+                <span class="side-num">${num}</span>
+                <span>${label}</span>
+              </a>`;
+            }).join("");
+            return `<div class="side-chapter-hdr" style="${st}"><span>${g.title}</span><span class="side-chapter-pill">${g.pill}</span></div>${links}`;
+          }).join("");
+        }
         sidebarNav.querySelectorAll("a").forEach(a => {
-          a.onclick = () => closeMobileSidebar();
+          if (a.dataset.jumpKb === "1") {
+            a.onclick = (e) => { e.preventDefault(); switchPage("knowledge"); };
+          } else {
+            a.onclick = () => closeMobileSidebar();
+          }
         });
         setupScrollSpy(items);
 
