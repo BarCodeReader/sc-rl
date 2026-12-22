@@ -286,7 +286,7 @@ PY
     ENV_PREFIX=""
     for K in \
       BATCH_SIZE MAX_STEPS LR MIN_LR WARMUP_STEPS DROPOUT WEIGHT_DECAY \
-      CAUSAL_ALIGN ZERO_IS_SELECTED LAST_ACTION_DROPOUT EVAL_INTERVAL EARLY_STOP_PATIENCE \
+      CAUSAL_ALIGN ZERO_IS_SELECTED LAST_ACTION_DROPOUT EVAL_INTERVAL EARLY_STOP_PATIENCE SL_RESUME \
       NUM_ENVS BOT_ENVS BOT_DIFFICULTY MAX_UPDATES MAX_EP_STEPS KL_COEF CRITIC_LR CRITIC_WARMUP \
       ACTOR_LR_WARMUP ROUTER_WARMUP_FREEZE RL_RESUME RL_MAPS \
       REC_GAMES REC_DIFFICULTY REC_MAX_STEPS REC_DEVICE WATCH_EVERY_STEPS STOP_AT_STEP REC_DETERMINISTIC; do
@@ -308,7 +308,11 @@ PY
     echo "Storage Root : ${SC_RL_STORAGE}"
     echo "SC2PATH      : ${SC2PATH}"
     echo "Shard Dir    : ${SHARD_DIR}"
-    echo "Lark Webhook : ${LARK_WEBHOOK_URL:+configured}${LARK_WEBHOOK_URL:-NOT SET (put in .env.local)}"
+    if [ -n "${LARK_WEBHOOK_URL:-}" ]; then
+      echo "Lark Webhook : configured (hidden)"
+    else
+      echo "Lark Webhook : NOT SET (put in .env.local)"
+    fi
     echo ""
     echo "--- /dev/shm Shards ---"
     SHARD_CNT=$( (find "${SHARD_DIR}" -maxdepth 1 -name "shard_*.bin" 2>/dev/null || true) | wc -l | tr -d ' ')
@@ -448,10 +452,17 @@ PY
     if [ "${ZERO_IS_SELECTED:-1}" = "1" ]; then
       CAUSAL_ARGS+=(--zero-is-selected)
     fi
-    _track_launch "sl" "${RUN_ID}" "ckpt_dir=${SL_CKPT_DIR} causal=${CAUSAL_ALIGN:-1} zero_sel=${ZERO_IS_SELECTED:-1} drop=${DROPOUT:-0.1}"
+    SL_RESUME_ARGS=()
+    if [ -n "${SL_RESUME:-}" ] && [ -f "${SL_RESUME}" ]; then
+      SL_RESUME_ARGS=(--resume "${SL_RESUME}")
+    fi
+    _track_launch "sl" "${RUN_ID}" "ckpt_dir=${SL_CKPT_DIR} max_steps=${MAX_STEPS:-30000} resume=${SL_RESUME:-none} causal=${CAUSAL_ALIGN:-1}"
     echo "=== [sl] Launching ${NGPUS}xH100 DDP All-Race Causal SL (${RUN_ID} -> ${SL_CKPT_DIR}) ==="
     echo "  Commit          : $(_current_commit) | Launcher ${LAUNCHER_VERSION}"
     echo "  Sim2Real Causal : CAUSAL_ALIGN=${CAUSAL_ALIGN:-1} ZERO_IS_SELECTED=${ZERO_IS_SELECTED:-1} LAST_ACTION_DROPOUT=${LAST_ACTION_DROPOUT:-0.5}"
+    if [ -n "${SL_RESUME:-}" ]; then
+      echo "  Resume From     : ${SL_RESUME} -> MAX_STEPS=${MAX_STEPS:-30000}"
+    fi
     torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
       --config configs/base.yaml \
       --data-dir "${SHARD_DIR}" \
@@ -476,7 +487,8 @@ PY
       --save-interval 1000 \
       --lark-interval-sec 300 \
       --compile \
-      "${CAUSAL_ARGS[@]}"
+      "${CAUSAL_ARGS[@]}" \
+      "${SL_RESUME_ARGS[@]}"
     ;;
 
   record|watch-record)

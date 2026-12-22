@@ -443,8 +443,10 @@ def main() -> None:
         optimizer.load_state_dict(ckpt["optimizer"])
         start_step = int(ckpt.get("step", 0))
         best_loss = float(ckpt.get("best_loss", float("inf")))
+        if ckpt.get("best_val_loss") is not None:
+            best_val_loss = float(ckpt["best_val_loss"])
         if is_rank0:
-            print(f"[sl_train] Resumed from {args.resume} at step {start_step}")
+            print(f"[sl_train] Resumed from {args.resume} at step {start_step} (best_val_loss={best_val_loss:.4f})")
 
     telemetry = TrainingTelemetry(
         out_dir=args.results_dir,
