@@ -8405,8 +8405,13 @@ actions:
 
         const caseBadge = document.getElementById("btCaseDataBadge");
         if (caseBadge) {
+          const maxFrs = Math.max(1, ...cases.map(c => (Array.isArray(c.frames) ? c.frames.length : 1)));
           caseBadge.className = "placeholder-tag" + (isLive ? " real" : "");
-          caseBadge.textContent = isLive ? `REAL UNSEEN FRAMES · ${cases.length} 场精选实战切片` : "PREVIEW SCHEMA · 2 场模板切片";
+          caseBadge.textContent = isLive
+            ? (maxFrs > 1
+              ? `🎬 REAL PLAYABLE REELS · ${cases.length} 场 × ${maxFrs} 帧 Top-1 高光回放`
+              : `REAL UNSEEN FRAMES · ${cases.length} 场单帧切片（待 --cases-only 升级 24 帧可播）`)
+            : "PREVIEW SCHEMA · 2 场模板回放";
         }
 
         // 2. Scoreboard Table

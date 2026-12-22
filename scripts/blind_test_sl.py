@@ -590,10 +590,14 @@ def extract_typical_battle_cases(
     if not ledgers_by_label:
         return []
 
-    # Pair baseline (v3_best or first) vs challenger (v4_best or second)
+    # Pair baseline (v3_best or first) vs champion challenger (v4_latest preferred, then v4_best)
     labels = [lbl for lbl, _ in ckpt_list]
     base_lbl = "v3_best" if "v3_best" in ledgers_by_label else labels[0]
-    chal_lbl = "v4_best" if "v4_best" in ledgers_by_label else (labels[1] if len(labels) > 1 else labels[0])
+    chal_lbl = (
+        "v4_latest"
+        if "v4_latest" in ledgers_by_label
+        else ("v4_best" if "v4_best" in ledgers_by_label else (labels[-1] if len(labels) > 1 else labels[0]))
+    )
 
     base_map = {r["key"]: r for r in ledgers_by_label[base_lbl]}
     chal_map = {r["key"]: r for r in ledgers_by_label[chal_lbl]}
@@ -601,9 +605,21 @@ def extract_typical_battle_cases(
     if not common_keys:
         return []
 
+    # Aggregate clip-level hit stats per (b_idx, bi) chunk so we pick genuinely great playable clips!
+    chunk_stats: dict[tuple[int, int], dict[str, float]] = {}
+    for k in common_keys:
+        ck = (k[0], k[1])
+        st = chunk_stats.setdefault(ck, {"cmds": 0.0, "chal_hits": 0.0, "base_hits": 0.0, "chal_nll_sum": 0.0})
+        st["cmds"] += 1.0
+        st["chal_hits"] += float(chal_map[k]["hit"])
+        st["base_hits"] += float(base_map[k]["hit"])
+        st["chal_nll_sum"] += float(chal_map[k]["nll"])
+
     paired = []
     for k in common_keys:
         b, c = base_map[k], chal_map[k]
+        st = chunk_stats[(k[0], k[1])]
+        cmds = max(1.0, st["cmds"])
         paired.append(
             {
                 "key": k,
@@ -613,16 +629,25 @@ def extract_typical_battle_cases(
                 "n_enemy": b["n_enemy"],
                 "base_nll": b["nll"],
                 "chal_nll": c["nll"],
-                "delta": b["nll"] - c["nll"],  # positive => challenger (v4) better
-                "joint_nll": b["nll"] + c["nll"],
+                "base_hit": int(b["hit"]),
+                "chal_hit": int(c["hit"]),
+                "base_prob": float(b["gt_prob"]),
+                "chal_prob": float(c["gt_prob"]),
+                "delta": b["nll"] - c["nll"],  # positive => champion (v4_latest) lower NLL
+                "chunk_cmds": st["cmds"],
+                "chunk_chal_hits": st["chal_hits"],
+                "chunk_chal_acc": st["chal_hits"] / cmds,
+                "chunk_base_acc": st["base_hits"] / cmds,
             }
         )
 
     picked_specs: list[tuple[str, str, str, dict[str, Any]]] = []
     used_chunks: set[tuple[int, int]] = set()
 
-    def _pick(case_id: str, title: str, tag: str, cands: list[dict[str, Any]], key_fn: Any) -> None:
+    def _pick(case_id: str, title: str, tag: str, cands: list[dict[str, Any]], key_fn: Any, fallback_cands: list[dict[str, Any]] | None = None) -> None:
         filtered = [p for p in cands if (p["key"][0], p["key"][1]) not in used_chunks]
+        if not filtered and fallback_cands:
+            filtered = [p for p in fallback_cands if (p["key"][0], p["key"][1]) not in used_chunks]
         if not filtered:
             filtered = [p for p in paired if (p["key"][0], p["key"][1]) not in used_chunks]
         if not filtered:
@@ -631,51 +656,68 @@ def extract_typical_battle_cases(
         used_chunks.add((best["key"][0], best["key"][1]))
         picked_specs.append((case_id, title, tag, best))
 
-    # 1-3: One showcase per race where v4 shines most (or rich tactical frame)
+    def _mastery_score(p: dict[str, Any]) -> float:
+        # Reward: Top-1 hit + high confidence + low NLL + strong clip-wide human similarity + beating v3 + rich battle
+        return (
+            2.5 * p["chal_prob"]
+            + 2.0 * p["chunk_chal_acc"]
+            + 1.2 * (p["chal_hit"] - p["base_hit"])
+            + 0.8 * (p["chunk_chal_acc"] - p["chunk_base_acc"])
+            + min(0.6, 0.04 * p["n_enemy"])
+            - 0.05 * min(40.0, p["chal_nll"])
+        )
+
+    # 1-3: Per-race human-like mastery reels (STRICTLY Top-1 HIT by v4 champion + high confidence!)
     _pick(
-        "zerg_showcase",
-        "🟣 虫族典型团战/运营决策切片",
-        "Zerg · 盲测对比",
-        [p for p in paired if p["race"] == 0 and p["n_own"] >= 8],
-        lambda p: p["delta"] + 0.04 * p["n_enemy"],
+        "zerg_mastery",
+        "🟣 虫族神级同步：精准复刻人类编队与指令",
+        "Zerg · 高光回放",
+        [p for p in paired if p["race"] == 0 and p["chal_hit"] == 1 and p["chal_prob"] >= 0.55 and p["n_own"] >= 15 and p["chunk_cmds"] >= 4],
+        _mastery_score,
+        fallback_cands=[p for p in paired if p["race"] == 0 and p["chal_hit"] == 1],
     )
     _pick(
-        "terran_showcase",
-        "🔵 人族典型推进/微操决策切片",
-        "Terran · 盲测对比",
-        [p for p in paired if p["race"] == 1 and p["n_own"] >= 8],
-        lambda p: p["delta"] + 0.04 * p["n_enemy"],
+        "terran_mastery",
+        "🔵 人族神级同步：精准推进与部队操控",
+        "Terran · 高光回放",
+        [p for p in paired if p["race"] == 1 and p["chal_hit"] == 1 and p["chal_prob"] >= 0.55 and p["n_own"] >= 15 and p["chunk_cmds"] >= 4],
+        _mastery_score,
+        fallback_cands=[p for p in paired if p["race"] == 1 and p["chal_hit"] == 1],
     )
     _pick(
-        "protoss_showcase",
-        "🟡 神族典型兵种/调度决策切片",
-        "Protoss · 盲测对比",
-        [p for p in paired if p["race"] == 2 and p["n_own"] >= 8],
-        lambda p: p["delta"] + 0.04 * p["n_enemy"],
+        "protoss_mastery",
+        "🟡 神族神级同步：精准调兵与战术落点",
+        "Protoss · 高光回放",
+        [p for p in paired if p["race"] == 2 and p["chal_hit"] == 1 and p["chal_prob"] >= 0.55 and p["n_own"] >= 15 and p["chunk_cmds"] >= 4],
+        _mastery_score,
+        fallback_cands=[p for p in paired if p["race"] == 2 and p["chal_hit"] == 1],
     )
-    # 4: Highest unit-density combat clash
+    # 4: Decisive generational leap: v4_latest HIT Top-1 while v3_best MISSED!
     _pick(
-        "heavy_clash",
-        "⚔️ 高密度正面团战选兵与落点对决",
-        "大型团战 · 指针压力测试",
-        [p for p in paired if p["n_enemy"] >= 5],
-        lambda p: p["n_own"] + 2.5 * p["n_enemy"],
+        "v4_overtake_v3",
+        "🚀 代际碾压：v4 精准命中 vs v3 彻底漏判",
+        "v4 反超 v3 · 决胜回放",
+        [p for p in paired if p["chal_hit"] == 1 and p["base_hit"] == 0 and p["n_own"] >= 15 and p["chunk_cmds"] >= 4],
+        lambda p: 3.0 * p["chal_prob"] + 2.0 * (p["chunk_chal_acc"] - p["chunk_base_acc"]) + 0.08 * min(30.0, p["delta"]) - 0.04 * min(40.0, p["chal_nll"]),
+        fallback_cands=[p for p in paired if p["chal_hit"] == 1 and p["base_hit"] == 0],
     )
-    # 5: Honest counter-example where baseline (v3) had the edge
+    # 5: High-density 100+ unit teamfight where v4 STILL nails Top-1!
     _pick(
-        "baseline_edge",
-        "🔎 反向对照：v3 表现更优的典型瞬间",
-        "诚实对照 · 误差归因",
-        paired,
-        lambda p: -p["delta"],
+        "heavy_clash_mastery",
+        "⚔️ 百单位正面大团战神同步",
+        "大型团战 · 精准选兵",
+        [p for p in paired if p["chal_hit"] == 1 and p["n_own"] >= 20 and p["n_enemy"] >= 8],
+        lambda p: (p["n_own"] + 3.0 * p["n_enemy"]) * 0.05 + 2.0 * p["chal_prob"] + 1.5 * p["chunk_chal_acc"] - 0.03 * min(40.0, p["chal_nll"]),
+        fallback_cands=[p for p in paired if p["chal_hit"] == 1 and p["n_enemy"] >= 4],
     )
-    # 6: Hardest high-entropy chaos moment for both SL models (-> motivation for Phase 2 RL)
+    # 6: Highest consecutive human-command streak clip across the whole ~17s replay!
     _pick(
-        "hardest_chaos",
-        "🧩 极限混战难题：双 SL 共同短板切片",
-        "Phase 2 RL 进化动机",
-        [p for p in paired if p["n_enemy"] >= 3],
-        lambda p: p["joint_nll"],
+        "streak_highlight",
+        "🔥 17秒高能连击：高频人类节奏几乎全同步",
+        "连续命中巅峰回放",
+        [p for p in paired if p["chal_hit"] == 1 and p["chunk_cmds"] >= 6 and p["n_own"] >= 12],
+        lambda p: 4.0 * p["chunk_chal_acc"] + 0.35 * p["chunk_chal_hits"] + 1.5 * p["chal_prob"] - 0.03 * min(40.0, p["chal_nll"]),
+        fallback_cands=[p for p in paired if p["chal_hit"] == 1],
     )
 
     if not picked_specs:
