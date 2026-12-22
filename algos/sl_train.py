@@ -17,6 +17,7 @@ import datetime
 import json
 import math
 import os
+import signal
 import sys
 import time
 import traceback
@@ -70,44 +71,24 @@ def _cleanup_distributed() -> None:
             pass
 
 
-def _shutdown_dataloader(loader: DataLoader | None) -> None:
-    """Force-stops DataLoader persistent workers & pin_memory_thread with bounded timeout (never hangs)."""
+def _kill_dataloader_workers(loader: DataLoader | None) -> None:
+    """Immediately kills DataLoader worker PIDs via SIGKILL without triggering blocking __del__/join()."""
     if loader is None:
         return
     try:
         it = getattr(loader, "_iterator", None)
         if it is None:
             return
-        # Signal shutdown event first so workers stop queuing new batches
-        ev = getattr(it, "_workers_done_event", None)
-        if ev is not None:
-            ev.set()
-        # Drain & unbind queues so workers blocked on pipe .put() unblock immediately
-        for q_name in ("_data_queue", "_worker_result_queue"):
-            q = getattr(it, q_name, None)
-            if q is not None:
-                if hasattr(q, "cancel_join_thread"):
-                    try:
-                        q.cancel_join_thread()
-                    except Exception:
-                        pass
-                try:
-                    while True:
-                        q.get_nowait()
-                except Exception:
-                    pass
         workers = getattr(it, "_workers", None) or []
         for w in workers:
-            try:
-                if w.is_alive():
-                    w.join(timeout=1.0)
-                if w.is_alive():
-                    w.terminate()
-                    w.join(timeout=1.0)
-            except Exception:
-                pass
-        if hasattr(loader, "_iterator"):
-            loader._iterator = None
+            pid = getattr(w, "pid", None)
+            if pid:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                except Exception:
+                    pass
     except Exception:
         pass
 
@@ -681,10 +662,7 @@ def main() -> None:
                 flush=True,
             )
 
-        # Tear down persistent DataLoader workers & pin_memory_thread BEFORE NCCL barrier/exit
-        _shutdown_dataloader(loader)
-        _shutdown_dataloader(val_loader)
-        # Synchronize all ranks cleanly before NCCL teardown so torchrun exits promptly
+        # Wait for all ranks to finish step loop & rank0 disk/Lark flush BEFORE hard exit
         if device.type == "cuda":
             torch.cuda.synchronize()
         if dist.is_available() and dist.is_initialized():
@@ -701,15 +679,15 @@ def main() -> None:
             )
         raise
     finally:
-        _shutdown_dataloader(loader)
-        _shutdown_dataloader(val_loader)
-        _cleanup_distributed()
+        _kill_dataloader_workers(loader)
+        _kill_dataloader_workers(val_loader)
         sys.stdout.flush()
         sys.stderr.flush()
-
-    if completed_cleanly:
-        # Guard against PyTorch persistent_workers / pin_memory_thread / Inductor atexit deadlocks under torchrun
-        os._exit(0)
+        if completed_cleanly:
+            # Immediate OS exit bypasses PyTorch _MultiProcessingDataLoaderIter.__del__(),
+            # pin_memory_thread.join(), Inductor threads, and NCCL destroy_process_group() deadlocks.
+            os._exit(0)
+        _cleanup_distributed()
 
 
 if __name__ == "__main__":
