@@ -322,9 +322,12 @@ case "${MODE}" in
       --shaping-coef "${SHAPING_COEF:-0.001}" \
       --unroll-length "${UNROLL_LENGTH:-64}" \
       --max-updates "${MAX_UPDATES:-20000}" \
-      --lr "${LR:-1e-4}" \
-      --kl-coef "${KL_COEF:-0.05}" \
-      --router-warmup-freeze "${ROUTER_WARMUP_FREEZE:-250}" \
+      --lr "${LR:-2e-5}" \
+      --critic-lr "${CRITIC_LR:-3e-4}" \
+      --critic-warmup-updates "${CRITIC_WARMUP:-80}" \
+      --actor-lr-warmup "${ACTOR_LR_WARMUP:-200}" \
+      --kl-coef "${KL_COEF:-0.08}" \
+      --router-warmup-freeze "${ROUTER_WARMUP_FREEZE:-300}" \
       --selfplay-sync-interval "${SELFPLAY_SYNC_INTERVAL:-25}" \
       --selfplay-latest-prob "${SELFPLAY_LATEST_PROB:-0.35}" \
       --run-id "${RUN_ID}" \

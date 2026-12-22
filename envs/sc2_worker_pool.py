@@ -232,21 +232,47 @@ def _pack_command_to_proto(cmd_spec: dict[str, Any] | None) -> Any:
     return sc_pb.Action(action_raw=raw_pb.ActionRaw(unit_command=uc))
 
 
-def _query_available_abilities(controller: Any, obs_resp: Any, max_own_units: int = 256) -> Any:
-    """Queries SC2 for exact currently available raw abilities of all own units in a single fast IPC."""
+def _query_available_abilities(
+    controller: Any, obs_resp: Any, max_own_units: int = 256
+) -> tuple[Any, dict[int, list[int]]]:
+    """Fast SC2 available-abilities query: queries 1 max-energy representative per (unit_type, completed) group!
+
+    Reduces SC2 C++ query work by 5-15x in mid/late game (5-15 tags instead of 200+ identical units),
+    and returns `rep_tag_to_group` so abilities propagate back to every own unit of the same type.
+    """
     from s2clientprotocol import query_pb2 as q_pb
 
-    own_tags = [int(u.tag) for u in obs_resp.observation.raw_data.units if int(u.alliance) == 1][:max_own_units]
-    if not own_tags:
-        return None
+    groups: dict[tuple[int, int], list[Any]] = {}
+    cnt = 0
+    for u in obs_resp.observation.raw_data.units:
+        if int(u.alliance) != 1:
+            continue
+        cnt += 1
+        if cnt > max_own_units:
+            break
+        key = (int(u.unit_type), 1 if float(u.build_progress) >= 0.999 else 0)
+        groups.setdefault(key, []).append(u)
+
+    if not groups:
+        return None, {}
+
+    rep_tags: list[int] = []
+    rep_tag_to_group: dict[int, list[int]] = {}
+    for ulist in groups.values():
+        # Pick highest-energy unit as representative so energy-gated spells (Inject, Storm, EMP) are detected
+        rep = max(ulist, key=lambda x: (float(x.energy), int(x.tag)))
+        rtag = int(rep.tag)
+        rep_tags.append(rtag)
+        rep_tag_to_group[rtag] = [int(x.tag) for x in ulist]
+
     req = q_pb.RequestQuery(
-        abilities=[q_pb.RequestQueryAvailableAbilities(unit_tag=t) for t in own_tags],
+        abilities=[q_pb.RequestQueryAvailableAbilities(unit_tag=t) for t in rep_tags],
         ignore_resource_requirements=False,
     )
     try:
-        return controller.query(req)
+        return controller.query(req), rep_tag_to_group
     except Exception:
-        return None
+        return None, rep_tag_to_group
 
 
 def _build_interface_options(cfg: SCMoEFormerConfig) -> Any:
@@ -654,8 +680,10 @@ class _PySC2BotInstance:
         self._tracker.reset(record_2d=(self.worker_id <= 1))
 
         obs_resp = self._ctrl.observe()
-        avail = _query_available_abilities(self._ctrl, obs_resp, self.cfg.entity_max_count)
-        obs1, ctx1 = self.extractor.extract_live(obs_resp, avail, self._catalog, executed_last_action=0)
+        avail, rep_map = _query_available_abilities(self._ctrl, obs_resp, self.cfg.entity_max_count)
+        obs1, ctx1 = self.extractor.extract_live(
+            obs_resp, avail, self._catalog, executed_last_action=0, rep_tag_to_group=rep_map
+        )
         self.last_ctx = ctx1
         return obs1, None
 
@@ -677,9 +705,11 @@ class _PySC2BotInstance:
         obs_resp = self._ctrl.observe()
         self.step_idx += 1
 
-        avail = _query_available_abilities(self._ctrl, obs_resp, self.cfg.entity_max_count)
+        avail, rep_map = _query_available_abilities(self._ctrl, obs_resp, self.cfg.entity_max_count)
         executed_aid = int(act_dict.get("action_type", 0)) if exec_info.get("issued") else 0
-        obs1, ctx1 = self.extractor.extract_live(obs_resp, avail, self._catalog, executed_last_action=executed_aid)
+        obs1, ctx1 = self.extractor.extract_live(
+            obs_resp, avail, self._catalog, executed_last_action=executed_aid, rep_tag_to_group=rep_map
+        )
         self.last_ctx = ctx1
         self._tracker.update(ctx1, exec_info, obs1=obs1, act1=act_dict, step_meta=step_meta)
 
@@ -857,8 +887,8 @@ class _PySC2SelfPlayInstance:
 
         def _obs_pair(ctrl: Any, ext: RawSC2Extractor) -> tuple[RawObservation, LiveFrameContext]:
             resp = ctrl.observe()
-            av = _query_available_abilities(ctrl, resp, self.cfg.entity_max_count)
-            return ext.extract_live(resp, av, self._catalog, executed_last_action=0)
+            av, rmap = _query_available_abilities(ctrl, resp, self.cfg.entity_max_count)
+            return ext.extract_live(resp, av, self._catalog, executed_last_action=0, rep_tag_to_group=rmap)
 
         f1 = self._pool.submit(_obs_pair, self._ctrl1, self.ext1)
         f2 = self._pool.submit(_obs_pair, self._ctrl2, self.ext2)
@@ -886,8 +916,8 @@ class _PySC2SelfPlayInstance:
                 ctrl.act(p_act)
             ctrl.step(self.wcfg.step_mul)
             resp = ctrl.observe()
-            av = _query_available_abilities(ctrl, resp, self.cfg.entity_max_count)
-            ob, ctx = ext.extract_live(resp, av, self._catalog, executed_last_action=ex_aid)
+            av, rmap = _query_available_abilities(ctrl, resp, self.cfg.entity_max_count)
+            ob, ctx = ext.extract_live(resp, av, self._catalog, executed_last_action=ex_aid, rep_tag_to_group=rmap)
             return resp, ob, ctx
 
         aid1 = int(d1.get("action_type", 0)) if ex1.get("issued") else 0

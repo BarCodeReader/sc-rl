@@ -595,10 +595,13 @@ def main() -> None:
     parser.add_argument("--shaping-coef", type=float, default=0.001, help="Tiny bounded damage shaping (capped +-0.15/game; 0=pure win/loss)")
     parser.add_argument("--unroll-length", type=int, default=64)
     parser.add_argument("--max-updates", type=int, default=20_000)
-    parser.add_argument("--lr", type=float, default=1e-4)
+    parser.add_argument("--lr", type=float, default=2e-5, help="Actor/Backbone RL LR (AlphaStar fine-tuning scale)")
+    parser.add_argument("--critic-lr", type=float, default=3e-4, help="Asymmetric Privileged Critic LR during warmup")
+    parser.add_argument("--critic-warmup-updates", type=int, default=80, help="Train ONLY Critic for first N updates to protect pretrained SL backbone")
+    parser.add_argument("--actor-lr-warmup", type=int, default=200, help="Linear LR warmup steps for Actor after Critic warmup")
     parser.add_argument("--router-lr-scale", type=float, default=0.1)
-    parser.add_argument("--router-warmup-freeze", type=int, default=250, help="Freeze MoE router while Asymmetric Critic warms up")
-    parser.add_argument("--kl-coef", type=float, default=0.05)
+    parser.add_argument("--router-warmup-freeze", type=int, default=300, help="Freeze MoE router while Asymmetric Critic & Actor stabilize")
+    parser.add_argument("--kl-coef", type=float, default=0.08)
     parser.add_argument("--upgo-coef", type=float, default=1.0)
     parser.add_argument("--value-coef", type=float, default=0.5)
     parser.add_argument("--entropy-coef", type=float, default=0.005)
@@ -655,13 +658,30 @@ def main() -> None:
         for p in sl_anchor.parameters():
             p.requires_grad = False
 
-    # 3. Freeze MoE router during initial Critic warmup updates to prevent early routing jitter
-    if start_update < args.router_warmup_freeze:
-        model.freeze_moe_router(True)
+    def _configure_trainable_phase(cur_upd: int) -> torch.optim.Optimizer:
+        """Sets requires_grad cleanly for Critic-only warmup vs Full Actor+Critic RL."""
+        critic_only = cur_upd <= args.critic_warmup_updates
+        for name, p in model.named_parameters():
+            if critic_only:
+                p.requires_grad = name.startswith("critic.")
+            else:
+                p.requires_grad = True
+        if not critic_only and cur_upd <= args.router_warmup_freeze:
+            model.freeze_moe_router(True)
+        if critic_only:
+            return torch.optim.AdamW([p for p in model.critic.parameters() if p.requires_grad], lr=args.critic_lr, weight_decay=0.01)
+        return torch.optim.AdamW(
+            model.get_param_groups(base_lr=args.lr, router_lr_scale=args.router_lr_scale, weight_decay=0.01)
+        )
 
-    optimizer = torch.optim.AdamW(
-        model.get_param_groups(base_lr=args.lr, router_lr_scale=args.router_lr_scale, weight_decay=0.01)
-    )
+    # 3. Initial phase setup (Critic-only warmup protects pretrained v4_latest backbone from random Critic grads!)
+    optimizer = _configure_trainable_phase(start_update + 1)
+    if start_update < args.critic_warmup_updates:
+        print(
+            f"[rl_selfplay] Phase A: Critic-only warmup for updates {start_update + 1}..{args.critic_warmup_updates} "
+            f"(critic_lr={args.critic_lr:.1e}, Actor+Backbone frozen to protect v4_latest!)",
+            flush=True,
+        )
 
     # 4. Initialize PFSP Matchmaker & Dedicated Opponent Policy Bank (GPU 1 when available)
     league = PFSPMatchmaker()
@@ -835,13 +855,28 @@ def main() -> None:
         _export_league_snapshot(start_update, total_games_done)
 
         for update in range(start_update + 1, args.max_updates + 1):
-            if update == args.router_warmup_freeze + 1:
-                model.freeze_moe_router(False)
-                optimizer = torch.optim.AdamW(
-                    model.get_param_groups(base_lr=args.lr, router_lr_scale=args.router_lr_scale, weight_decay=0.01)
+            in_critic_warmup = update <= args.critic_warmup_updates
+            if args.critic_warmup_updates > 0 and update == args.critic_warmup_updates + 1:
+                optimizer = _configure_trainable_phase(update)
+                print(
+                    f"[rl_selfplay] Phase B: Critic warmup done! Unfroze Actor+Backbone at update {update} "
+                    f"(lr ramping 0 -> {args.lr:.1e} over {args.actor_lr_warmup} steps; MoE router stays frozen until u{args.router_warmup_freeze})",
+                    flush=True,
                 )
-                print(f"[rl_selfplay] Unfroze MoE router at update {update} (lr={args.lr * args.router_lr_scale:.2e})", flush=True)
+                telemetry.log_event("actor_unfrozen", f"Critic warmup complete; unfroze Actor at update {update}", {"update": update})
+
+            if update == args.router_warmup_freeze + 1 and not in_critic_warmup:
+                optimizer = _configure_trainable_phase(update)
+                print(f"[rl_selfplay] Phase C: Unfroze MoE router at update {update} (lr={args.lr * args.router_lr_scale:.2e})", flush=True)
                 telemetry.log_event("router_unfrozen", f"Unfroze MoE router at update {update}", {"update": update})
+
+            # Smooth linear LR warmup for Actor+Backbone right after Critic warmup
+            if not in_critic_warmup and args.actor_lr_warmup > 0:
+                warm_frac = min(1.0, max(0.05, (update - args.critic_warmup_updates) / float(args.actor_lr_warmup)))
+                for gi, pg in enumerate(optimizer.param_groups):
+                    # Last group is router when router is trainable (3 groups)
+                    is_router = (len(optimizer.param_groups) == 3 and gi == 2)
+                    pg["lr"] = args.lr * (args.router_lr_scale if is_router else 1.0) * warm_frac
 
             if update % max(1, args.selfplay_sync_interval) == 0:
                 opp_bank.sync_self_latest(model)
@@ -1016,14 +1051,18 @@ def main() -> None:
             upgo_loss = -(target_lp * upgo_adv).mean()
             value_loss = 0.5 * (values - td_targets).pow(2).mean()
             kl_loss = compute_kl_to_sl(target_lp, sl_lp)
-            total_loss = (
-                vtrace_loss
-                + args.upgo_coef * upgo_loss
-                + args.value_coef * value_loss
-                + args.kl_coef * kl_loss
-                - args.entropy_coef * entropy
-                + out.moe_aux_loss
-            )
+            if in_critic_warmup:
+                # Only update Asymmetric Privileged Critic during warmup; keep SL policy completely intact
+                total_loss = value_loss
+            else:
+                total_loss = (
+                    vtrace_loss
+                    + args.upgo_coef * upgo_loss
+                    + args.value_coef * value_loss
+                    + args.kl_coef * kl_loss
+                    - args.entropy_coef * entropy
+                    + out.moe_aux_loss
+                )
 
             if not torch.isfinite(total_loss):
                 msg = f"Non-finite RL loss at update {update}"

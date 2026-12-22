@@ -339,6 +339,7 @@ class RawSC2Extractor:
         avail_abilities_resp: Any | None = None,
         catalog: SC2AbilityCatalog | None = None,
         executed_last_action: int | None = None,
+        rep_tag_to_group: dict[int, list[int]] | None = None,
     ) -> tuple[RawObservation, LiveFrameContext]:
         """Extracts a live SC2 RawObservation + exact dynamic legal action mask & reverse-mapping context."""
         if executed_last_action is not None:
@@ -383,6 +384,7 @@ class RawSC2Extractor:
                 utag = int(getattr(unit_ab, "unit_tag", 0))
                 if utag <= 0:
                     continue
+                target_tags = rep_tag_to_group.get(utag, [utag]) if rep_tag_to_group else [utag]
                 for ab in getattr(unit_ab, "abilities", []):
                     raw_aid = int(getattr(ab, "ability_id", 0))
                     if raw_aid <= 0:
@@ -396,7 +398,7 @@ class RawSC2Extractor:
                     for act_id in mapped_keys:
                         if 0 < act_id < self.cfg.num_action_types and self.static_action_mask[act_id]:
                             action_mask[act_id] = True
-                            bucket_to_ab_tags.setdefault(act_id, {}).setdefault(raw_aid, set()).add(utag)
+                            bucket_to_ab_tags.setdefault(act_id, {}).setdefault(raw_aid, set()).update(target_tags)
 
         action_id_to_candidates: dict[int, list[tuple[int, set[int]]]] = {
             act_id: [(ab_id, tags) for ab_id, tags in ab_map.items()]

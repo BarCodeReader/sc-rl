@@ -119,7 +119,8 @@ def compute_td_lambda(
 def compute_kl_to_sl(policy_log_probs: torch.Tensor, sl_log_probs: torch.Tensor) -> torch.Tensor:
     """Approximate KL(pi_theta || pi_SL) using sampled action log-prob ratio in FP32."""
     # Exact k3 unbiased non-negative KL estimator: (r - 1) - log(r) where r = pi_SL / pi_theta
-    log_ratio = (sl_log_probs.float() - policy_log_probs.float()).clamp(min=-20.0, max=20.0)
+    # Clamp multi-head log_ratio to [-4, 4] so rare 6-head outlier frames cannot trigger exp() gradient spikes.
+    log_ratio = (sl_log_probs.float() - policy_log_probs.float()).clamp(min=-4.0, max=4.0)
     kl = (torch.exp(log_ratio) - 1.0) - log_ratio
     return kl.mean()
 
