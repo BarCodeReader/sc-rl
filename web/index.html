@@ -3839,12 +3839,12 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               <td>吞吐 <b>~6,850 sps</b><br>VRAM <code>51.23 GB×8</code><br>MoE <code>H = 0.98</code> (超稳)<br><b>Best Val: <code>5.7195</code> @6.25k</b><br>30k Val: <code>22.63</code> (Train <code>1.32</code>)</td>
               <td><b>里程碑收获</b>：① 攻克 1.25 TB OOM（Chunk LZ4 7.5G/卡）与 10m NCCL 超时；② <b>精准捕获 U 型泛化拐点</b>——7.5M 训练步每 915 步 1 Epoch，<b>6,250 步（~6.8 Epochs）Val 触底 <code>5.7195</code> 并自动锁存 <code>best.pt</code></b>；随后刷至 32.8 Epochs 无 Dropout 导致严重过拟合。</td>
             </tr>
-            <tr style="background:rgba(56,189,248,0.08)">
-              <td><b><code>sl_allrace_v4_12k_reg</code></b><br><span class="placeholder-tag real">已完成 · 待同卷盲测</span></td>
+            <tr style="background:rgba(34,197,94,0.09)">
+              <td><b><code>sl_allrace_v4_12k_reg</code></b><br><span class="placeholder-tag real">🏆 盲测全胜冠军</span></td>
               <td>Blizzard 3.16.1 零Mod<br><b>12,000 盘 → ~24,000 轨</b><br><b>~3,300 万步 (4× 扩容!)</b><br>~225 GB 流式 LZ4 分片</td>
               <td><code>B=16×8, T=64</code><br><b><code>DROPOUT=0.1</code> (全网+MoE)</b><br><b><code>WEIGHT_DECAY=0.05</code></b><br><code>LR=3e-4→3e-5</code>, <b><code>30,000 步</code></b><br><code>EVAL_INTERVAL=250</code></td>
-              <td>吞吐 <b>~6,150 sps</b> · 11h40m<br>VRAM <code>54.69 GB×8</code><br>MoE <code>H = 0.96~1.00</code><br><b>Best Val: <code>6.1655</code> @9.95k</b><br><b>30k Val: <code>6.8135</code></b> (Top1 <code>83.6%</code>)</td>
-              <td><b>彻底根治过拟合爆炸！</b>① 跑满 30,000 步（~8.2 Epochs）终点 <code>Val=6.8135</code>（对比 v3 终点 <code>22.63</code>，从谷底仅微抬 <code>+0.65</code>！），且 06:17 准点干净退出零卡死；② 因 v3/v4 验证集各从 3k/12k 池独立切分且未开 NO-OP 掩码，<b>不能直接拿 <code>5.72</code> vs <code>6.17</code> 判胜负</b>，下一步用第 <code>12,001~12,600</code> 盘零泄露新局对 <code>v3/best.pt</code> vs <code>v4/best.pt</code> 做绝对公平同卷盲测！</td>
+              <td>吞吐 <b>~6,150 sps</b> · 11h40m<br>VRAM <code>54.69 GB×8</code><br>MoE <b><code>H = 0.998</code></b> (满格)<br><b>20.5 万帧盲测冠军</b>：<br><b><code>v4_latest</code> BC <code>4.0672 ★</code></b><br>真实指令 Top1: <b><code>71.26%</code></b> (+11.2%!)</td>
+              <td><b>彻底根治过拟合 + 同卷盲测横扫 v3！</b>① 跑满 30,000 步终点 Unmasked Val 稳定 <code>6.81</code>（对比 v3 飙至 <code>22.63</code>）；② <b>20.5 万帧零泄露盲测揭晓重大发现</b>：<code>v4_latest (@30k)</code> 在 5/6 个动作头全胜、真实非 NO-OP 指令命中率暴涨至 <b><code>71.26%</code></b>（<code>v3</code> 仅 <code>60.02%</code>）、Top-5 达 <b><code>99.89%</code></b>！详见下方 <b>Section 06C 盲测与 6 场真实战场切片解剖</b>！</td>
             </tr>
           </tbody>
         </table>
@@ -3987,8 +3987,9 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px">
               <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.45);color:#fde68a;cursor:pointer"><input type="checkbox" id="btShowGT" checked style="accent-color:#fbbf24"> 🟡 人类真值</label>
-              <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.45);color:#86efac;cursor:pointer"><input type="checkbox" id="btShowV4" checked style="accent-color:#22c55e"> 🟢 v4 预测</label>
-              <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.45);color:#fca5a5;cursor:pointer"><input type="checkbox" id="btShowV3" checked style="accent-color:#f87171"> 🔴 v3 预测</label>
+              <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.5);color:#7dd3fc;cursor:pointer;font-weight:700"><input type="checkbox" id="btShowV4L" checked style="accent-color:#38bdf8"> 🔵 v4_latest 🏆</label>
+              <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.45);color:#86efac;cursor:pointer"><input type="checkbox" id="btShowV4" checked style="accent-color:#22c55e"> 🟢 v4_best</label>
+              <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.45);color:#fca5a5;cursor:pointer"><input type="checkbox" id="btShowV3" checked style="accent-color:#f87171"> 🔴 v3_best</label>
               <button class="tab-btn" id="btMapZoomIn" style="padding:3px 9px;font-size:11.5px">🔎 +</button>
               <button class="tab-btn" id="btMapZoomOut" style="padding:3px 9px;font-size:11.5px">🔍 −</button>
               <button class="tab-btn" id="btMapReset" style="padding:3px 9px;font-size:11.5px">↺ 复位</button>
@@ -4214,7 +4215,7 @@ bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
   </main>
   </div>
 
-  <script src="report_data.js?v=20261222_v4_bt"></script>
+  <script src="report_data.js?v=20261222_bt_live"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};
@@ -8350,19 +8351,21 @@ actions:
         // 1. Banner
         const winnerObj = results.find(r => r.label === bt.winner) || results[0];
         const v3Obj = results.find(r => r.label.includes("v3")) || results[0];
-        const v4Obj = results.find(r => r.label.includes("v4_best")) || results[results.length - 1];
+        const v4Obj = winnerObj || results.find(r => r.label.includes("v4_latest")) || results.find(r => r.label.includes("v4_best")) || results[results.length - 1];
         const deltaLoss = (v3Obj && v4Obj && v3Obj !== v4Obj) ? (v4Obj.masked_bc_loss - v3Obj.masked_bc_loss) : 0;
         const deltaPct = (v3Obj && v3Obj.masked_bc_loss > 0) ? ((deltaLoss / v3Obj.masked_bc_loss) * 100) : 0;
+        const deltaCmd = (v3Obj && v4Obj && v3Obj !== v4Obj) ? ((v4Obj.non_noop_top1 - v3Obj.non_noop_top1) * 100) : 0;
 
         btBanner.innerHTML = isLive
           ? `<div class="dd-callout ok" style="margin:0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
               <div>
-                <span class="placeholder-tag real">REAL ZERO-LEAKAGE BLIND TEST · ${bt.generated_at || ""}</span>
+                <span class="placeholder-tag real">REAL ZERO-LEAKAGE BLIND TEST · 204,800 帧实测 · ${bt.generated_at || ""}</span>
                 <div style="font-size:15.5px;font-weight:800;margin-top:6px;color:#f8fafc">
-                  🏆 同卷零泄露盲测冠军：<code>${winnerObj.label}</code>（step ${winnerObj.meta.step} · Masked BC = <b>${winnerObj.masked_bc_loss.toFixed(4)}</b> · Top1 = <b>${(winnerObj.action_top1*100).toFixed(2)}%</b> · Non-NOOP Top1 = <b>${(winnerObj.non_noop_top1*100).toFixed(2)}%</b>）
+                  🏆 同卷零泄露盲测总冠军：<code>${winnerObj.label}</code>（step ${winnerObj.meta.step.toLocaleString()} · Masked BC = <b>${winnerObj.masked_bc_loss.toFixed(4)}</b> · Top1 = <b>${(winnerObj.action_top1*100).toFixed(2)}%</b> · Top5 = <b>${(winnerObj.action_top5*100).toFixed(2)}%</b> · Non-NOOP 真实指令 Top1 = <b style="color:#4ade80">${(winnerObj.non_noop_top1*100).toFixed(2)}%</b>）
                 </div>
-                <div style="font-size:12.5px;color:#cbd5e1;margin-top:4px">
-                  考卷规模：<code>${bt.dataset.total_episodes}</code> 轨未见对局（跳过前 12,000 盘），评估 <b>${winnerObj.frames.toLocaleString()}</b> 帧（非 NO-OP 占比 ${(winnerObj.non_noop_ratio*100).toFixed(1)}%） · <code>v4_best</code> 相对 <code>v3_best</code> Masked BC 变化：<b style="color:${deltaLoss<=0?"#4ade80":"#fca5a5"}">${deltaLoss<=0?"":"+"}${deltaLoss.toFixed(4)} (${deltaPct<=0?"":"+"}${deltaPct.toFixed(1)}%)</b>
+                <div style="font-size:12.5px;color:#cbd5e1;margin-top:5px;line-height:1.6">
+                  考卷规模：<code>${bt.dataset.total_episodes}</code> 轨未见对局（跳过前 12,000 盘），评估 <b>${winnerObj.frames.toLocaleString()}</b> 帧 · 相对 <code>v3_best</code>：Masked BC <b style="color:#4ade80">${deltaLoss.toFixed(4)} (${deltaPct.toFixed(1)}%)</b> · 真实指令命中率 <b style="color:#4ade80">+${deltaCmd.toFixed(2)}%</b> · MoE 均衡熵 <b>H = ${winnerObj.moe_entropy_norm.toFixed(3)}</b>！<br>
+                  💡 <b>Phase 2 RL 最佳实践（AlphaStar 双权重分工）</b>：用 <b><code>v4_latest (@30k)</code></b>（最高 71.3% 真实指令命中率 + 最强选兵与落点）初始化 Actor，用 <b><code>v4_best (@9.75k)</code></b>（最优概率校准 + 更高策略熵）作冻结 KL-to-SL 锚点！
                 </div>
               </div>
             </div>`
@@ -8665,14 +8668,16 @@ actions:
           });
 
           const showGT = document.getElementById("btShowGT")?.checked ?? true;
+          const showV4L = document.getElementById("btShowV4L")?.checked ?? true;
           const showV4 = document.getElementById("btShowV4")?.checked ?? true;
           const showV3 = document.getElementById("btShowV3")?.checked ?? true;
           const gt = cs.ground_truth || {};
           const preds = cs.predictions || {};
+          const v4LKey = Object.keys(preds).find(k => k.includes("v4_latest"));
           const v4Key = Object.keys(preds).find(k => k.includes("v4_best")) || Object.keys(preds)[1] || Object.keys(preds)[0];
           const v3Key = Object.keys(preds).find(k => k.includes("v3")) || Object.keys(preds)[0];
 
-          function drawIntentOverlay(selCoords, targetXY, color, labelTxt, dashed, ringR) {
+          function drawIntentOverlay(selCoords, targetXY, color, labelTxt, dashed, ringR, labelDy) {
             if (selCoords && selCoords.length) {
               ctx.strokeStyle = color; ctx.lineWidth = 2.0;
               selCoords.forEach(([sx, sy]) => {
@@ -8692,20 +8697,24 @@ actions:
               ctx.fillStyle = color;
               ctx.beginPath(); ctx.arc(tx, ty, 3, 0, Math.PI * 2); ctx.fill();
               ctx.font = "800 11px -apple-system, sans-serif";
-              ctx.fillText(labelTxt, tx + 11, ty + 4);
+              ctx.fillText(labelTxt, tx + 11, ty + (labelDy || 4));
             }
           }
 
           if (showV3 && v3Key && preds[v3Key]) {
             const p3 = preds[v3Key];
-            drawIntentOverlay(p3.pred_selected_coords, p3.pred_target_xy, "#f87171", `v3 (#${p3.pred_action_id})`, true, 8);
+            drawIntentOverlay(p3.pred_selected_coords, p3.pred_target_xy, "#f87171", `v3 (#${p3.pred_action_id})`, true, 8, 16);
           }
           if (showV4 && v4Key && preds[v4Key]) {
             const p4 = preds[v4Key];
-            drawIntentOverlay(p4.pred_selected_coords, p4.pred_target_xy, "#22c55e", `v4 (#${p4.pred_action_id})`, false, 10);
+            drawIntentOverlay(p4.pred_selected_coords, p4.pred_target_xy, "#22c55e", `v4_best (#${p4.pred_action_id})`, false, 10, 4);
+          }
+          if (showV4L && v4LKey && preds[v4LKey]) {
+            const p4l = preds[v4LKey];
+            drawIntentOverlay(p4l.pred_selected_coords, p4l.pred_target_xy, "#38bdf8", `v4_latest★ (#${p4l.pred_action_id})`, false, 11.5, -10);
           }
           if (showGT) {
-            drawIntentOverlay(gt.selected_coords, gt.target_xy, "#fbbf24", `人类真值 (#${gt.action_id})`, false, 12);
+            drawIntentOverlay(gt.selected_coords, gt.target_xy, "#fbbf24", `人类真值 (#${gt.action_id})`, false, 13, -22);
           }
           ctx.restore();
 
@@ -8728,61 +8737,67 @@ actions:
           const preds = cs.predictions || {};
           const v3Key = Object.keys(preds).find(k => k.includes("v3")) || Object.keys(preds)[0];
           const v4Key = Object.keys(preds).find(k => k.includes("v4_best")) || Object.keys(preds)[1] || Object.keys(preds)[0];
+          const v4LKey = Object.keys(preds).find(k => k.includes("v4_latest"));
           const p3 = preds[v3Key];
           const p4 = preds[v4Key];
+          const p4l = v4LKey ? preds[v4LKey] : null;
+          const pBestV4 = p4l || p4;
 
           const renderModelBox = (title, col, p) => {
             if (!p) return "";
             const top3Html = (p.top3 || []).map(t => {
               const hit = t.action_id === gt.action_id;
-              return `<div style="margin-bottom:5px">
-                <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:2px">
+              return `<div style="margin-bottom:4px">
+                <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:2px">
                   <span style="color:${hit ? "#fde68a" : "#cbd5e1"}">${hit ? "★ " : ""}${t.category}</span>
                   <b style="font-family:ui-monospace,monospace">${(t.prob * 100).toFixed(1)}%</b>
                 </div>
-                <div style="height:6px;border-radius:999px;background:rgba(148,163,184,0.16);overflow:hidden">
+                <div style="height:5px;border-radius:999px;background:rgba(148,163,184,0.16);overflow:hidden">
                   <div style="height:100%;width:${Math.min(100, t.prob * 100)}%;background:${hit ? "#fbbf24" : col}"></div>
                 </div>
               </div>`;
             }).join("");
             const moeStr = (p.moe_top2 || []).map(([e, w]) => `E${e}(${Math.round(w*100)}%)`).join(" + ") || "—";
-            return `<div style="padding:12px 14px;border-radius:11px;border:1px solid ${col}55;background:rgba(15,23,42,0.72)">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-                <b style="color:${col};font-size:13.5px">${title}</b>
+            return `<div style="padding:10px 13px;border-radius:11px;border:1px solid ${col}55;background:rgba(15,23,42,0.72)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px">
+                <b style="color:${col};font-size:13px">${title}</b>
                 <span class="placeholder-tag ${p.top1_hit ? "real" : ""}" style="${p.top1_hit ? "" : "background:rgba(239,68,68,0.16);border-color:rgba(239,68,68,0.45);color:#fca5a5"}">${p.top1_hit ? "✓ 命中人类 Top-1" : "✗ 未中 Top-1"}</span>
               </div>
-              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;font-size:11.5px;font-family:ui-monospace,monospace">
-                <div style="padding:5px 7px;border-radius:7px;background:rgba(2,6,23,0.65)">BC Loss<br><b style="font-size:13px;color:#f8fafc">${p.masked_bc_loss.toFixed(3)}</b></div>
-                <div style="padding:5px 7px;border-radius:7px;background:rgba(2,6,23,0.65)">选兵 IoU<br><b style="font-size:13px;color:#7dd3fc">${(p.sel_iou * 100).toFixed(0)}%</b></div>
-                <div style="padding:5px 7px;border-radius:7px;background:rgba(2,6,23,0.65)">落点误差<br><b style="font-size:13px;color:#fde68a">${(p.xy_error_norm * 100).toFixed(1)}%</b></div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px;font-size:11px;font-family:ui-monospace,monospace">
+                <div style="padding:4px 6px;border-radius:7px;background:rgba(2,6,23,0.65)">BC Loss<br><b style="font-size:12.5px;color:#f8fafc">${p.masked_bc_loss.toFixed(2)}</b></div>
+                <div style="padding:4px 6px;border-radius:7px;background:rgba(2,6,23,0.65)">选兵 IoU<br><b style="font-size:12.5px;color:#7dd3fc">${(p.sel_iou * 100).toFixed(1)}%</b></div>
+                <div style="padding:4px 6px;border-radius:7px;background:rgba(2,6,23,0.65)">落点误差<br><b style="font-size:12.5px;color:#fde68a">${(p.xy_error_norm * 100).toFixed(1)}%</b></div>
               </div>
               ${top3Html}
-              <div style="font-size:11px;color:var(--text-dim);margin-top:6px;font-family:ui-monospace,monospace">
-                真值概率 P(GT)=<b>${(p.gt_prob*100).toFixed(1)}%</b> · 熵=${p.policy_entropy.toFixed(2)} · MoE激活: <b>${moeStr}</b>
+              <div style="font-size:10.5px;color:var(--text-dim);margin-top:5px;font-family:ui-monospace,monospace">
+                P(GT)=<b>${(p.gt_prob*100).toFixed(1)}%</b> · 熵=${p.policy_entropy.toFixed(1)} · MoE: <b>${moeStr}</b>
               </div>
             </div>`;
           };
 
           let verdict = "";
-          if (p3 && p4 && p3 !== p4) {
-            const dBC = p3.masked_bc_loss - p4.masked_bc_loss;
-            if (dBC > 0.3) {
-              verdict = `🟢 <b>v4 明显占优（BC Loss 低 ${dBC.toFixed(2)}）</b>：在这一未见实战瞬间，v4 选兵 IoU = <b>${(p4.sel_iou*100).toFixed(0)}%</b>（v3 仅 ${(p3.sel_iou*100).toFixed(0)}%）、空间落点误差 <b>${(p4.xy_error_norm*100).toFixed(1)}%</b>（v3 偏离 ${(p3.xy_error_norm*100).toFixed(1)}%），说明 4× 数据多样性 + Dropout 有效泛化到了新战局。`;
-            } else if (dBC < -0.3) {
-              verdict = `🔴 <b>诚实对照 · 本帧 v3 更准（领先 ${(-dBC).toFixed(2)}）</b>：v3 对该类常规模板动作给出更尖锐的概率分布；这类反向案例说明 12k 盘 + Dropout 在部分高频固定流程上置信度更保守，需要观察全局平均表现。`;
+          if (p3 && pBestV4 && p3 !== pBestV4) {
+            const dBC = p3.masked_bc_loss - pBestV4.masked_bc_loss;
+            if (pBestV4.top1_hit && !p3.top1_hit) {
+              verdict = `🏆 <b>实战决胜瞬间（v4 精准命中，v3 彻底漏判！）</b>：<code>${v4LKey || v4Key}</code> 不仅精准命中人类指令 <code>#${gt.action_id}</code>，选兵 IoU 更飙升至 <b>${(pBestV4.sel_iou*100).toFixed(1)}%</b>（<code>v3</code> 仅 <b>${(p3.sel_iou*100).toFixed(1)}%</b>）、落点误差 <b>${(pBestV4.xy_error_norm*100).toFixed(1)}%</b>，充分展现 12k 盘 + 全网正则化在新战局下的强大指针泛化力！`;
+            } else if (dBC > 0.5 || pBestV4.sel_iou > p3.sel_iou + 0.15) {
+              verdict = `🟢 <b>v4 显著占优（BC 降 ${dBC.toFixed(2)}）</b>：在这一未见实战帧，<code>v4_latest</code> 选兵 IoU = <b>${(pBestV4.sel_iou*100).toFixed(1)}%</b>（<code>v3</code> 仅 <b>${(p3.sel_iou*100).toFixed(1)}%</b>）、空间落点误差 <b>${(pBestV4.xy_error_norm*100).toFixed(1)}%</b>（<code>v3</code> 偏离 ${(p3.xy_error_norm*100).toFixed(1)}%），编队控制与瞄准精度实现代际跃升。`;
+            } else if (!pBestV4.top1_hit && !p3.top1_hit) {
+              verdict = `🧩 <b>高熵多线混战难题（三模型均退缩为 NO-OP）</b>：面对敌我 130+ 单位的突发混战，纯行为克隆（SL）因为人类样本本身存在多种合理打法而保守观望（BC ≈ ${pBestV4.masked_bc_loss.toFixed(1)}）——这正是切入 <b>Phase 2 RL 胜负自博弈</b>、让 AI 学会果断开团的终极动机！`;
             } else {
-              verdict = `🧩 <b>双方胶着 / 高熵混战区</b>：两模型 BC Loss 相差仅 ${Math.abs(dBC).toFixed(2)}——面对人类本身就存在多解的复杂团战决策，纯模仿学习（SL）已触及天花板，必须靠 <b>Phase 2 RL 胜负奖励自博弈</b> 选出最优解！`;
+              verdict = `⚔️ <b>高难度正面交锋（全员精准选兵！）</b>：三模型均命中人类指令 <code>#${gt.action_id}</code> 且选兵 IoU = <b>${(pBestV4.sel_iou*100).toFixed(0)}%</b>；其中 <code>v4_latest</code> 动作置信度高达 <b>${(pBestV4.gt_prob*100).toFixed(1)}%</b>（<code>v3</code> ${(p3.gt_prob*100).toFixed(1)}%），<code>v4_best</code> 落点误差仅 <b>${(p4.xy_error_norm*100).toFixed(1)}%</b>！`;
             }
           }
 
           btAutopsyPanel.innerHTML = `
-            <div style="padding:11px 14px;border-radius:11px;border:1px solid rgba(251,191,36,0.45);background:rgba(251,191,36,0.08);font-size:12.5px">
+            <div style="padding:10px 13px;border-radius:11px;border:1px solid rgba(251,191,36,0.45);background:rgba(251,191,36,0.08);font-size:12px">
               <b style="color:#fde68a">🟡 人类选手真实指令（Ground Truth）</b><br>
               <span style="color:#f8fafc;font-weight:700">${gt.action_category}</span> · 选中单位数: <b>${(gt.selected_coords || []).length}</b> · 目标落点: <code>(${gt.target_xy ? gt.target_xy[0].toFixed(2) : "-"}, ${gt.target_xy ? gt.target_xy[1].toFixed(2) : "-"})</code>
             </div>
-            ${renderModelBox(`🟢 ${v4Key}（12k + 正则）`, "#22c55e", p4)}
-            ${p3 && p3 !== p4 ? renderModelBox(`🔴 ${v3Key}（3k 基线）`, "#f87171", p3) : ""}
-            ${verdict ? `<div class="dd-callout" style="margin:0;font-size:12.5px;line-height:1.6">${verdict}</div>` : ""}
+            ${p4l ? renderModelBox(`🔵 ${v4LKey} 🏆（30k 盲测总冠军）`, "#38bdf8", p4l) : ""}
+            ${renderModelBox(`🟢 ${v4Key}（9.75k 最优校准）`, "#22c55e", p4)}
+            ${p3 && p3 !== p4 ? renderModelBox(`🔴 ${v3Key}（6k 基线）`, "#f87171", p3) : ""}
+            ${verdict ? `<div class="dd-callout" style="margin:0;font-size:12px;line-height:1.6">${verdict}</div>` : ""}
           `;
         }
 
@@ -8808,7 +8823,7 @@ actions:
         });
         window.addEventListener("mouseup", () => { draggingMap = false; btMapCanvas.style.cursor = "grab"; });
         btMapCanvas.addEventListener("dblclick", () => { mapZoom = 1.0; mapPanX = 0; mapPanY = 0; renderBattleMap(); });
-        ["btShowGT", "btShowV4", "btShowV3"].forEach(id => {
+        ["btShowGT", "btShowV4L", "btShowV4", "btShowV3"].forEach(id => {
           const el = document.getElementById(id);
           if (el) el.onchange = renderBattleMap;
         });

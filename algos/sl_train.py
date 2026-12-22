@@ -228,6 +228,11 @@ def _run_validation(
         if b_idx >= max_batches:
             break
         seq, act = _move_chunk_to_device(chunk, device)
+        # Apply identical NO-OP argument masking as training so best.pt locks the true Masked BC optimum!
+        has_cmd = act.action_type != 0
+        seq.masks.use_selected_units = has_cmd & (act.selected_units[:, :, 0] != raw_model.cfg.entity_max_count)
+        seq.masks.use_target_unit = has_cmd
+        seq.masks.use_target_xy = has_cmd
         with torch.amp.autocast(device_type=amp_dev, dtype=torch.bfloat16, enabled=use_bf16):
             out = raw_model(seq, given_actions=act, compute_values=False)
 
