@@ -92,7 +92,7 @@ class WorkerConfig:
     save_replay_dir: str = ""
     save_2d_replay_dir: str = ""
     record_2d_every: int = 20  # Export 1 playable 2D replay JSON every N completed games on worker 0
-    pin_cpu_affinity: bool = True
+    pin_cpu_affinity: bool = False  # Let Linux scheduler spread 84+ multi-threaded SC2 binaries freely across 188 cores
     seed: int = 42
 
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import concurrent.futures
 import copy
 import json
 import os
@@ -521,6 +522,31 @@ def _export_league_graph(league: PFSPMatchmaker, out_path: Path) -> None:
     tmp.replace(out_path)
 
 
+def _step_input_to_device(step_cpu: Any, device: torch.device) -> Any:
+    """Fast non-blocking host->GPU transfer casting fp16 IPC buffers to fp32 (autocast handles bf16)."""
+    nb = device.type == "cuda"
+    return type(step_cpu)(
+        scalar=step_cpu.scalar.to(device=device, dtype=torch.float32, non_blocking=nb),
+        spatial=step_cpu.spatial.to(device=device, dtype=torch.float32, non_blocking=nb),
+        entities=step_cpu.entities.to(device=device, dtype=torch.float32, non_blocking=nb),
+        entity_xy=step_cpu.entity_xy.to(device=device, dtype=torch.float32, non_blocking=nb),
+        entity_mask=step_cpu.entity_mask.to(device=device, non_blocking=nb),
+        self_race=step_cpu.self_race.to(device=device, non_blocking=nb),
+        opp_race=step_cpu.opp_race.to(device=device, non_blocking=nb),
+        masks=ActionMasks(
+            action_type=step_cpu.masks.action_type.to(device=device, non_blocking=nb),
+            selected_units=step_cpu.masks.selected_units.to(device=device, non_blocking=nb),
+            target_unit=step_cpu.masks.target_unit.to(device=device, non_blocking=nb),
+            target_xy_coarse=step_cpu.masks.target_xy_coarse.to(device=device, non_blocking=nb),
+        ),
+        privileged_state=(
+            step_cpu.privileged_state.to(device=device, dtype=torch.float32, non_blocking=nb)
+            if step_cpu.privileged_state is not None
+            else None
+        ),
+    )
+
+
 def _stack_rollout_steps(
     step_inputs: list,
     actions: list[ActionSample],
@@ -531,24 +557,25 @@ def _stack_rollout_steps(
 ) -> tuple[SequenceInput, ActionSample, torch.Tensor, torch.Tensor, torch.Tensor]:
     t_steps = len(step_inputs)
     b = step_inputs[0].scalar.shape[0]
+    nb = device.type == "cuda"
 
     masks = ActionMasks(
-        action_type=torch.stack([s.masks.action_type for s in step_inputs], dim=1).to(device),
-        selected_units=torch.stack([s.masks.selected_units for s in step_inputs], dim=1).to(device),
-        target_unit=torch.stack([s.masks.target_unit for s in step_inputs], dim=1).to(device),
-        target_xy_coarse=torch.stack([s.masks.target_xy_coarse for s in step_inputs], dim=1).to(device),
+        action_type=torch.stack([s.masks.action_type for s in step_inputs], dim=1).to(device, non_blocking=nb),
+        selected_units=torch.stack([s.masks.selected_units for s in step_inputs], dim=1).to(device, non_blocking=nb),
+        target_unit=torch.stack([s.masks.target_unit for s in step_inputs], dim=1).to(device, non_blocking=nb),
+        target_xy_coarse=torch.stack([s.masks.target_xy_coarse for s in step_inputs], dim=1).to(device, non_blocking=nb),
     )
     seq = SequenceInput(
-        scalar=torch.stack([s.scalar for s in step_inputs], dim=1).to(device),
-        spatial=torch.stack([s.spatial for s in step_inputs], dim=1).to(device),
-        entities=torch.stack([s.entities for s in step_inputs], dim=1).to(device),
-        entity_xy=torch.stack([s.entity_xy for s in step_inputs], dim=1).to(device),
-        entity_mask=torch.stack([s.entity_mask for s in step_inputs], dim=1).to(device),
-        self_race=torch.stack([s.self_race for s in step_inputs], dim=1).to(device),
-        opp_race=torch.stack([s.opp_race for s in step_inputs], dim=1).to(device),
+        scalar=torch.stack([s.scalar for s in step_inputs], dim=1).to(device=device, dtype=torch.float32, non_blocking=nb),
+        spatial=torch.stack([s.spatial for s in step_inputs], dim=1).to(device=device, dtype=torch.float32, non_blocking=nb),
+        entities=torch.stack([s.entities for s in step_inputs], dim=1).to(device=device, dtype=torch.float32, non_blocking=nb),
+        entity_xy=torch.stack([s.entity_xy for s in step_inputs], dim=1).to(device=device, dtype=torch.float32, non_blocking=nb),
+        entity_mask=torch.stack([s.entity_mask for s in step_inputs], dim=1).to(device, non_blocking=nb),
+        self_race=torch.stack([s.self_race for s in step_inputs], dim=1).to(device, non_blocking=nb),
+        opp_race=torch.stack([s.opp_race for s in step_inputs], dim=1).to(device, non_blocking=nb),
         masks=masks,
         privileged_state=(
-            torch.stack([s.privileged_state for s in step_inputs], dim=1).to(device)
+            torch.stack([s.privileged_state for s in step_inputs], dim=1).to(device=device, dtype=torch.float32, non_blocking=nb)
             if step_inputs[0].privileged_state is not None
             else None
         ),
@@ -853,6 +880,11 @@ def main() -> None:
         crash_resets_win = 0
         army_sum_win, killed_sum_win = 0.0, 0.0
         _export_league_snapshot(start_update, total_games_done)
+        opp_exec = (
+            concurrent.futures.ThreadPoolExecutor(max_workers=1)
+            if opp_device != device
+            else None
+        )
 
         for update in range(start_update + 1, args.max_updates + 1):
             in_critic_warmup = update <= args.critic_warmup_updates
@@ -881,12 +913,20 @@ def main() -> None:
             if update % max(1, args.selfplay_sync_interval) == 0:
                 opp_bank.sync_self_latest(model)
 
-            # 1. Collect rollout chunk of length T with real 1v1 Self-Play + Bot stepping & live Critic/MoE telemetry
+            # 1. Collect rollout chunk of length T with real 1v1 Self-Play + Bot stepping & dual-GPU concurrent inference
             model.eval()
             step_inputs, act_list, beh_lps, rew_list, done_list = [], [], [], [], []
             with torch.no_grad():
                 for _ in range(args.unroll_length):
-                    step_in = collate_observations(obs1_list, device=device)
+                    # Overlap P2 Opponent Bank inference (GPU 1) concurrently with P1 Main Actor (GPU 0)!
+                    opp_fut = (
+                        opp_exec.submit(opp_bank.act_for_selfplay_envs, obs2_list, env_opp_keys, opp_caches)
+                        if opp_exec is not None
+                        else None
+                    )
+                    # Single fp16 CPU collate reused for both GPU transfer & rollout buffer (saves 2x CPU stack + 2x RAM)
+                    step_cpu = collate_observations(obs1_list, device="cpu", dtype=torch.float16)
+                    step_in = _step_input_to_device(step_cpu, device)
                     with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
                         res = model.act(step_in, kv_cache=kv_cache)
                     kv_cache = res.kv_cache.detach_() if res.kv_cache is not None else None
@@ -907,11 +947,14 @@ def main() -> None:
                     ]
 
                     acts_p1 = _action_sample_to_dicts(res.policy.actions)
-                    acts_p2, opp_caches = opp_bank.act_for_selfplay_envs(obs2_list, env_opp_keys, opp_caches)
+                    if opp_fut is not None:
+                        acts_p2, opp_caches = opp_fut.result()
+                    else:
+                        acts_p2, opp_caches = opp_bank.act_for_selfplay_envs(obs2_list, env_opp_keys, opp_caches)
 
                     next_obs1, next_obs2, rewards, dones, infos = pool.step(acts_p1, acts_p2, step_metas=step_metas)
 
-                    step_inputs.append(collate_observations(obs1_list, device="cpu"))
+                    step_inputs.append(step_cpu)
                     act_list.append(res.policy.actions)
                     beh_lps.append(res.policy.total_log_prob.detach())
                     rew_list.append(rewards)
@@ -1260,6 +1303,8 @@ def main() -> None:
         )
         raise
     finally:
+        if "opp_exec" in locals() and opp_exec is not None:
+            opp_exec.shutdown(wait=False)
         pool.close()
         sys.stdout.flush()
         sys.stderr.flush()

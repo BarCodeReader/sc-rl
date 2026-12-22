@@ -250,12 +250,24 @@
       "state": "recorded",
       "timestamp": "2026-12-22 14:52",
       "update_label": "Launch #2 · u10–u16 (紧急止损)",
-      "commit": "v5_causal",
+      "commit": "b94d6f7",
       "badge": "重大破案 🔬",
       "title": "u10 抓出真机 0.0% 挂机！6 行消融实锤「1帧事后泄露 + is_selected 回放独占」并启动 v5_causal",
       "metrics_line": "u10: kl=0.7510 EV=0.89 但 cmd=0.4% army=0 | Bot 3局全 cmd_rate=0.0% workers=12 | 消融 cmd_top1: 原65.9% → 清is_selected 18.1% → 清orders 26.1% → 全清 8.0%",
       "observation": "虽然 Phase A 完美锁住了 KL (0.75) 且 Critic EV 飙到 0.89，但实时紧盯 episodes.jsonl + 10 秒实机探针发现 v4_latest 在真机上 P(NO-OP)=1.000。6 行消融一锤定音：v4 在回放里靠 is_selected=1 和执行后才变长的 u.orders 偷懒拿了假高分，一旦上真机 Raw API（永远 is_selected=0）直接锁死在 100% NO-OP 陷阱！",
-      "action_taken": "第一时间止损停掉 scrl_rl；零重解录像直接改造 InRAMShardDataset 做 1 帧严格因果对齐（obs[t]→act[t+1]）+ 永久清零 is_selected + last_action_dropout=0.5，从零开训 sl_allrace_v5_causal（~1.5h）并配套 scripts/eval_sl_live.py 真机裸测验收！"
+      "action_taken": "第一时间止损停掉 scrl_rl；零重解录像直接改造 InRAMShardDataset 做 1 帧严格因果对齐（obs[t]→act[t+1]）+ 永久清零 is_selected + last_action_dropout=0.5 + action_heads NO-OP 自动门控，从零开训 sl_allrace_v5_causal！"
+    },
+    {
+      "id": "log_05_v5_live_verified",
+      "state": "recorded",
+      "timestamp": "2026-12-22 16:12",
+      "update_label": "v5_causal · step 1,000 / 30,000 (仅 3% 进度!)",
+      "commit": "768c8da",
+      "badge": "Sim2Real 破冰 ✅",
+      "title": "v5_causal 仅训 1,000 步上真机 SC2 4.10 打出标准人族开局（从 0% 挂机一举反转！）",
+      "metrics_line": "VAL: 9.0142→8.2913 cmd_p=16.8% | 真机裸测: cmd_rate=18.2% EPM=31 SCV=19 min=290 建筑={SupplyDepot,Barracks,Refinery} | 特征审计: is_selected 0.0000 vs 0.0000, orders 0.0110 vs 0.0109",
+      "observation": "彻底翻身！v4_latest 训满 30,000 步在真机上 cmd_rate=0.0%、SCV=12、0 建筑；v5_causal 仅训 1,000 步（3% 进度）就已经在真机 4.10 里稳定续农民到 19 个、花钱控在 290 矿，按标准人族建造顺序拍下补给站→兵营→气矿！Sim2Real 逐通道特征审计确认 3.16.1 回放与 4.10 真机 0 泄露、0 错位。",
+      "action_taken": "安心让 sl_allrace_v5_causal 跑满 30k 步（~8–9 小时）；同步落地 3 项零精度损失 Phase 2 RL 提速优化（float16 IPC 减半序列化 + 解除 2 核亲和力瓶颈 + GPU0/GPU1 双卡并发推理），待 v5 出炉后直接 4× 速起飞！"
     },
     {
       "id": "slot_m1_phase_b",

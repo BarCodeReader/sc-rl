@@ -443,11 +443,12 @@ class RawSC2Extractor:
             own_unit_counts=own_unit_counts,
         )
 
+        # Keep float16 native precision (100% identical to SL shards) to halve mp.Pipe IPC overhead
         raw_obs = RawObservation(
-            scalar=step_dict["scalar"].astype(np.float32),
-            spatial=step_dict["spatial"].astype(np.float32),
-            entities=step_dict["entities"].astype(np.float32),
-            entity_xy=step_dict["entity_xy"].astype(np.float32),
+            scalar=step_dict["scalar"],
+            spatial=step_dict["spatial"],
+            entities=step_dict["entities"],
+            entity_xy=step_dict["entity_xy"],
             entity_mask=step_dict["entity_mask"],
             self_race=int(self.self_race),
             opp_race=int(self.opp_race),
@@ -455,7 +456,7 @@ class RawSC2Extractor:
             selected_units_mask=step_dict["selected_units_mask"],
             target_unit_mask=step_dict["target_unit_mask"],
             target_xy_coarse_mask=step_dict["target_xy_coarse_mask"],
-            privileged_state=step_dict["privileged_state"].astype(np.float32),
+            privileged_state=step_dict["privileged_state"],
         )
         return raw_obs, ctx
 

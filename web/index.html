@@ -4294,6 +4294,148 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         </div>
       </div>
 
+      <!-- 07B-1.5: Deep Dive into Self-Play Beauty: Dual-Side Concurrent Inference, Single-Side Update & Tensor Pipeline -->
+      <div class="panel" style="margin-bottom:18px" id="rl-selfplay-mechanics">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div style="font-weight:900;font-size:16px;color:#f8fafc">♾️ 07B-1.5 · 深入理解 Self-Play 的机制与优美：左右互搏两套轨迹怎么算？双卡如何并发推理？数据怎么喂进网络？</div>
+          <span style="font-size:11.5px;color:#c084fc;font-family:ui-monospace,monospace">GPU0 Main Actor ∥ GPU1 Opponent Bank · 100% 零静态天花板</span>
+        </div>
+
+        <p class="dd-prose" style="margin-top:0;margin-bottom:14px">
+          很多人第一次听「Self-Play（自我博弈）」容易停留在抽象概念上：<b>“自己跟自己打，那到底同时跑几个模型？两边都会产生数据，训练的时候是两边一起学还是只学一边？这些实时对战的数据是怎么塞进神经网络做反向传播的？”</b> 下面我们完全摊开 [<code>algos/rl_league_train.py</code>] 与 [<code>envs/sc2_worker_pool.py</code>] 的真实运行闭环，把 Self-Play 最精妙的工程与博弈美学讲透：
+        </p>
+
+        <!-- SVG: Dual-Side Concurrent Inference & Single-Side Gradient Update Architecture -->
+        <div class="dd-svg-frame" style="margin-bottom:16px">
+          <svg viewBox="0 0 1120 390" width="1120" height="390" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="spSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
+              <marker id="spGrn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#4ade80"/></marker>
+              <marker id="spRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#f87171"/></marker>
+              <marker id="spPur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#c084fc"/></marker>
+              <marker id="spAmb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#fbbf24"/></marker>
+            </defs>
+
+            <text x="18" y="22" fill="#e9d5ff" font-size="13" font-weight="900" font-family="ui-monospace, monospace">Figure 7B-2 · Self-Play 单步双卡并发推理 × 仅 P1 轨迹入队更新 × 周期权重回流闭环</text>
+
+            <!-- Left: Live 1v1 LAN Match (2 SC2 processes) -->
+            <rect x="18" y="40" width="268" height="224" rx="12" fill="#081122" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="152" y="62" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="900">1. 真 1v1 LAN 联机对局 (×36 桌)</text>
+            <rect x="32" y="76" width="240" height="72" rx="9" fill="rgba(56,189,248,0.12)" stroke="#38bdf8"/>
+            <text x="152" y="96" text-anchor="middle" fill="#bae6fd" font-size="11.5" font-weight="800">🔵 SC2_x64 #1（Player 1 视角）</text>
+            <text x="152" y="114" text-anchor="middle" fill="#cbd5e1" font-size="10">仅可见 P1 战争迷雾 → 抽 obs1 (fp16)</text>
+            <text x="152" y="132" text-anchor="middle" fill="#86efac" font-size="10">执行 acts_p1 · 产 reward / done / priv</text>
+
+            <text x="152" y="166" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="900">⚔️ Localhost 隔离端口实时对战 ⚔️</text>
+
+            <rect x="32" y="178" width="240" height="72" rx="9" fill="rgba(248,113,113,0.12)" stroke="#f87171"/>
+            <text x="152" y="198" text-anchor="middle" fill="#fecaca" font-size="11.5" font-weight="800">🔴 SC2_x64 #2（Player 2 视角）</text>
+            <text x="152" y="216" text-anchor="middle" fill="#cbd5e1" font-size="10">仅可见 P2 战争迷雾 → 抽 obs2 (fp16)</text>
+            <text x="152" y="234" text-anchor="middle" fill="#fca5a5" font-size="10">执行 acts_p2 · 驱动真实对手博弈</text>
+
+            <!-- Arrows from SC2 to Dual GPUs -->
+            <path d="M 286 112 L 332 112" stroke="#38bdf8" stroke-width="2" marker-end="url(#spSky)"/>
+            <text x="309" y="104" text-anchor="middle" fill="#7dd3fc" font-size="9.5" font-weight="800">obs1</text>
+            <path d="M 286 214 L 332 214" stroke="#f87171" stroke-width="2" marker-end="url(#spRed)"/>
+            <text x="309" y="206" text-anchor="middle" fill="#fca5a5" font-size="9.5" font-weight="800">obs2</text>
+
+            <!-- Middle: Dual-GPU Concurrent Inference -->
+            <rect x="336" y="40" width="320" height="106" rx="12" fill="#0b1d2e" stroke="#4ade80" stroke-width="1.8"/>
+            <text x="496" y="62" text-anchor="middle" fill="#86efac" font-size="12" font-weight="900">2A. GPU 0 · Main Actor π_θ（可训练主将）</text>
+            <text x="496" y="82" text-anchor="middle" fill="#e2e8f0" font-size="10.5">48 路 obs1 一次合批 + kv_cache_p1 (48 槽)</text>
+            <text x="496" y="100" text-anchor="middle" fill="#7dd3fc" font-size="10" font-family="ui-monospace, monospace">→ acts_p1 + log μ(a|s) + Critic win_prob</text>
+            <text x="496" y="120" text-anchor="middle" fill="#fde047" font-size="10" font-weight="800">✅ P1 全量轨迹写入 Rollout Buffer 用于梯度更新！</text>
+            <text x="496" y="136" text-anchor="middle" fill="#94a3b8" font-size="9.5">含 36 路 Self-Play + 12 路 Built-in AI 锚点</text>
+
+            <text x="496" y="162" text-anchor="middle" fill="#c084fc" font-size="10.5" font-weight="900">⚡ ThreadPool 双卡真正并发推理（GPU0 ∥ GPU1 零互等）⚡</text>
+
+            <rect x="336" y="172" width="320" height="92" rx="12" fill="#1d0f18" stroke="#f87171" stroke-width="1.6"/>
+            <text x="496" y="194" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="900">2B. GPU 1 · Opponent Bank π_opp（冻结陪练库）</text>
+            <text x="496" y="213" text-anchor="middle" fill="#e2e8f0" font-size="10.5">36 路 obs2 按对手快照分组向量化合批（左补零 KV）</text>
+            <text x="496" y="231" text-anchor="middle" fill="#cbd5e1" font-size="10">35% 最新镜像 (self_latest) · 65% PFSP 历史难敌池</text>
+            <text x="496" y="250" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="800">🚫 P2 仅做 no_grad 推理，不反向传播！</text>
+
+            <!-- Return action arrows back to SC2 -->
+            <path d="M 336 128 L 286 128" stroke="#4ade80" stroke-width="1.8" stroke-dasharray="4,2" marker-end="url(#spGrn)"/>
+            <path d="M 336 232 L 286 232" stroke="#f87171" stroke-width="1.8" stroke-dasharray="4,2" marker-end="url(#spRed)"/>
+
+            <!-- Right: Rollout Buffer -> Learner Update -->
+            <path d="M 656 93 L 702 93" stroke="#4ade80" stroke-width="2.2" marker-end="url(#spGrn)"/>
+            <text x="679" y="84" text-anchor="middle" fill="#86efac" font-size="9" font-weight="800">×64步</text>
+
+            <rect x="706" y="40" width="396" height="224" rx="12" fill="#071021" stroke="#c084fc" stroke-width="1.8"/>
+            <text x="904" y="62" text-anchor="middle" fill="#e9d5ff" font-size="12" font-weight="900">3. GPU 0 · 打包 (B=48, T=64) 并行序列更新 θ</text>
+
+            <rect x="722" y="76" width="364" height="62" rx="8" fill="#0f172a" stroke="#38bdf8"/>
+            <text x="904" y="95" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="800">Rollout Tensor（单次更新 = 48 × 64 = 3,072 帧）</text>
+            <text x="904" y="112" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="ui-monospace, monospace">scalar(48,64,128) · spatial(48,64,24,64,64) · entities(48,64,256,64)</text>
+            <text x="904" y="128" text-anchor="middle" fill="#fde047" font-size="9.5" font-family="ui-monospace, monospace">actions(48,64) · log μ(48,64) · rew(48,64) · done(48,64) · boot_V(48)</text>
+
+            <rect x="722" y="148" width="364" height="102" rx="8" fill="#130d20" stroke="#c084fc"/>
+            <text x="904" y="167" text-anchor="middle" fill="#e9d5ff" font-size="10.5" font-weight="800">严格 FP32 联合损失 + 永久冻结 SL 锚点护航</text>
+            <text x="904" y="186" text-anchor="middle" fill="#86efac" font-size="10" font-family="ui-monospace, monospace">model.forward_sequence(seq, act) → log π_θ, V_φ, H</text>
+            <text x="904" y="204" text-anchor="middle" fill="#7dd3fc" font-size="10" font-family="ui-monospace, monospace">sl_anchor.forward_sequence(seq, act) → log π_SL (no_grad)</text>
+            <text x="904" y="222" text-anchor="middle" fill="#fde047" font-size="10" font-family="ui-monospace, monospace">L = V-Trace + UPGO + 0.5·TD(λ) + 0.08·KL_k3 - 0.005·H + MoE</text>
+            <text x="904" y="240" text-anchor="middle" fill="#cbd5e1" font-size="9.5">注：NO-OP 帧 (a_type==0) 参数头自动归零，算完梯度即释放 Buffer！</text>
+
+            <!-- Bottom Feedback Loop: Sync θ -> GPU1 Opponent Bank -->
+            <path d="M 904 264 L 904 336 L 496 336 L 496 264" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="6,3" fill="none" marker-end="url(#spAmb)"/>
+            <rect x="468" y="314" width="464" height="44" rx="10" fill="#181209" stroke="#fbbf24" stroke-width="1.4"/>
+            <text x="700" y="333" text-anchor="middle" fill="#fde047" font-size="11.5" font-weight="900">🔄 自举军备竞赛闭环（Auto-Curriculum 进化引擎）</text>
+            <text x="700" y="350" text-anchor="middle" fill="#cbd5e1" font-size="10">每 25 步同步最新 θ → GPU1 self_latest | 每 250 步冻结历史快照入 PFSP 对手池（永不遗忘旧打法！）</text>
+
+            <!-- Bottom Left Note: P2's 3 hidden values -->
+            <rect x="18" y="284" width="418" height="90" rx="10" fill="rgba(15,23,42,0.85)" stroke="rgba(148,163,184,0.3)"/>
+            <text x="34" y="305" fill="#7dd3fc" font-size="11.5" font-weight="800">💡 为什么 P2 的轨迹不白跑？（三大核心价值）</text>
+            <text x="34" y="324" fill="#cbd5e1" font-size="10.5">① 充当永不停歇的动态陪练：你的每个新漏洞都会被 P2 放大惩罚；</text>
+            <text x="34" y="343" fill="#cbd5e1" font-size="10.5">② 驱动 2D「上帝双视角」回放：同时绘制 P1/P2 全图部队与经济曲线；</text>
+            <text x="34" y="362" fill="#cbd5e1" font-size="10.5">③ 为红军 Exploiter 预留独立挂载口：未来可给特定 P2 挂独立 Learner。</text>
+          </svg>
+          <div class="dd-svg-caption"><b>Figure 7B-2</b>：SC-RL 真实 Self-Play 单步双卡并发推理、P1 单边无偏更新与 PFSP 对手库周期同步的完整张量级闭环。</div>
+        </div>
+
+        <!-- 4 Deep Q&A Cards covering every detail the user asked -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:12px">
+          <div style="padding:14px 16px;border-radius:12px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.3)">
+            <div style="font-weight:800;font-size:14px;color:#7dd3fc;margin-bottom:6px">① 两边都在对战，训练时用哪边轨迹更新？为什么不两边都用？</div>
+            <p style="font-size:12.5px;line-height:1.7;color:#cbd5e1;margin:0">
+              <b>我们严格只用 P1（Main Actor）的轨迹来算梯度更新主将 $\theta$，P2 仅做无梯度推理！</b> 原因非常深刻：<br>
+              • <b>P2 多数时候不是“现在的自己”</b>：65% 的对局里 P2 是从 PFSP 对手池抽出的<b>历史旧快照</b>（比如 `sl_init`、`u1000`），它的动作由旧策略 $\pi_{\text{old}}$ 生成；若把旧策略的轨迹强行喂给主将更新，会造成严重离策略偏移（重要性采样比 $\rho_t = \pi_\theta / \pi_{\text{old}}$ 失真），甚至把已经被淘汰的旧毛病学回来；<br>
+              • <b>保证胜率统计与梯度绝对干净</b>：35% 打最新镜像时双方严格零和（P1 赢 `+1` / P2 输 `-1`），固定以 P1 为训练视角，能让 PFSP 3×3 胜率矩阵、Elo 评分和 KL-to-SL 正则项保持 100% 无偏。
+            </p>
+          </div>
+
+          <div style="padding:14px 16px;border-radius:12px;background:rgba(15,23,42,0.75);border:1px solid rgba(74,222,128,0.3)">
+            <div style="font-weight:800;font-size:14px;color:#86efac;margin-bottom:6px">② 我们是在同时推理两边的模型吗？两张卡怎么配合不打架？</div>
+            <p style="font-size:12.5px;line-height:1.7;color:#cbd5e1;margin:0">
+              <b>是的！每走 1 步（游戏 0.357 秒），P1 和 P2 都在独立战争迷雾下同步推理，并且物理拆在两张 H100 上并发跑：</b><br>
+              • <b>GPU 0（Main Actor）</b>：把 48 路 `obs1` 合成一个 Batch（48），带着 48 槽 `kv_cache_p1` 一步前向算出 `acts_p1` + 行为概率 $\log \mu$ + 实时 Critic 胜率；<br>
+              • <b>GPU 1（Opponent Policy Bank，多线程同步并发）</b>：把 36 路 Self-Play 的 `obs2` 按对手 ID 分组（如 `self_latest` 一组、`snap_u500` 一组），对不同长度的历史 KV-Cache 自动左补零实现 100% 向量化合批推理，零拷贝互不阻塞；<br>
+              • 双方动作分别翻译回两套 SC2 Raw Command，同步驱动两个无头 `SC2_x64` 往前走 8 帧！
+            </p>
+          </div>
+
+          <div style="padding:14px 16px;border-radius:12px;background:rgba(15,23,42,0.75);border:1px solid rgba(192,132,252,0.32)">
+            <div style="font-weight:800;font-size:14px;color:#e9d5ff;margin-bottom:6px">③ Self-Play 的数据具体怎么拼成 Tensor 喂进模型更新？</div>
+            <p style="font-size:12.5px;line-height:1.7;color:#cbd5e1;margin:0">
+              每一步采样完，P1 的 `obs1` 直接以与 SL 完全一致的 **`float16`** 缓存在 CPU 列表（零损且省一半内存/管道带宽），连采 <b>64 步</b>后在时间维 `dim=1` 叠成一个大张量送进 GPU 0：<br>
+              • <b>输入序列 `seq`</b>：`scalar(48,64,128)`、`spatial(48,64,24,64,64)`、`entities(48,64,256,64)`、合法掩码 `masks`、特权态 `priv(48,64,128)`；<br>
+              • <b>监督锚点</b>：采样当下真实执行的 `act(48,64)`、采样概率 `beh_lp(48,64)`、即时奖 `rew(48,64)`、终局标志 `done(48,64)` 与末帧估值 `boot_val(48)`；<br>
+              • <b>一次并行前向</b>：调用 `model.forward_sequence(seq, given_actions=act)` 同时算完 64 帧的 $\log \pi_\theta$ 和 $V_\phi$，再过一遍冻结 `sl_anchor` 算 $\log \pi_{\text{SL}}$ → 严格 FP32 算完 V-Trace + UPGO + Critic + KL 反向传播 → **用完立刻释放 Buffer，开启下 64 步！**
+            </p>
+          </div>
+
+          <div style="padding:14px 16px;border-radius:12px;background:rgba(15,23,42,0.75);border:1px solid rgba(251,191,36,0.32)">
+            <div style="font-weight:800;font-size:14px;color:#fde047;margin-bottom:6px">④ 为什么说 Self-Play + PFSP 是强化学习最“优美”的范式？</div>
+            <p style="font-size:12.5px;line-height:1.7;color:#cbd5e1;margin:0">
+              • <b>打破人类天花板</b>：纯监督学习（SL）再努力也只能逼近录像里的人类平均水平；而 Self-Play 的奖励函数只有最纯粹的<b>「赢下星际争霸」</b>，不受人类思维定式束缚；<br>
+              • <b>天然的自动课程（Auto-Curriculum）</b>：打固定电脑 AI，学会一招逃课（比如无脑地堡 Rush）就会永远停滞；而 Self-Play 里<b>对手就是变强后的你自己</b>——你刚学会一波流，25 步后对面的 `self_latest` 就会拿同样的一波流反打你、逼你学会侦察和防守；你刚学会纯防御，PFSP 池里的历史多矿运营流又会用经济碾压你；<br>
+              • <b>永不遗忘的螺旋上升</b>：配合 PFSP 对“胜率 50% 或克制自己”的历史版本重点加权，整个联盟就像生物协同进化，<b>永远有刚好比你强半个身位的题可做，直到涌现出超越人类的宏观大局观与微操极限！</b>
+            </p>
+          </div>
+        </div>
+      </div>
+
       <!-- 07B-2: AlphaStar 3-Phase Warmup Schedule -->
       <div class="panel" style="margin-bottom:18px">
         <div style="font-weight:900;font-size:15.5px;color:#f8fafc;margin-bottom:12px">🛡️ 07B-2 · AlphaStar 三阶段热启动护栏（为何能彻底杜绝 3 步 KL 爆炸）</div>
@@ -4498,7 +4640,7 @@ bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
   </main>
   </div>
 
-  <script src="report_data.js?v=20261222_rl_journal"></script>
+  <script src="report_data.js?v=20261222_selfplay_deep"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};
