@@ -818,6 +818,14 @@
       z-index: 10;
       min-width: 165px;
     }
+    .bt-autopsy-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      align-items: stretch;
+    }
+    @media (max-width: 820px) { .bt-autopsy-grid { grid-template-columns: 1fr; } }
+    .bt-autopsy-full { grid-column: 1 / -1; }
     .dual-grid {
       display: grid;
       grid-template-columns: 1fr;
@@ -4009,9 +4017,9 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
           <div style="display:flex;flex-direction:column;gap:18px">
             <div>
               <div style="position:relative">
-                <canvas id="btMapCanvas" width="1100" height="560" style="display:block;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,0.35);background:#030712;cursor:grab"></canvas>
-                <div id="btMapHud" style="position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;pointer-events:none;font-size:12px;font-family:ui-monospace,monospace"></div>
-                <div id="btUnitTip" style="display:none;position:absolute;pointer-events:none;padding:4px 8px;border-radius:7px;background:rgba(2,6,23,0.92);border:1px solid rgba(56,189,248,0.55);color:#f8fafc;font-size:11px;font-family:ui-monospace,monospace;white-space:nowrap"></div>
+                <canvas id="btMapCanvas" width="1100" height="680" style="display:block;width:100%;border-radius:14px;border:1px solid rgba(56,189,248,0.42);background:#030712;cursor:grab;box-shadow:0 12px 36px rgba(2,6,23,0.65)"></canvas>
+                <div id="btMapHud" style="position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;pointer-events:none;font-size:12.5px;font-family:ui-monospace,monospace"></div>
+                <div id="btUnitTip" style="display:none;position:absolute;pointer-events:none;padding:5px 9px;border-radius:7px;background:rgba(2,6,23,0.94);border:1px solid rgba(56,189,248,0.6);color:#f8fafc;font-size:11.5px;font-family:ui-monospace,monospace;white-space:nowrap"></div>
               </div>
 
               <!-- Video-Player Transport Controls -->
@@ -4041,8 +4049,8 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               </div>
             </div>
 
-            <!-- Bottom Full-Width Decision Autopsy Panel -->
-            <div id="btAutopsyPanel" style="display:flex;flex-direction:column;gap:12px"></div>
+            <!-- Bottom 2-per-Row Decision Comparison Grid -->
+            <div id="btAutopsyPanel" class="bt-autopsy-grid"></div>
           </div>
         </div>
       </div>
@@ -8793,7 +8801,7 @@ actions:
           const ctx = btMapCanvas.getContext("2d");
           const dpr = window.devicePixelRatio || 1;
           const rect = btMapCanvas.getBoundingClientRect();
-          const W = Math.max(360, rect.width || 960), H = 560;
+          const W = Math.max(360, rect.width || 960), H = 680;
           btMapCanvas.width = W * dpr; btMapCanvas.height = H * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, W, H);
@@ -8802,7 +8810,7 @@ actions:
           const zBadge = document.getElementById("btMapZoomBadge");
           if (zBadge) zBadge.textContent = mapZoom.toFixed(1) + "×";
 
-          const pad = 28;
+          const pad = 22;
           const side = Math.min(W - pad * 2, H - pad * 2);
           const ox = (W - side) / 2, oy = (H - side) / 2;
           const toPx = (nx, ny) => [
@@ -8839,27 +8847,27 @@ actions:
           });
           (f.enemy || []).forEach(([x, y, hp, fly]) => {
             const [px, py] = toPx(x, y);
-            const r = Math.max(4, 4.6 * Math.sqrt(mapZoom));
+            const r = Math.max(5.2, 6.0 * Math.sqrt(mapZoom));
             ctx.fillStyle = fly ? "#fb7185" : "#ef4444";
             ctx.beginPath();
             ctx.moveTo(px, py - r); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r, py);
             ctx.closePath(); ctx.fill();
             if (hp < 0.99) {
               ctx.strokeStyle = hp > 0.5 ? "#fbbf24" : "#fca5a5";
-              ctx.lineWidth = 1.3; ctx.stroke();
+              ctx.lineWidth = 1.5; ctx.stroke();
             }
           });
           (f.own || []).forEach(([x, y, hp, fly, sel]) => {
             const [px, py] = toPx(x, y);
-            const r = Math.max(4, 4.6 * Math.sqrt(mapZoom));
+            const r = Math.max(5.2, 6.0 * Math.sqrt(mapZoom));
             ctx.fillStyle = sel ? "#38bdf8" : "#10b981";
             if (fly) {
               ctx.beginPath(); ctx.moveTo(px, py - r - 1); ctx.lineTo(px + r, py + r); ctx.lineTo(px - r, py + r); ctx.closePath(); ctx.fill();
             } else {
               ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
             }
-            ctx.strokeStyle = hp > 0.65 ? "rgba(134,239,172,0.8)" : (hp > 0.35 ? "#fbbf24" : "#ef4444");
-            ctx.lineWidth = 1.4; ctx.stroke();
+            ctx.strokeStyle = hp > 0.65 ? "rgba(134,239,172,0.85)" : (hp > 0.35 ? "#fbbf24" : "#ef4444");
+            ctx.lineWidth = 1.6; ctx.stroke();
           });
 
           const showGT = document.getElementById("btShowGT")?.checked ?? true;
@@ -8998,15 +9006,27 @@ actions:
             }
           }
 
+          const h = f.hud || {};
           btAutopsyPanel.innerHTML = `
-            <div style="padding:10px 13px;border-radius:11px;border:1px solid rgba(251,191,36,0.45);background:rgba(251,191,36,0.08);font-size:12px">
-              <b style="color:#fde68a">🟡 人类选手真实指令（Ground Truth · 第 ${activeFrameIdx + 1}/${frs.length} 帧）</b><br>
-              <span style="color:#f8fafc;font-weight:700">${gt.action_category}</span> · 选中单位数: <b>${(gt.selected_coords || []).length}</b> · 目标落点: <code>(${gt.target_xy ? gt.target_xy[0].toFixed(2) : "-"}, ${gt.target_xy ? gt.target_xy[1].toFixed(2) : "-"})</code>
+            <div style="padding:12px 14px;border-radius:11px;border:1px solid rgba(251,191,36,0.5);background:rgba(251,191,36,0.08);font-size:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                <b style="color:#fde68a;font-size:13px">🟡 人类选手真实指令（Ground Truth）</b>
+                <span class="placeholder-tag" style="background:rgba(251,191,36,0.18);border-color:rgba(251,191,36,0.5);color:#fde68a">第 ${activeFrameIdx + 1}/${frs.length} 帧</span>
+              </div>
+              <div style="padding:7px 10px;border-radius:8px;background:rgba(2,6,23,0.62);color:#f8fafc;font-weight:800;font-size:13px">${gt.action_category || "—"}</div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;font-size:11px;font-family:ui-monospace,monospace">
+                <div style="padding:5px 7px;border-radius:7px;background:rgba(2,6,23,0.65)">动作编号<br><b style="font-size:12.5px;color:#fde68a">#${gt.action_id ?? 0}</b></div>
+                <div style="padding:5px 7px;border-radius:7px;background:rgba(2,6,23,0.65)">选中单位数<br><b style="font-size:12.5px;color:#7dd3fc">${(gt.selected_coords || []).length} 个</b></div>
+                <div style="padding:5px 7px;border-radius:7px;background:rgba(2,6,23,0.65)">目标落点<br><b style="font-size:12.5px;color:#86efac">(${gt.target_xy ? gt.target_xy[0].toFixed(2) : "-"}, ${gt.target_xy ? gt.target_xy[1].toFixed(2) : "-"})</b></div>
+              </div>
+              <div style="font-size:11px;color:var(--text-dim);font-family:ui-monospace,monospace">
+                ⏱ ${h.clock || "--:--"} (${h.phase || ""}) · ${h.matchup || ""} · 💎${h.minerals ?? 0} / 🧪${h.vespene ?? 0} · 👥${h.food_used ?? 0}/${h.food_cap ?? 0}
+              </div>
             </div>
             ${p4l ? renderModelBox(`🔵 ${v4LKey} 🏆（30k 盲测总冠军）`, "#38bdf8", p4l) : ""}
             ${renderModelBox(`🟢 ${v4Key}（9.75k 最优校准）`, "#22c55e", p4)}
             ${p3 && p3 !== p4 ? renderModelBox(`🔴 ${v3Key}（6k 基线）`, "#f87171", p3) : ""}
-            ${verdict ? `<div class="dd-callout" style="margin:0;font-size:12px;line-height:1.6">${verdict}</div>` : ""}
+            ${verdict ? `<div class="dd-callout bt-autopsy-full" style="margin:0;font-size:12.5px;line-height:1.65">${verdict}</div>` : ""}
           `;
         }
 
