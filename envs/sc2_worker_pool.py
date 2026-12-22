@@ -96,6 +96,31 @@ class WorkerConfig:
     seed: int = 42
 
 
+def _ensure_absl_flags_parsed() -> None:
+    """pysc2 accesses absl.flags.FLAGS inside run_configs.get(); parse once per spawned worker."""
+    try:
+        from absl import flags
+
+        if not flags.FLAGS.is_parsed():
+            flags.FLAGS(["sc2_worker"])
+    except Exception:
+        pass
+
+
+def _pick_lan_ports(base_port: int, worker_id: int) -> tuple[int, int, int, int, int, int, int]:
+    """Allocates 7 free localhost ports for 2-player SC2 LAN Self-Play (shared, server×2, client1×2, client2×2)."""
+    try:
+        import portpicker  # type: ignore[import-not-found]
+
+        ports = [int(portpicker.pick_unused_port()) for _ in range(7)]
+        if len(set(ports)) == 7:
+            return tuple(ports)  # type: ignore[return-value]
+    except Exception:
+        pass
+    p = base_port + worker_id * 10
+    return (p, p + 1, p + 2, p + 3, p + 4, p + 5, p + 6)
+
+
 def _norm_map_key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
@@ -562,8 +587,9 @@ class _PySC2BotInstance:
                 f"Ensure SC2PATH is set and Maps/*.SC2Map exist."
             )
         os.environ["SC2PATH"] = str(self.sc2_root)
+        _ensure_absl_flags_parsed()
         self._run_cfg = run_configs.get()
-        self._proc = self._run_cfg.start(want_rgb=False, port=wcfg.base_port + worker_id * 4)
+        self._proc = self._run_cfg.start(want_rgb=False)
         self._ctrl = self._proc.controller
         self._iface = _build_interface_options(cfg)
         self._catalog = SC2AbilityCatalog()
@@ -597,7 +623,7 @@ class _PySC2BotInstance:
             self._map_bytes_cache[mp_key] = map_path.read_bytes()
 
         create = sc_pb.RequestCreateGame(
-            local_map=sc_pb.LocalMap(map_path=str(map_path), map_data=self._map_bytes_cache[mp_key]),
+            local_map=sc_pb.LocalMap(map_path=map_path.name, map_data=self._map_bytes_cache[mp_key]),
             realtime=False,
         )
         create.player_setup.add(type=sc_pb.Participant)
@@ -733,21 +759,21 @@ class _PySC2SelfPlayInstance:
                 f"Cannot launch SC2 Self-Play worker: sc2_root={self.sc2_root}, maps={len(self.map_paths)}."
             )
         os.environ["SC2PATH"] = str(self.sc2_root)
+        _ensure_absl_flags_parsed()
         self._run_cfg = run_configs.get()
-        # Reserve 10 isolated localhost ports per self-play worker (2 SC2 procs + 6 LAN game ports)
-        pbase = wcfg.base_port + worker_id * 10
-        self._port_p1 = pbase
-        self._port_p2 = pbase + 1
-        self._server_game_port = pbase + 2
-        self._server_base_port = pbase + 3
-        self._c1_game_port = pbase + 4
-        self._c1_base_port = pbase + 5
-        self._c2_game_port = pbase + 6
-        self._c2_base_port = pbase + 7
+        (
+            self._shared_port,
+            self._server_game_port,
+            self._server_base_port,
+            self._c1_game_port,
+            self._c1_base_port,
+            self._c2_game_port,
+            self._c2_base_port,
+        ) = _pick_lan_ports(wcfg.base_port, worker_id)
 
         self._pool = concurrent.futures.ThreadPoolExecutor(max_workers=2)
-        f1 = self._pool.submit(self._run_cfg.start, want_rgb=False, port=self._port_p1)
-        f2 = self._pool.submit(self._run_cfg.start, want_rgb=False, port=self._port_p2)
+        f1 = self._pool.submit(self._run_cfg.start, want_rgb=False)
+        f2 = self._pool.submit(self._run_cfg.start, want_rgb=False)
         self._proc1 = f1.result()
         self._proc2 = f2.result()
         self._ctrl1 = self._proc1.controller
@@ -787,7 +813,7 @@ class _PySC2SelfPlayInstance:
             self._map_bytes_cache[mp_key] = map_path.read_bytes()
 
         create = sc_pb.RequestCreateGame(
-            local_map=sc_pb.LocalMap(map_path=str(map_path), map_data=self._map_bytes_cache[mp_key]),
+            local_map=sc_pb.LocalMap(map_path=map_path.name, map_data=self._map_bytes_cache[mp_key]),
             realtime=False,
         )
         create.player_setup.add(type=sc_pb.Participant)
@@ -798,7 +824,7 @@ class _PySC2SelfPlayInstance:
             j = sc_pb.RequestJoinGame(
                 race=_race_to_sc2_proto(race),
                 options=self._iface,
-                shared_port=self._server_game_port + 20000,
+                shared_port=self._shared_port,
                 server_ports=sc_pb.PortSet(game_port=self._server_game_port, base_port=self._server_base_port),
             )
             j.client_ports.add(game_port=self._c1_game_port, base_port=self._c1_base_port)
@@ -987,11 +1013,12 @@ def _worker_loop(
             return _PySC2BotInstance(model_cfg, wcfg, worker_id)
         return _MockSC2Instance(model_cfg, wcfg, worker_id)
 
-    env = _spawn()
+    env = None
     episodes_since_restart = 0
     restarts = 0
 
     try:
+        env = _spawn()
         while True:
             cmd, payload = conn.recv()
             if cmd == "reset":
@@ -1053,10 +1080,11 @@ def _worker_loop(
     except Exception as exc:
         conn.send(("err", f"{repr(exc)}\n{traceback.format_exc()[-400:]}"))
     finally:
-        try:
-            env.close()
-        except Exception:
-            pass
+        if env is not None:
+            try:
+                env.close()
+            except Exception:
+                pass
         conn.close()
 
 
