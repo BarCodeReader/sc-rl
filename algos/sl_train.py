@@ -217,6 +217,8 @@ def _run_validation(
     raw_model.eval()
     total_nll_sum = 0.0
     total_act_prob_sum = 0.0
+    total_cmd_prob_sum = 0.0
+    total_cmd_frames = 0
     total_ent_sum = 0.0
     total_frames = 0
     race_nll = {r: 0.0 for r in RACE_NAMES.values()}
@@ -238,10 +240,15 @@ def _run_validation(
 
         nll = (-out.policy.total_log_prob.float()).view(-1)
         act_lp = out.policy.head_log_probs["action_type"].float().view(-1)
+        act_prob = torch.exp(act_lp)
+        cmd_mask = has_cmd.view(-1)
         ent = out.policy.entropy.float().view(-1)
         n = int(nll.numel())
         total_nll_sum += float(nll.sum().item())
-        total_act_prob_sum += float(torch.exp(act_lp).sum().item())
+        total_act_prob_sum += float(act_prob.sum().item())
+        if bool(cmd_mask.any()):
+            total_cmd_prob_sum += float(act_prob[cmd_mask].sum().item())
+            total_cmd_frames += int(cmd_mask.sum().item())
         total_ent_sum += float(ent.sum().item())
         total_frames += n
 
@@ -262,6 +269,7 @@ def _run_validation(
     denom = max(1, total_frames)
     val_loss = total_nll_sum / denom
     val_acc = total_act_prob_sum / denom
+    val_cmd_acc = total_cmd_prob_sum / max(1, total_cmd_frames)
     val_ent = total_ent_sum / denom
     val_per_race = {
         r: ({"count": race_cnt[r], "loss": round(race_nll[r] / race_cnt[r], 4)} if race_cnt[r] > 0 else {"count": 0})
@@ -272,6 +280,7 @@ def _run_validation(
     return {
         "val_loss": round(val_loss, 4),
         "val_acc_action_type": round(val_acc, 4),
+        "val_cmd_prob": round(val_cmd_acc, 4),
         "val_entropy": round(val_ent, 4),
         "val_perplexity": round(val_ppl, 2),
         "val_frames": total_frames,
@@ -315,6 +324,9 @@ def main() -> None:
     parser.add_argument("--early-stop-patience", type=int, default=0, help="Stop after N evals without Val Loss gain (0=disabled, run full max_steps and keep best Val best.pt)")
     parser.add_argument("--lark-interval-sec", type=float, default=300.0)
     parser.add_argument("--num-workers", type=int, default=2)
+    parser.add_argument("--causal-align", action="store_true", help="Shift legacy replay shards 1-frame (obs[t]->act[t+1]) to eliminate post-action Sim2Real leakage")
+    parser.add_argument("--zero-is-selected", action="store_true", help="Zero out replay-only entities[...,12] (u.is_selected) so SL matches live Raw API 100%")
+    parser.add_argument("--last-action-dropout", type=float, default=0.0, help="Randomly drop scalar[:,11] (last_action_type) during train to prevent causal confusion")
     parser.add_argument("--compile", action="store_true", help="Enable torch.compile on H100")
     parser.add_argument("--resume", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=42)
@@ -352,6 +364,9 @@ def main() -> None:
             rank=0,
             world_size=world_size,
             val_ratio=args.val_ratio,
+            causal_align=args.causal_align,
+            zero_is_selected=args.zero_is_selected,
+            last_action_dropout=args.last_action_dropout,
         )
         val_loader = DataLoader(
             val_dataset,
@@ -371,6 +386,9 @@ def main() -> None:
             world_size=world_size,
             split="train" if use_val else "all",
             val_ratio=args.val_ratio,
+            causal_align=args.causal_align,
+            zero_is_selected=args.zero_is_selected,
+            last_action_dropout=args.last_action_dropout,
         )
     loader_kwargs: dict[str, Any] = {
         "batch_size": args.batch_size,
@@ -473,6 +491,9 @@ def main() -> None:
                 "val_ratio": args.val_ratio,
                 "eval_interval": args.eval_interval,
                 "early_stop_patience": args.early_stop_patience,
+                "causal_align": bool(args.causal_align),
+                "zero_is_selected": bool(args.zero_is_selected),
+                "last_action_dropout": float(args.last_action_dropout),
                 "checkpoints_dir": str(args.checkpoints_dir),
             },
             model_params=counts,
@@ -480,6 +501,7 @@ def main() -> None:
         )
         print(
             f"[sl_train] Start run={args.run_id} | world_size={world_size} | device={device} | bf16={use_bf16} | "
+            f"causal_align={args.causal_align} zero_sel={args.zero_is_selected} last_act_drop={args.last_action_dropout} | "
             f"params={counts['total'] / 1e6:.2f}M (active={counts['active_per_step'] / 1e6:.2f}M) | chunks={len(dataset)}"
         )
         telemetry.log(
@@ -585,6 +607,7 @@ def main() -> None:
                         print(
                             f"[VAL {step:>6d}/{args.max_steps}] val_loss={last_val_loss:.4f} ({vr_str}) "
                             f"val_acc={val_res['val_acc_action_type'] * 100:.1f}% "
+                            f"cmd_p={val_res['val_cmd_prob'] * 100:.1f}% "
                             f"val_ppl={val_res['val_perplexity']:.2f} val_ent={val_res['val_entropy']:.2f}"
                         )
                         if last_val_loss < best_val_loss - 1e-4:
@@ -594,6 +617,8 @@ def main() -> None:
                                 "step": step,
                                 "best_loss": round(best_val_loss, 4),
                                 "best_val_loss": round(best_val_loss, 4),
+                                "causal_align": bool(args.causal_align),
+                                "zero_is_selected": bool(args.zero_is_selected),
                                 "config": cfg.__dict__,
                                 "model": raw_model.state_dict(),
                                 "optimizer": optimizer.state_dict(),
@@ -627,6 +652,8 @@ def main() -> None:
                         "step": step,
                         "best_loss": min(best_loss, float(loss.item())),
                         "best_val_loss": round(best_val_loss, 4) if best_val_loss < float("inf") else None,
+                        "causal_align": bool(args.causal_align),
+                        "zero_is_selected": bool(args.zero_is_selected),
                         "config": cfg.__dict__,
                         "model": raw_model.state_dict(),
                         "optimizer": optimizer.state_dict(),

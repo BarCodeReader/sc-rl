@@ -139,6 +139,89 @@ class TrajectoryChunk:
     actions: ActionSample
 
 
+_OBS_KEYS: tuple[str, ...] = (
+    "scalar",
+    "spatial",
+    "entities",
+    "entity_xy",
+    "entity_mask",
+    "privileged_state",
+    "self_race",
+    "opp_race",
+    "action_type_mask",
+    "selected_units_mask",
+    "target_unit_mask",
+    "target_xy_coarse_mask",
+)
+_ACT_KEYS: tuple[str, ...] = (
+    "act_type",
+    "act_delay",
+    "act_queued",
+    "act_selected_units",
+    "act_target_unit",
+    "act_target_xy_coarse",
+    "act_target_xy_fine",
+)
+
+
+def align_episode_causal(
+    ep: dict[str, np.ndarray],
+    shift_action: bool = True,
+    zero_is_selected: bool = True,
+) -> dict[str, np.ndarray]:
+    """Fixes 1-frame post-action replay alignment (`obs[t] -> act[t+1]`) and strips replay-only `is_selected`.
+
+    Legacy SC2 replay shards stored `(obs_{t+1}, act_t)` in the same frame because `step(8); observe()`
+    returns the post-action state alongside the actions executed during those 8 loops. Pairing `obs[t]`
+    with `act[t+1]` restores strict causal pre-action -> next-action supervision with ZERO re-decoding!
+    """
+    n_steps = int(ep["scalar"].shape[0])
+    out: dict[str, np.ndarray] = {}
+
+    if shift_action and n_steps >= 2:
+        t_new = n_steps - 1
+        for k, v in ep.items():
+            if k in _ACT_KEYS:
+                out[k] = v[1 : t_new + 1].copy()
+            elif k in _OBS_KEYS:
+                out[k] = v[:t_new].copy()
+            else:
+                out[k] = v[:t_new].copy()
+
+        # Exact causal last_action_type: action executed immediately BEFORE obs[t] is original act_type[t]
+        num_act = int(out["action_type_mask"].shape[-1]) if "action_type_mask" in out else 564
+        prev_act = ep["act_type"][:t_new].astype(np.float32) / float(max(1, num_act))
+        out["scalar"][:, 11] = prev_act.astype(out["scalar"].dtype)
+
+        # Guarantee shifted ground-truth action is marked legal in action_type_mask
+        if "action_type_mask" in out and "act_type" in out:
+            rows = np.arange(t_new)
+            a_ids = np.clip(out["act_type"].astype(np.int64), 0, num_act - 1)
+            out["action_type_mask"][rows, a_ids] = True
+
+        # Clean rare 1-frame unit-birth index shifts in selected_units: map non-selectable slots to <EOF>
+        if "act_selected_units" in out and "selected_units_mask" in out:
+            sel = out["act_selected_units"]
+            sel_mask = out["selected_units_mask"]
+            n_ent = int(sel_mask.shape[-1])
+            in_bounds = (sel >= 0) & (sel < n_ent)
+            clamped = np.clip(sel, 0, n_ent - 1)
+            valid = in_bounds & np.take_along_axis(sel_mask, clamped, axis=1)
+            bad = in_bounds & ~valid
+            if bool(bad.any()):
+                sel[bad] = n_ent
+    else:
+        for k, v in ep.items():
+            out[k] = v.copy() if (zero_is_selected and k == "entities") else v
+
+    if zero_is_selected and "entities" in out and out["entities"].shape[-1] > 12:
+        if not out["entities"].flags.writeable:
+            out["entities"] = out["entities"].copy()
+        out["entities"][:, :, 12] = 0.0
+
+    return out
+
+
 class InRAMShardDataset(Dataset):
     """High-throughput trajectory chunk dataset designed for 1.6 TB RAM H100 nodes.
 
@@ -156,17 +239,24 @@ class InRAMShardDataset(Dataset):
         split: str = "all",
         val_ratio: float = 0.0,
         compress_chunks: bool | str = "auto",
+        causal_align: bool = False,
+        zero_is_selected: bool = False,
+        last_action_dropout: float = 0.0,
     ) -> None:
         self.shard_dir = Path(shard_dir)
         self.unroll_length = unroll_length
         self.preload_in_ram = preload_in_ram
         self.split = split
         self.val_ratio = float(val_ratio)
+        self.causal_align = bool(causal_align)
+        self.zero_is_selected = bool(zero_is_selected)
+        self.last_action_dropout = float(max(0.0, min(1.0, last_action_dropout)))
 
         index_path = self.shard_dir / "index.json"
         if not index_path.exists():
             raise FileNotFoundError(f"Shard index not found: {index_path}")
         self.index: dict[str, Any] = json.loads(index_path.read_text(encoding="utf-8"))
+        self._need_causal_shift = self.causal_align and not bool(self.index.get("causal_aligned", False))
         all_shards: list[dict[str, Any]] = self.index["shards"]
         if not all_shards:
             raise ValueError(f"Shard index {index_path} contains 0 shards.")
@@ -234,10 +324,21 @@ class InRAMShardDataset(Dataset):
                 out.append(zlib.compress(raw, level=1))
         return out
 
-    def _ingest_episode_list(self, episodes: list[dict[str, np.ndarray]]) -> tuple[int, int]:
+    def _prepare_ep(self, ep: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+        if self._need_causal_shift or self.zero_is_selected:
+            return align_episode_causal(
+                ep,
+                shift_action=self._need_causal_shift,
+                zero_is_selected=self.zero_is_selected,
+            )
+        return ep
+
+    def _ingest_episode_list(self, episodes: list[dict[str, np.ndarray]], already_prepared: bool = False) -> tuple[int, int]:
         kept = 0
         comp_bytes = 0
         for ep in episodes:
+            if not already_prepared:
+                ep = self._prepare_ep(ep)
             kept += 1
             if self.compress_chunks:
                 blobs = self._compress_episode_chunks(ep)
@@ -273,6 +374,7 @@ class InRAMShardDataset(Dataset):
                 continue
             if split == "val" and not is_val_ep:
                 continue
+            ep = self._prepare_ep(ep)
             kept += 1
             if self.compress_chunks:
                 ep_blobs = self._compress_episode_chunks(ep)
@@ -341,6 +443,9 @@ class InRAMShardDataset(Dataset):
         world_size: int = 1,
         val_ratio: float = 0.1,
         compress_chunks: bool | str = "auto",
+        causal_align: bool = False,
+        zero_is_selected: bool = False,
+        last_action_dropout: float = 0.0,
     ) -> tuple["InRAMShardDataset", "InRAMShardDataset"]:
         """Loads BOTH train (1 - val_ratio) and val (val_ratio) in ONE single pass over this rank's shards.
 
@@ -355,6 +460,9 @@ class InRAMShardDataset(Dataset):
             split="_empty",
             val_ratio=val_ratio,
             compress_chunks=compress_chunks,
+            causal_align=causal_align,
+            zero_is_selected=zero_is_selected,
+            last_action_dropout=last_action_dropout,
         )
         val_ds = cls(
             shard_dir=shard_dir,
@@ -365,6 +473,9 @@ class InRAMShardDataset(Dataset):
             split="_empty",
             val_ratio=val_ratio,
             compress_chunks=compress_chunks,
+            causal_align=causal_align,
+            zero_is_selected=zero_is_selected,
+            last_action_dropout=0.0,
         )
         train_ds.split = "train"
         val_ds.split = "val"
@@ -385,21 +496,23 @@ class InRAMShardDataset(Dataset):
             for local_i, ep in enumerate(ep_list):
                 is_val_ep = (val_mod > 0) and ((shard_idx * 1000 + local_i) % val_mod == 0)
                 if is_val_ep:
+                    ep_p = val_ds._prepare_ep(ep)
                     va_ep += 1
                     if val_ds.compress_chunks:
-                        b = val_ds._compress_episode_chunks(ep)
+                        b = val_ds._compress_episode_chunks(ep_p)
                         va_blobs.extend(b)
                         va_b += sum(len(x) for x in b)
                     else:
-                        va_raw.append(ep)
+                        va_raw.append(ep_p)
                 else:
+                    ep_p = train_ds._prepare_ep(ep)
                     tr_ep += 1
                     if train_ds.compress_chunks:
-                        b = train_ds._compress_episode_chunks(ep)
+                        b = train_ds._compress_episode_chunks(ep_p)
                         tr_blobs.extend(b)
                         tr_b += sum(len(x) for x in b)
                     else:
-                        tr_raw.append(ep)
+                        tr_raw.append(ep_p)
             del ep_list
             return tr_blobs, va_blobs, tr_raw, va_raw, tr_ep, va_ep, tr_b, va_b
 
@@ -417,8 +530,8 @@ class InRAMShardDataset(Dataset):
                 train_ds._compressed_chunks.extend(tb)
                 val_ds._compressed_chunks.extend(vb)
             else:
-                train_ds._ingest_episode_list(tr)
-                val_ds._ingest_episode_list(vr)
+                train_ds._ingest_episode_list(tr, already_prepared=True)
+                val_ds._ingest_episode_list(vr, already_prepared=True)
             if rank == 0 and (train_ds.compress_chunks or total_mb > 1024.0) and (done_cnt % 6 == 0 or done_cnt == len(shards)):
                 print(
                     f"[InRAMShardDataset] rank=0 train+val progress {done_cnt}/{len(shards)} shards "
@@ -466,11 +579,20 @@ class InRAMShardDataset(Dataset):
     def __getitem__(self, idx: int) -> dict[str, np.ndarray]:
         if self.compress_chunks:
             raw = decompress_bytes(self._compressed_chunks[idx], self._chunk_codec)
-            return pickle.loads(raw)
-        ep_idx, start = self._chunk_refs[idx]
-        ep = self._episodes[ep_idx]
-        t = self.unroll_length
-        return {k: self._slice_pad(v, start, t) for k, v in ep.items()}
+            chunk = pickle.loads(raw)
+        else:
+            ep_idx, start = self._chunk_refs[idx]
+            ep = self._episodes[ep_idx]
+            t = self.unroll_length
+            chunk = {k: self._slice_pad(v, start, t) for k, v in ep.items()}
+
+        # Randomly zero out scalar[:, 11] (last_action_type) during training to prevent causal confusion
+        if self.split == "train" and self.last_action_dropout > 0.0 and "scalar" in chunk:
+            sc = chunk["scalar"].copy()
+            drop = np.random.random(sc.shape[0]) < self.last_action_dropout
+            sc[drop, 11] = 0.0
+            chunk["scalar"] = sc
+        return chunk
 
 
 def collate_sequence_batch(

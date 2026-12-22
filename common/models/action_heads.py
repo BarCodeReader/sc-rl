@@ -235,7 +235,10 @@ class AutoregressiveActionDecoder(nn.Module):
         eof_emb = self.sel_eof_key.expand(n_batch, 1, -1).squeeze(1)
 
         # Active mask tracks which batch items haven't emitted EOF yet
-        active = torch.ones(n_batch, dtype=torch.bool, device=device)
+        # Automatically gate argument heads off on NO-OP frames (a_type == 0) so SL, RL sampling,
+        # V-trace importance ratios, and KL-to-SL never include untrained dummy NO-OP arguments!
+        is_cmd = a_type != 0
+        active = is_cmd.clone()
         if masks.use_selected_units is not None:
             active = active & masks.use_selected_units.bool()
 
@@ -313,7 +316,8 @@ class AutoregressiveActionDecoder(nn.Module):
             a_tgt = dist_tgt.probs.argmax(dim=-1)
         else:
             a_tgt = dist_tgt.sample()
-        use_tgt_f = masks.use_target_unit.float() if masks.use_target_unit is not None else torch.ones(n_batch, device=device)
+        use_tgt_m = is_cmd & masks.use_target_unit.bool() if masks.use_target_unit is not None else is_cmd
+        use_tgt_f = use_tgt_m.float()
         lp_tgt = dist_tgt.log_prob(a_tgt) * use_tgt_f
         ent_tgt = dist_tgt.entropy() * use_tgt_f
 
@@ -343,7 +347,8 @@ class AutoregressiveActionDecoder(nn.Module):
         else:
             a_fine = dist_fine.sample()
 
-        use_xy_f = masks.use_target_xy.float() if masks.use_target_xy is not None else torch.ones(n_batch, device=device)
+        use_xy_m = is_cmd & masks.use_target_xy.bool() if masks.use_target_xy is not None else is_cmd
+        use_xy_f = use_xy_m.float()
         lp_xy = (dist_coarse.log_prob(a_coarse) + dist_fine.log_prob(a_fine)) * use_xy_f
         ent_xy = (dist_coarse.entropy() + dist_fine.entropy()) * use_xy_f
 

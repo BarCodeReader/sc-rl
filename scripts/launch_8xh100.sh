@@ -58,7 +58,7 @@ _restore_shards_if_needed() {
   if [ -f "${SHARD_DIR}/index.json" ]; then
     return 0
   fi
-  for CAND_BK in "${BACKUP_DIR:-}" "${SC_RL_STORAGE}/shards_backup_316" "${SC_RL_STORAGE}/shards_backup"; do
+  for CAND_BK in "${BACKUP_DIR:-}" "${SC_RL_STORAGE}/shards_backup_316_12k" "${SC_RL_STORAGE}/shards_backup_316" "${SC_RL_STORAGE}/shards_backup"; do
     if [ -n "${CAND_BK}" ] && [ -f "${CAND_BK}/index.json" ] && [ "${SHARD_DIR}" != "${CAND_BK}" ]; then
       echo "=== [fast-restore] Syncing decoded shards from NAS (${CAND_BK}) -> ${SHARD_DIR} ==="
       mkdir -p "${SHARD_DIR}"
@@ -234,22 +234,31 @@ case "${MODE}" in
   sl)
     _restore_shards_if_needed
     SL_CKPT_DIR="${SL_CKPT_DIR:-checkpoints/sl/${RUN_ID}}"
+    CAUSAL_ARGS=()
+    if [ "${CAUSAL_ALIGN:-1}" = "1" ]; then
+      CAUSAL_ARGS+=(--causal-align)
+    fi
+    if [ "${ZERO_IS_SELECTED:-1}" = "1" ]; then
+      CAUSAL_ARGS+=(--zero-is-selected)
+    fi
     echo "=== [sl] Launching ${NGPUS}xH100 DDP All-Race SL (${RUN_ID} -> ${SL_CKPT_DIR}) ==="
+    echo "  Sim2Real Causal : CAUSAL_ALIGN=${CAUSAL_ALIGN:-1} ZERO_IS_SELECTED=${ZERO_IS_SELECTED:-1} LAST_ACTION_DROPOUT=${LAST_ACTION_DROPOUT:-0.5}"
     torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
       --config configs/base.yaml \
       --data-dir "${SHARD_DIR}" \
       --run-id "${RUN_ID}" \
       --checkpoints-dir "${SL_CKPT_DIR}" \
       --mode "${TRAIN_MODE:-all-race}" \
-      --strategy-tag "${STRATEGY_TAG:-pure-transformer-dual-moe-bc}" \
+      --strategy-tag "${STRATEGY_TAG:-pure-transformer-dual-moe-causal-bc}" \
       --batch-size "${BATCH_SIZE:-16}" \
       --unroll-length "${UNROLL_LENGTH:-64}" \
       --max-steps "${MAX_STEPS:-30000}" \
-      --lr "${LR:-4e-4}" \
+      --lr "${LR:-3e-4}" \
       --min-lr "${MIN_LR:-3e-5}" \
       --warmup-steps "${WARMUP_STEPS:-1000}" \
-      --dropout "${DROPOUT:-0.0}" \
-      --weight-decay "${WEIGHT_DECAY:-0.01}" \
+      --dropout "${DROPOUT:-0.1}" \
+      --weight-decay "${WEIGHT_DECAY:-0.05}" \
+      --last-action-dropout "${LAST_ACTION_DROPOUT:-0.5}" \
       --num-workers "${DATALOADER_WORKERS:-6}" \
       --val-ratio "${VAL_RATIO:-0.1}" \
       --eval-interval "${EVAL_INTERVAL:-500}" \
@@ -257,13 +266,16 @@ case "${MODE}" in
       --log-interval 50 \
       --save-interval 1000 \
       --lark-interval-sec 300 \
-      --compile
+      --compile \
+      "${CAUSAL_ARGS[@]}"
     ;;
 
   rl)
-    # Auto-select blind-test champion v4_latest (Actor) + v4_best (Frozen KL-to-SL Anchor)
+    # Auto-select best causal SL checkpoint (v5_causal > v4_latest > v4_best > v3_best)
     if [ -z "${SL_CKPT}" ]; then
       for CAND in \
+        "checkpoints/sl/sl_allrace_v5_causal/best.pt" \
+        "checkpoints/sl/sl_allrace_v5_causal/latest.pt" \
         "checkpoints/sl/sl_allrace_v4_12k_reg/latest.pt" \
         "checkpoints/sl/sl_allrace_v4_12k_reg/best.pt" \
         "checkpoints/sl/sl_allrace_v3_blizz316/best.pt" \
@@ -275,7 +287,9 @@ case "${MODE}" in
       done
     fi
     if [ -z "${SL_ANCHOR_CKPT:-}" ]; then
-      if [ -f "checkpoints/sl/sl_allrace_v4_12k_reg/best.pt" ]; then
+      if [ -f "checkpoints/sl/sl_allrace_v5_causal/best.pt" ]; then
+        SL_ANCHOR_CKPT="checkpoints/sl/sl_allrace_v5_causal/best.pt"
+      elif [ -f "checkpoints/sl/sl_allrace_v4_12k_reg/best.pt" ]; then
         SL_ANCHOR_CKPT="checkpoints/sl/sl_allrace_v4_12k_reg/best.pt"
       else
         SL_ANCHOR_CKPT="${SL_CKPT}"

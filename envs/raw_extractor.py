@@ -139,8 +139,12 @@ class RawSC2Extractor:
         span = r_slice.stop - r_slice.start
         return r_slice.start + (int(ability_id) % span)
 
-    def extract_step(self, obs_resp: Any) -> dict[str, np.ndarray]:
-        """Extracts one frame's observation, masks, and executed player action from ResponseObservation."""
+    def extract_step(self, obs_resp: Any, action_resp: Any | None = None) -> dict[str, np.ndarray]:
+        """Extracts one frame's observation, masks, and executed player action from ResponseObservation.
+
+        For strictly causal replay decoding, pass `obs_resp=obs_prev` (state BEFORE action) and
+        `action_resp=obs_curr` (containing `actions` executed during the step from obs_prev -> obs_curr).
+        """
         cfg = self.cfg
         obs = obs_resp.observation
         pc = obs.player_common
@@ -194,7 +198,9 @@ class RawSC2Extractor:
             entities[idx, 9] = float(u.is_flying)
             entities[idx, 10] = float(u.is_burrowed)
             entities[idx, 11] = float(u.cloak > 0)
-            entities[idx, 12] = float(u.is_selected)
+            # Zero out human-UI mouse selection (`u.is_selected`): live Raw API never selects units
+            # (always 0), so keeping it in replays leaks upcoming commands and breaks Sim2Real transfer!
+            entities[idx, 12] = 0.0
             entities[idx, 13] = float(u.weapon_cooldown) / 50.0
             entities[idx, 14] = float(u.assigned_harvesters) / 24.0
             entities[idx, 15] = float(u.ideal_harvesters) / 24.0
@@ -275,7 +281,8 @@ class RawSC2Extractor:
         act_xy_coarse = 0
         act_xy_fine = 0
 
-        for action in obs_resp.actions:
+        act_src = action_resp if action_resp is not None else obs_resp
+        for action in act_src.actions:
             if not action.HasField("action_raw"):
                 continue
             ar = action.action_raw

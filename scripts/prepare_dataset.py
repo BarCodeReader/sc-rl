@@ -564,11 +564,13 @@ def _decode_batch_pysc2(
                                 cfg, self_race=self_race, opp_race=opp_race, map_w=map_w, map_h=map_h
                             )
                             step_dicts: list[dict[str, np.ndarray]] = []
+                            obs_prev = controller.observe()
                             while len(step_dicts) < max_steps_per_ep:
                                 controller.step(step_mul)
-                                obs_resp = controller.observe()
-                                step_dicts.append(extractor.extract_step(obs_resp))
-                                if obs_resp.player_result:
+                                obs_curr = controller.observe()
+                                step_dicts.append(extractor.extract_step(obs_prev, action_resp=obs_curr))
+                                obs_prev = obs_curr
+                                if obs_curr.player_result:
                                     break
                             if len(step_dicts) >= 32:
                                 ep = _stack_step_dicts(step_dicts)
@@ -933,6 +935,8 @@ def main() -> None:
     index = {
         "backend": args.backend,
         "arch": args.arch,
+        "causal_aligned": True,
+        "zero_is_selected": True,
         "num_shards": len(shard_metas),
         "total_episodes": total_episodes,
         "total_steps": total_steps,
