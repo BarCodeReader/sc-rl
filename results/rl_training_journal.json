@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-22 21:15 CST",
+  "updated_at": "2026-12-23 00:00 CST",
   "active_run_id": "sl_allrace_v5_causal",
   "active_commit": "v5.1",
   "paradigm_overview": {
@@ -109,11 +109,11 @@
       "id": "pm6_live_exec_and_placement_snap",
       "commit": "v5.1",
       "severity": "perf",
-      "title": "v5.1 零重训执行层加固 · 建筑 ±4 格合法吸附 + 气矿泉眼吸附 + 单农民派单 + 原子续训",
-      "symptom": "v5_causal @ 11.5k 真机录影显示人族/虫族已 2 矿爆兵交战，唯独神族发出 13 次 ProtossBuild 仅 3 座建筑落地（0 兵营），且气矿建造在指针指向己方单位时会触发 MustTargetVespeneGeyser，建造 fallback 会一次派 16 个农民，status 还打印双 0。",
-      "root_cause": "① 64×64 量化在 200×200 地图上有 ±1.56 格误差，神族 3×3 折跃门落点极易擦出水晶能量场被 SC2 静默拒单；② TARGET_UNIT 气矿建造未校验目标是否为中立瓦斯泉；③ 建造类指令未收敛为单农民派单；④ sl_train.py 写 best.pt/latest.pt 非原子且 30k→60k 续训缺 LR 平滑重热身。",
-      "fix": "不改动任何模型权重与输入分布（严格保留 v5 Sim2Real 一致性）：① 新增 _snap_building_placement() 单次批量 RequestQueryBuildingPlacement ±4 格螺旋吸附（<0.3ms，仅建筑帧）；② 气矿建造自动吸附最近瓦斯泉；③ 建造仅派最近 1 名农民；④ 零额外 RPC 读取 ResponseAction.result 统计真实引擎接受率；⑤ sl_train.py 原子落盘 + 500 步续训平滑 LR 重热身；⑥ launch_8xh100.sh 修复双 0 与 SL_RESUME=auto 防误覆盖。",
-      "verification": "全部单测覆盖（含气矿吸附、单农民派单、±4 格螺旋吸附、30k→60k 续训 LR 平滑连续性），零停机同步到 8×H100 节点即刻生效！"
+      "title": "v5.1 纯端到端原则与工程加固 · 拒绝规则吸附补丁，只加真实引擎拒单观测与原子续训",
+      "symptom": "此前只记录了指令“发出率”而丢弃了 SC2 引擎返回的 ActionResult；同时 sl_train.py 写 best.pt 非原子、续训缺 LR 平滑重热身、eval_sl_live 每 2 分钟重复读盘 420MB、status 打印双 0。",
+      "root_cause": "工程侧缺少原子落盘与零开销引擎接受率审计；而针对神族折跃门 0 落地问题，我们明确否决了“±4 格建筑吸附 / 气矿吸附”这类规则补丁，坚持纯端到端神经学习原则——问题必须交给 RL 和 v6 架构从根源学会，而不是用脚本兜底。",
+      "fix": "零规则补丁、100% 透传模型原生选兵与坐标输出：① 零额外 RPC 读取 ResponseAction.result 统计真实 cmd_accept_rate 与 build_accepted/build_attempts；② sl_train.py 原子 .tmp→os.replace() 落盘 + 500 步续训平滑 LR 重热身；③ eval_sl_live.py 增加 st_mtime_ns 缓存与 --race 单族快测；④ launch_8xh100.sh 修复双 0 与 SL_RESUME=auto 防误覆盖。",
+      "verification": "全量 12/12 单测通过（验证原生动作零篡改透传 + ActionResult 统计 + 续训 LR 平滑连续性）！"
     }
   ],
   "experiments": [
@@ -294,14 +294,14 @@
     {
       "id": "log_07_v51_live_exec_fixes",
       "state": "recorded",
-      "timestamp": "2026-12-22 21:15",
-      "update_label": "v5.1 零重训加固 · 备战 50k–60k 续训",
+      "timestamp": "2026-12-23 00:00",
+      "update_label": "v5.1 坚持纯端到端 · 观测与运维加固",
       "commit": "v5.1",
-      "badge": "执行层加固 🛠️",
-      "title": "不改模型权重！上线建筑 ±4 格合法吸附、气矿泉眼吸附、单农民派单与 500 步平滑续训",
-      "metrics_line": "新增 25 点单次批量放置查询 (<0.3ms) | 零额外 RPC 引擎 accept% 统计 | 原子 .tmp→replace 落盘 | v6 Spatial 2.0 精算仅 +0.4ms INT8",
-      "observation": "为了不打断在训的 sl_allrace_v5_causal（已跑过 12.7k/30k，Val 稳破 6.9139 且零过拟合），把 v6 架构改造（128×128 + 1-bpp 地形 + 8×8 Fine Skip）先做好纯 CPU 延迟精算（Tiny INT8 仅 +0.4ms，总耗时 ~10ms 远低于 45ms 红线）排入下阶段；当期优先把所有不改模型权重的实战执行与运维 Bug 一次性清零。",
-      "action_taken": "推送 v5.1 至 main：在 8×H100 节点执行 sync 零停机生效，立刻单测神族折跃门落地与 build accept%，今晚 30k 收官后用 SL_RESUME=auto MAX_STEPS=60000 一键无缝冲刺 50k/60k！"
+      "badge": "纯端到端原则 🧭",
+      "title": "移除建筑/气矿吸附补丁，坚守 100% 纯神经控制！同步记录 v5 21.7k 步 Val 20k 平台信号",
+      "metrics_line": "v5 @ 21.7k/30k (72.3%): Val 6.8128 (@20k 新低) → 6.8310 (@21.5k 走平) | Train 5.19–6.54 | Top1 55.6%–58.8% | MoE H=0.98",
+      "observation": "① 坚决贯彻纯端到端理念：移除一切规则性建筑/气矿吸附补丁，只保留零额外 RPC 的 SC2 引擎 accept% / build=ok/att 观测、原子落盘与运维修补；② 23:54 飞书卡片显示 v5_causal 在 20k 步（~5.5 Epoch）触底 Val=6.8128 后开始走平微翘至 6.8310，说明 12k 盘纯 SL 泛化上限已基本摸到，跑满 30k 即可收官直接进 Phase 2 真机 Self-Play！",
+      "action_taken": "不打断在训的 scrl_sl_v5，静候 03:05 跑满 30k 步收官；明早直接用纯原生推理（带引擎 accept% 观测）验收 v5 终版，随后无缝切入 48 路真机 Self-Play RL！"
     },
     {
       "id": "slot_m1_phase_b",

@@ -2899,18 +2899,17 @@ policy_ctx = moe_out + Σ_{r=0..2} race_oh[:, r] * RaceExpert[r](norm(moe_out))<
             </tbody>
           </table>
 
-          <!-- v5.1 Model-Free Live Execution Fixes (Zero Retrain!) -->
+          <!-- v5.1 Pure End-to-End Telemetry & Ops Hardening (Zero Heuristic Crutches!) -->
           <div style="margin-top:16px;padding:14px 16px;border-radius:12px;background:rgba(16,185,129,0.07);border:1px solid rgba(52,211,153,0.38)">
-            <div class="dd-ch-eyebrow" style="margin-bottom:6px;color:#6ee7b7">v5.1 ZERO-RETRAIN LIVE EXECUTION FIXES · 100% 兼容在训 v5_causal 权重 <span class="dd-code-pill">envs/raw_extractor.py</span> <span class="dd-code-pill">envs/sc2_worker_pool.py</span> <span class="dd-code-pill">algos/sl_train.py</span></div>
+            <div class="dd-ch-eyebrow" style="margin-bottom:6px;color:#6ee7b7">v5.1 PURE END-TO-END PRINCIPLE &amp; OPS HARDENING · 坚持零规则补丁，只加固观测与工程 <span class="dd-code-pill">envs/sc2_worker_pool.py</span> <span class="dd-code-pill">algos/sl_train.py</span> <span class="dd-code-pill">scripts/launch_8xh100.sh</span></div>
             <p class="dd-prose" style="margin:0 0 10px;font-size:13px">
-              在 <code>v5_causal</code> 跑完 30k → 50k/60k 之前，我们<b>严守零架构改动原则</b>（不改任何网络权重形状，也<b>刻意保持 1-bpp 地形通道关闭</b>以维护与现有 12k 分片的 100% Sim2Real 分布一致），优先落地 <b>5 项纯执行层与运维侧零成本修复</b>：
+              我们<b>刻意否决并移除了建筑坐标吸附 / 气矿吸附等规则补丁</b>——坚持 100% 纯端到端神经决策（宁可暴露真实短板让 RL 与 v6 架构从根源学会，也不靠硬编码脚本“掩盖问题”）。同时在不改动 <code>v5_causal</code> 任何权重与输入分布的前提下，落地以下 <b>纯工程与观测加固</b>：
             </p>
             <ul class="dd-list" style="margin:0;font-size:12.8px">
-              <li><b>① 建筑坐标 ±4 格单次批量合法吸附（<code>_snap_building_placement</code>）</b>：仅对 <code>is_building &amp;&amp; target_kind=="point"</code> 的建筑帧（占全对局 ~1–2%），以模型预测坐标为中心按欧氏距离由近及远构造 25 个螺旋候选格，<b>单次批量 RPC</b> 调用 SC2 原生 <code>RequestQueryBuildingPlacement</code>（耗时 &lt;0.3 ms），零偏移改写落地最近合法格——100% 保留模型宏观选址意图，直接治愈神族折跃门因 ±1.56 格量化误差被水晶能量场静默拒单的问题！</li>
-              <li><b>② 气矿建筑 <code>TARGET_UNIT</code> 泉眼吸附</b>：针对 <code>Assimilator / Refinery / Extractor</code>，若指针默认落到己方农民（idx 0）而非中立高能瓦斯泉，自动吸附至目标坐标最近的中立瓦斯泉，根治 <code>MustTargetVespeneGeyser</code> 拒单。</li>
-              <li><b>③ 建造类指令单农民就近派单</b>：将原先 fallback 一次派 16 个农民拍一座建筑改为<b>仅派距目标最近的 1 个农民</b>，避免全矿线停采抖动与建造队列冲突。</li>
-              <li><b>④ 零额外 RPC 真实拒单率审计（<code>ResponseAction.result</code>）</b>：直接读取 <code>ctrl.act()</code> 返回的 SC2 引擎状态码（<code>1=Success</code>），在 <code>episodes.jsonl</code> 与 <code>eval_sl_live.py</code> 实时打印 <code>accept%</code> 与 <code>build=成功/尝试(snap=吸附数)</code>。</li>
-              <li><b>⑤ 原子落盘 + 500 步平滑续训 LR 重热身（<code>30k → 60k</code> 无痛续跑）</b>：<code>sl_train.py</code> 改用 <code>.tmp → os.replace()</code> 原子写 <code>best.pt/latest.pt</code> 防止旁路录影机读到半写文件；续训时自动从 <code>min_lr</code> 用 500 步平滑拉升至目标余弦曲线避免 AdamW 梯度尖峰；并修复 <code>launch_8xh100.sh status</code> 双 <code>0</code> 输出与 <code>SL_RESUME=auto</code> 缺文件防覆盖保护。</li>
+              <li><b>① 零额外 RPC 真实拒单率审计（<code>ResponseAction.result</code>）</b>：直接读取 <code>ctrl.act()</code> 返回的 SC2 引擎状态码（<code>1=Success</code>），在 <code>episodes.jsonl</code> 与 <code>eval_sl_live.py</code> 实时打印模型原生输出的真实 <code>accept%</code> 与 <code>build=成功/尝试</code>，客观量化纯神经网络的建造落地率！</li>
+              <li><b>② 能力桶平局防误触 &amp; 原汁原味透传</b>：所有选兵、目标单位和世界坐标 <code>(wx, wy)</code> 100% 由模型原样输出；仅在两个哈希同桶技能的单位交集完全平局时轻微降权 <code>Cancel / LiftOff / Halt</code>。</li>
+              <li><b>③ 原子落盘 + 500 步平滑续训 LR 重热身</b>：<code>sl_train.py</code> 改用 <code>.tmp → os.replace()</code> 原子写 <code>best.pt/latest.pt</code> 防止旁路录影机读到半写文件；续训时自动从 <code>min_lr</code> 用 500 步平滑拉升至目标余弦曲线避免 AdamW 梯度尖峰。</li>
+              <li><b>④ 运维脚本加固</b>：<code>eval_sl_live.py</code> 新增 <code>st_mtime_ns</code> 缓存与 <code>--race</code> 单族快测；修复 <code>launch_8xh100.sh status</code> 双 <code>0</code> 输出，并支持 <code>SL_RESUME=auto</code> 缺文件强保护。</li>
             </ul>
           </div>
 
@@ -4905,7 +4904,7 @@ bash scripts/launch_8xh100.sh stop rec</div>
   </main>
   </div>
 
-  <script src="report_data.js?v=20261222_iter_log_v6_plan"></script>
+  <script src="report_data.js?v=20261222_v51_pure_e2e"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};

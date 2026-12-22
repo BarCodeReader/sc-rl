@@ -342,8 +342,7 @@ def _evaluate_once(
             acc_str = f" accept={acc_r*100:.0f}%" if acc_r is not None else ""
             b_att = int(ep.get("build_attempts", 0) or 0)
             b_ok = int(ep.get("build_accepted", 0) or 0)
-            b_snap = int(ep.get("build_snapped", 0) or 0)
-            b_str = f" build={b_ok}/{b_att}(snap={b_snap})" if b_att > 0 else ""
+            b_str = f" build={b_ok}/{b_att}" if b_att > 0 else ""
             print(
                 f"  Game {gi + 1}/{args.games} [{r_self.name} vs {r_opp.name} d={args.difficulty}] "
                 f"outcome={ep.get('outcome')} ({dt:.1f}s) | cmd_rate={ep.get('cmd_rate', 0)*100:.1f}%{acc_str}{b_str} "

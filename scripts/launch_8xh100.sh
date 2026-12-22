@@ -18,10 +18,9 @@
 #                   last_action_dropout=0.5 + NO-OP arg gating), zero-loss RL speedup
 #                   (fp16 IPC + dual-GPU concurrent inference + unpinned cores),
 #                   unified `sync` / `record` / `watch-record` / `history` & targeted `stop`.
-#   v5.1 (Dec 22) : Model-free live execution fixes (+-4 tile batched building placement snap,
-#                   gas geyser target snap, 1-worker build dispatch, SC2 ActionResult tracking),
-#                   atomic checkpoints + 500-step resume LR re-warmup, SL_RESUME=auto guard,
-#                   and pgrep double-zero fix.
+#   v5.1 (Dec 22) : Pure end-to-end ops hardening (zero heuristic crutches! SC2 ActionResult
+#                   accept/build telemetry, atomic checkpoints + 500-step resume LR re-warmup,
+#                   SL_RESUME=auto guard, eval_sl_live --race & mtime cache, pgrep double-zero fix).
 # ==============================================================================
 set -euo pipefail
 

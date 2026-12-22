@@ -99,7 +99,6 @@ class LiveFrameContext:
     idx_is_own: list[bool]
     idx_xy_world: list[tuple[float, float]]
     idx_alliance: list[int]
-    idx_is_geyser: list[bool] = field(default_factory=list)
     action_id_to_candidates: dict[int, list[tuple[int, set[int]]]] = field(default_factory=dict)
     game_loop: int = 0
     minerals: int = 0
@@ -368,7 +367,6 @@ class RawSC2Extractor:
         idx_is_own: list[bool] = []
         idx_xy_world: list[tuple[float, float]] = []
         idx_alliance: list[int] = []
-        idx_is_geyser: list[bool] = []
         own_unit_counts: dict[str, int] = {}
         townhall_count = 0
         for u in raw_units:
@@ -377,12 +375,8 @@ class RawSC2Extractor:
             idx_is_own.append(is_own)
             idx_xy_world.append((float(u.pos.x), float(u.pos.y)))
             idx_alliance.append(int(u.alliance))
-            uname = catalog.unit_name(int(u.unit_type)) if catalog is not None else ""
-            is_geyser = int(u.alliance) == 3 and (
-                float(getattr(u, "vespene_contents", 0.0)) > 0.0 or ("geyser" in uname.lower())
-            )
-            idx_is_geyser.append(is_geyser)
             if is_own and catalog is not None:
+                uname = catalog.unit_name(int(u.unit_type))
                 own_unit_counts[uname] = own_unit_counts.get(uname, 0) + 1
                 if uname in TOWNHALL_UNIT_NAMES:
                     townhall_count += 1
@@ -434,7 +428,6 @@ class RawSC2Extractor:
             idx_is_own=idx_is_own,
             idx_xy_world=idx_xy_world,
             idx_alliance=idx_alliance,
-            idx_is_geyser=idx_is_geyser,
             action_id_to_candidates=action_id_to_candidates,
             game_loop=int(obs.game_loop),
             minerals=int(pc.minerals),
@@ -560,49 +553,8 @@ def translate_action_to_sc2_command(
     tgt_idx = int(action_dict.get("target_unit", 0))
     tgt_tag = frame_ctx.idx_to_tag[tgt_idx] if (0 <= tgt_idx < n_valid) else 0
     tgt_alliance = frame_ctx.idx_alliance[tgt_idx] if (0 <= tgt_idx < n_valid) else 0
-    tag_to_xy: dict[int, tuple[float, float]] = {
-        frame_ctx.idx_to_tag[i]: frame_ctx.idx_xy_world[i] for i in range(n_valid)
-    }
 
     meta = catalog.get(best_ab)
-    geyser_snapped = False
-
-    # For gas buildings (Refinery / Assimilator / Extractor), target MUST be a neutral Vespene Geyser;
-    # snapping avoids MustTargetVespeneGeyser rejections when pointer defaults to idx 0 (own unit).
-    if meta.is_building and meta.target_type == TARGET_UNIT and frame_ctx.idx_is_geyser:
-        tgt_is_geyser = 0 <= tgt_idx < len(frame_ctx.idx_is_geyser) and frame_ctx.idx_is_geyser[tgt_idx]
-        if not tgt_is_geyser:
-            geyser_indices = [i for i, is_g in enumerate(frame_ctx.idx_is_geyser) if is_g]
-            if geyser_indices:
-                ref_x, ref_y = wx, wy
-                if ref_x <= 2.0 and ref_y <= 2.0 and best_exec_tags[0] in tag_to_xy:
-                    ref_x, ref_y = tag_to_xy[best_exec_tags[0]]
-                best_gi = min(
-                    geyser_indices,
-                    key=lambda i: (frame_ctx.idx_xy_world[i][0] - ref_x) ** 2 + (frame_ctx.idx_xy_world[i][1] - ref_y) ** 2,
-                )
-                tgt_idx = best_gi
-                tgt_tag = frame_ctx.idx_to_tag[best_gi]
-                tgt_alliance = frame_ctx.idx_alliance[best_gi]
-                wx, wy = frame_ctx.idx_xy_world[best_gi]
-                geyser_snapped = True
-
-    # Point/Geyser building commands only need ONE worker (closest to target); sending 16 workers pulls
-    # the whole mineral line off mining and can trigger placement/order conflicts in SC2.
-    if meta.is_building and meta.target_type in (TARGET_POINT, TARGET_UNIT) and len(best_exec_tags) > 1:
-        ref_x, ref_y = wx, wy
-        if meta.target_type == TARGET_UNIT and tgt_tag in tag_to_xy:
-            ref_x, ref_y = tag_to_xy[tgt_tag]
-        best_worker = min(
-            best_exec_tags,
-            key=lambda t: (
-                (tag_to_xy[t][0] - ref_x) ** 2 + (tag_to_xy[t][1] - ref_y) ** 2
-                if t in tag_to_xy
-                else 1e12
-            ),
-        )
-        best_exec_tags = [best_worker]
-
     cmd: dict[str, Any] = {
         "ability_id": int(best_ab),
         "unit_tags": best_exec_tags,
@@ -642,7 +594,6 @@ def translate_action_to_sc2_command(
         "ability_id": int(best_ab),
         "ability_name": meta.name,
         "is_building": bool(meta.is_building),
-        "geyser_snapped": geyser_snapped,
         "n_units": len(best_exec_tags),
         "fallback_units": fallback_used,
         "target_kind": cmd["target_kind"],

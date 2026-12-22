@@ -234,100 +234,6 @@ def discover_sc2_root_and_maps(
     return chosen_root, selected
 
 
-# Concentric spiral offsets (sorted by Euclidean distance, <= 4.0 tiles) for local legal building placement snap.
-# Compensates for 64x64 coordinate quantization (+-1.56 tile rounding) without overriding macro placement intent!
-_BUILD_SNAP_OFFSETS: tuple[tuple[float, float], ...] = tuple(
-    sorted(
-        [
-            (float(dx), float(dy))
-            for dx in range(-4, 5)
-            for dy in range(-4, 5)
-            if dx * dx + dy * dy <= 16 and (dx == 0 or dy == 0 or abs(dx) == abs(dy) or dx * dx + dy * dy <= 10)
-        ],
-        key=lambda xy: (xy[0] * xy[0] + xy[1] * xy[1], abs(xy[0]) + abs(xy[1])),
-    )
-)
-
-
-def _snap_building_placement(
-    controller: Any,
-    cmd_spec: dict[str, Any] | None,
-    exec_info: dict[str, Any],
-    map_w: float,
-    map_h: float,
-    query_proto_mod: Any | None = None,
-    common_proto_mod: Any | None = None,
-) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """Locally snaps quantized point-building coordinates (+-4 tiles) via ONE batched SC2 placement query.
-
-    Fixes Protoss Gateway/CyberCore placements clipped outside narrow Pylon power rings by 64x64 grid
-    quantization (+-1.56 tiles/px) at <0.3ms cost on building frames only (~1-2% of steps).
-    """
-    if (
-        cmd_spec is None
-        or not exec_info.get("is_building")
-        or cmd_spec.get("target_kind") != "point"
-        or controller is None
-    ):
-        return cmd_spec, exec_info
-
-    if query_proto_mod is None or common_proto_mod is None:
-        from s2clientprotocol import common_pb2 as common_pb
-        from s2clientprotocol import query_pb2 as q_pb
-    else:
-        q_pb, common_pb = query_proto_mod, common_proto_mod
-
-    bx = float(cmd_spec["target_x"])
-    by = float(cmd_spec["target_y"])
-    ab_id = int(cmd_spec["ability_id"])
-    w_max = max(2.0, float(map_w) - 1.0)
-    h_max = max(2.0, float(map_h) - 1.0)
-
-    cands: list[tuple[float, float]] = []
-    seen: set[tuple[int, int]] = set()
-    for dx, dy in _BUILD_SNAP_OFFSETS:
-        nx = float(np.clip(round(bx + dx) if (dx or dy) else bx, 1.0, w_max))
-        ny = float(np.clip(round(by + dy) if (dx or dy) else by, 1.0, h_max))
-        key = (int(round(nx * 2)), int(round(ny * 2)))
-        if key not in seen:
-            seen.add(key)
-            cands.append((nx, ny))
-
-    try:
-        req = q_pb.RequestQuery(
-            placements=[
-                q_pb.RequestQueryBuildingPlacement(
-                    ability_id=ab_id,
-                    target_pos=common_pb.Point2D(x=cx, y=cy),
-                )
-                for cx, cy in cands
-            ]
-        )
-        resp = controller.query(req)
-        results = getattr(resp, "placements", None) or []
-        for idx, pl_res in enumerate(results):
-            # ActionResult.Success == 1 in s2clientprotocol/error_pb2.py
-            if int(getattr(pl_res, "result", 0)) == 1:
-                nx, ny = cands[idx]
-                if idx > 0:
-                    cmd_spec = dict(cmd_spec)
-                    cmd_spec["target_x"] = nx
-                    cmd_spec["target_y"] = ny
-                    exec_info = dict(exec_info)
-                    exec_info["placement_snapped"] = True
-                    exec_info["snap_dist"] = round(((nx - bx) ** 2 + (ny - by) ** 2) ** 0.5, 2)
-                else:
-                    exec_info = dict(exec_info)
-                    exec_info["placement_snapped"] = False
-                return cmd_spec, exec_info
-        exec_info = dict(exec_info)
-        exec_info["placement_snapped"] = False
-        exec_info["placement_no_valid_nearby"] = True
-    except Exception:
-        pass
-    return cmd_spec, exec_info
-
-
 def _record_action_response(exec_info: dict[str, Any], act_resp: Any) -> dict[str, Any]:
     """Reads SC2 ResponseAction.result (ActionResult.Success == 1) at zero extra RPC cost."""
     if act_resp is None:
@@ -545,7 +451,6 @@ class _EpisodeTracker:
         self.cmd_accepted = 0
         self.cmd_rejected = 0
         self.build_attempts = 0
-        self.build_snapped = 0
         self.build_accepted = 0
         self.build_rejected = 0
         self.peak_workers = 0
@@ -596,8 +501,6 @@ class _EpisodeTracker:
                     self.cmd_rejected += 1
             if exec_info1.get("is_building"):
                 self.build_attempts += 1
-                if exec_info1.get("placement_snapped") or exec_info1.get("geyser_snapped"):
-                    self.build_snapped += 1
                 if "sc2_accepted" in exec_info1:
                     if exec_info1["sc2_accepted"]:
                         self.build_accepted += 1
@@ -646,7 +549,6 @@ class _EpisodeTracker:
                 self.cmd_accepted / max(1, self.cmd_accepted + self.cmd_rejected), 4
             ) if (self.cmd_accepted + self.cmd_rejected) > 0 else None,
             "build_attempts": self.build_attempts,
-            "build_snapped": self.build_snapped,
             "build_accepted": self.build_accepted,
             "build_rejected": self.build_rejected,
             "epm": round(self.cmd_issued / dur_min, 1),
@@ -855,9 +757,6 @@ class _PySC2BotInstance:
         assert self.extractor is not None and self.last_ctx is not None
         act_dict = act_p1 if isinstance(act_p1, dict) else {"action_type": int(act_p1)}
         cmd_spec, exec_info = translate_action_to_sc2_command(act_dict, self.last_ctx, self._catalog, self.cfg)
-        cmd_spec, exec_info = _snap_building_placement(
-            self._ctrl, cmd_spec, exec_info, self.last_ctx.map_w, self.last_ctx.map_h
-        )
         proto_act = _pack_command_to_proto(cmd_spec)
         if proto_act is not None:
             act_resp = self._ctrl.act(proto_act)
@@ -1071,8 +970,6 @@ class _PySC2SelfPlayInstance:
 
         cmd1, ex1 = translate_action_to_sc2_command(d1, self.ctx1, self._catalog, self.cfg)
         cmd2, ex2 = translate_action_to_sc2_command(d2, self.ctx2, self._catalog, self.cfg)
-        mw1, mh1 = self.ctx1.map_w, self.ctx1.map_h
-        mw2, mh2 = self.ctx2.map_w, self.ctx2.map_h
 
         def _step_one(
             ctrl: Any,
@@ -1080,10 +977,7 @@ class _PySC2SelfPlayInstance:
             cmd_spec: dict[str, Any] | None,
             ex_info: dict[str, Any],
             raw_act_type: int,
-            mw: float,
-            mh: float,
         ) -> tuple[Any, RawObservation, LiveFrameContext, dict[str, Any]]:
-            cmd_spec, ex_info = _snap_building_placement(ctrl, cmd_spec, ex_info, mw, mh)
             p_act = _pack_command_to_proto(cmd_spec)
             if p_act is not None:
                 act_resp = ctrl.act(p_act)
@@ -1095,8 +989,8 @@ class _PySC2SelfPlayInstance:
             ob, ctx = ext.extract_live(resp, av, self._catalog, executed_last_action=ex_aid, rep_tag_to_group=rmap)
             return resp, ob, ctx, ex_info
 
-        f1 = self._pool.submit(_step_one, self._ctrl1, self.ext1, cmd1, ex1, int(d1.get("action_type", 0)), mw1, mh1)
-        f2 = self._pool.submit(_step_one, self._ctrl2, self.ext2, cmd2, ex2, int(d2.get("action_type", 0)), mw2, mh2)
+        f1 = self._pool.submit(_step_one, self._ctrl1, self.ext1, cmd1, ex1, int(d1.get("action_type", 0)))
+        f2 = self._pool.submit(_step_one, self._ctrl2, self.ext2, cmd2, ex2, int(d2.get("action_type", 0)))
         resp1, obs1, ctx1, ex1 = f1.result()
         resp2, obs2, ctx2, ex2 = f2.result()
         self.ctx1, self.ctx2 = ctx1, ctx2

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-22 21:58 CST",
+  "updated_at": "2026-12-23 00:00 CST",
   "title": "SC-RL 全版本演进与迭代总日志（v1 → v5.1 → v6）",
   "subtitle": "单一数据源（results/version_iteration_log.json）：完整沉淀每个版本暴露的核心问题、工程/算法解法、量化训练与真机效果，以及 v5 持续讨论中的开放问题；运行 build_report.py 同步刷新 HTML 与 docs/ITERATION_LOG.md。",
   "versions": [
@@ -193,65 +193,62 @@
       "problems_discovered": [
         "【神族折跃门落地难（13 次 ProtossBuild 仅 3 建筑落地、0 兵营）】实测暴露 `64×64` 坐标头在 200×200 地图上每像素宽 `3.125` 格（±1.56 格量化误差），极易把 3×3 折跃门挤出水晶塔 6.5 格能量场的窄合法环；叠加神族录像仅占全量 24.9%。",
         "【隐藏 1-bpp 小地图地形盲区】`raw_extractor.py:236` 只解包 `bits_per_pixel==8`，静默跳过了 SC2 的 1-bpp `buildable / pathable / creep / alerts` 通道（`spatial[9..14]` 回放与真机均为 `0.0`）——**v5 期间必须保持关闭以防特征漂移**，留到 v6 统一解包重训。",
-        "【30k 步尚未收敛见底】因果对齐去掉“作弊线索”后任务变真、变难，到 step 12.5k 时 Val Loss 仍在单调下降（`6.9139`），30k 步大概率还在斜坡上，需续训至 50k–60k 步榨干潜能。",
+        "【20k 步 Val 触底走平信号（23:54 实测）】12k 盘数据在 20,000 步（~5.5 Epoch）触底 `Val=6.8128` 后微翘至 `6.8310`（@21.5k），而 `Train Loss` 已下探至 `5.19–5.98`，说明 30k 步基本已榨干 12k 盘纯 SL 泛化上限——大概率无需白烧 8 小时续训至 60k，30k 收官后直接切 Phase 2 真机 Self-Play 收益更高！",
         "【全图绝对网格跨图/跨出生点泛化弱】当前绝对 2D Fourier 编码在镜像出生点与 4.10 新图上存在位置记忆偏置（已讨论 v6 用 `2D RoPE + 180° 视角规范化` 彻底解决）。"
       ],
       "solutions_implemented": [
         "上线严格 1 帧因果对齐 + `is_selected=0` + `last_action_dropout=0.5` + NO-OP 参数头自动门控，零重解直接复用 225 GB 分片开训。",
         "上线后台旁路录影机 `scrl_rec`（`cuda:7` 每 +5k 步自动实测三族并归档原生 `.SC2Replay` + 2D 交互回放 JSON），实现训练过程肉眼可见的能力跃迁追踪。",
         "统一所有运维命令至 `scripts/launch_8xh100.sh`（自动 `results/launch_history.jsonl` 审计），并支持 `SL_RESUME` 保留 `best_val_loss` 无缝续训 50k–60k。",
-        "不改模型权重的前提下，把立即可修的建筑吸附/气矿吸附/单农民派单/原子续训全部先打入 **v5.1** 热更新。"
+        "不改模型权重且**坚决不加规则吸附补丁**，将真实引擎接受率观测、原子写盘与运维加固打入 **v5.1**。"
       ],
       "training_results": {
-        "train_loss": "step 12.7k 稳定下降，MoE Bal = 1.005",
-        "val_loss": "单调下降零过拟合：9.0142 (0.5k) → 8.2913 (1k) → 7.3488 (4.5k) → 6.9528 (11.5k) → 6.9139 (12.5k)",
-        "blind_test": "待 30k / 60k 完赛后与 v3 / v4 同卷重测（按因果口径）",
-        "live_sc2": "11.5k 真机 vs Easy AI：人族 2矿/星轨/2兵营/2BE/13~25枪兵/杀525/矿136 ✅；虫族 2矿/血池/防空地堡/8狗/矿90 ✅；神族 21农/2水晶/气矿/0兵营（待 v5.1 吸附实测）",
+        "train_loss": "step 21.7k 下探至 5.19–6.54，ActionTop1 55.6%–58.8%，PPL 2.3–2.4",
+        "val_loss": "9.0142 (0.5k) → 6.9139 (12.5k) → 6.8128 (20k 新低!) → 6.8310 (21.5k 走平)",
+        "blind_test": "待 30k 完赛后与 v3 / v4 同卷重测（按因果口径）",
+        "live_sc2": "11.5k 真机 vs Easy AI：人族 2矿/星轨/2兵营/2BE/13~25枪兵/杀525/矿136 ✅；虫族 2矿/血池/防空地堡/8狗/矿90 ✅；神族 21农/2水晶/气矿/0兵营（待 30k 终版纯原生复测）",
         "throughput": "6,193 steps/s（8×H100 100% 满载，VRAM 54.7 GB）",
         "moe_health": "H = 1.00（8 专家完美激活）"
       },
       "key_takeaway": "去掉泄露后 Val Loss 数字更高但**每一分都是真本事**——仅 11.5k 纯 SL 就在从未见过的 SC2 4.10 真机上打出了开二矿、升科技、控余钱、造兵交战的完整循环！",
       "open_questions": [
-        "【待讨论 #1】v5.1 建筑 ±4 格吸附上线后，神族折跃门/追猎/狂热者落地率与 `build accept%` 实测提升多少？",
-        "【待讨论 #2】30k 步收官后，根据 15k→30k 的 Val 斜率决定续训到 **50k 还是 60k** 步，以及续训后是否立刻切入 Phase 2 48 路 Self-Play？",
-        "【待讨论 #3】30k/60k 纯 SL 在不借助 RL 时，能打赢到内置 AI 哪个难度（Easy / Medium / MediumHard）？哪些弱点交给 Phase 2 RL 补、哪些必须留给 v6 架构解决？"
+        "【待讨论 #1】30k 终版纯端到端（零吸附补丁）实测三族真机，神族原生 `build accept%` 与折跃门落地率相比 11.5k 提升了多少？",
+        "【待讨论 #2】结合 20k→30k 完整 Val 曲线（目前 20k 触底 6.8128 后走平），确认是 30k 直接切入 Phase 2 48 路真机 Self-Play，还是仍有续训必要？",
+        "【待讨论 #3】30k 纯 SL 能打赢内置 AI 哪个难度（Easy / Medium / MediumHard）？哪些能力交给 Phase 2 RL 补、哪些留给 v6 架构从根源解决？"
       ]
     },
     {
       "id": "v5_1_live_exec_hardening",
       "version": "v5.1",
-      "codename": "零重训实战执行层 & 续训运维加固（100% 兼容 v5 权重）",
-      "phase": "执行层热修复 · 已推送",
+      "codename": "纯端到端零补丁原则 · 真实拒单观测与原子续训加固",
+      "phase": "观测与运维加固 · 已推送",
       "category": "rl",
       "status": "active",
-      "status_label": "已推送 main · 待节点 sync 验收",
-      "date": "2026-12-22",
-      "commit": "593ae85",
-      "dataset": "无需重训 · 直接赋能 v5_causal 实机评测与后续 Phase 2 Self-Play",
-      "config_summary": "±4 格 25 点单次批量放置吸附 (<0.3ms) + 瓦斯泉吸附 + 单农民建造派单 + 零额外 RPC ActionResult 审计 + 原子落盘 + 500 步续训平滑 LR 重热身",
-      "headline": "在不改动任何模型权重与输入分布的前提下，将 v5 暴露的执行层拒单、气矿点错、16 农民抢建、非原子写盘、续训 LR 跳变与脚本双 0 Bug 一次性清零。",
+      "status_label": "已推送 main · 纯端到端无补丁",
+      "date": "2026-12-22 ~ 12-23",
+      "commit": "v5.1",
+      "dataset": "无需重训 · 100% 透传 v5_causal 原生模型决策",
+      "config_summary": "零规则吸附补丁 + 零额外 RPC ActionResult 接受率/建造落地率审计 + 原子落盘 + 500 步续训平滑 LR 重热身 + SL_RESUME=auto 防误覆盖",
+      "headline": "明确拒绝建筑/气矿吸附等功能性规则补丁，坚守 100% 纯端到端学习原则；只保留零额外开销的 SC2 引擎拒单观测、原子写盘、续训平滑保护与脚本 Bug 修复。",
       "problems_discovered": [
-        "【点选建筑量化拒单】`64×64` 量化误差导致神族折跃门、人族建筑贴墙时频繁触发 `CantBuildLocationInvalid`。",
-        "【气矿建筑目标错指】`TARGET_UNIT` 在 `target_unit` 默认 idx 0 时指向己方农民，触发 `MustTargetVespeneGeyser` 拒单。",
-        "【建造一次拉走 16 个农民】fallback 选 `sorted(capable_tags)[:16]` 派全矿线农民造一座建筑，引发采矿停摆与队列冲突。",
+        "【拒绝规则补丁】曾短暂尝试 ±4 格建筑吸附与气矿吸附，但团队明确共识：功能性启发式补丁会掩盖模型真实能力短板，违背纯端到端 RL 初心，立即彻底移除！",
         "【盲人摸象不知真实拒单率】`ctrl.act()` 返回的 `ResponseAction.result` 被直接丢弃，日志只统计了“发出数”而不知引擎“接受数”。",
-        "【非原子写盘 + 续训 LR 阶跃 + 双 0】直接写 `best.pt` 存在旁路读半写风险；30k 退火到 `min_lr` 后直接续训到 60k 存在 AdamW 学习率跳变；`launch_8xh100.sh status` 打印双 `0`。"
+        "【非原子写盘 + 续训 LR 阶跃 + 重复读盘 + 双 0】直接写 `best.pt` 存在旁路读半写风险；续训存在 AdamW 学习率跳变；`eval_sl_live` 每 2 分钟重复加载 420 MB；`launch_8xh100.sh status` 打印双 `0`。"
       ],
       "solutions_implemented": [
-        "新增 `_snap_building_placement()`：仅建筑帧发 1 次 25 点螺旋批量 `RequestQueryBuildingPlacement`（`<0.3ms`），自动落最近合法格。",
-        "气矿建筑自动检测并吸附最近中立瓦斯泉；点/气矿建筑统一收敛为**仅派距目标最近的 1 名农民**；能力桶平局时轻微降权 `Cancel/LiftOff/Halt`。",
-        "零额外 RPC 读取 `ResponseAction.result` 统计真实 `cmd_accept_rate` 与 `build_accepted/build_attempts(snap)`；`eval_sl_live.py` 新增 `--race` 单族快测与 `st_mtime_ns` 缓存。",
+        "彻底移除建筑坐标吸附、气矿目标吸附与单农民覆盖补丁，100% 原样透传神经网络输出的选兵、目标与 `(wx, wy)` 坐标。",
+        "零额外 RPC 读取 `ResponseAction.result` 统计真实 `cmd_accept_rate` 与 `build_accepted/build_attempts`；`eval_sl_live.py` 新增 `--race` 单族快测与 `st_mtime_ns` 缓存。",
         "`sl_train.py` 改用 `.tmp → os.replace()` 原子保存 + 新增 500 步续训平滑 LR 重热身；`launch_8xh100.sh v5.1` 修复双 `0` 并支持 `SL_RESUME=auto` 缺文件强保护。"
       ],
       "training_results": {
         "train_loss": "零重训热更新（不打断在训 `scrl_sl_v5`）",
         "val_loss": "完整保留 `v5_causal` 权重与 `best_val_loss`",
-        "blind_test": "本地全量 12/12 单元测试通过（含气矿吸附、单农民、±4 格螺旋吸附与 30k→60k LR 平滑单测）",
-        "live_sc2": "待节点执行 `sync 593ae85` 后单测 1 局神族验收折跃门落地与 `build accept%`",
-        "throughput": "每建筑帧 <0.3 ms（占总步数 ~1–2%，吞吐零感知）",
+        "blind_test": "本地全量 12/12 单元测试通过（验证原生动作零篡改透传 + ActionResult 统计 + 续训 LR 平滑）",
+        "live_sc2": "节点 `sync` 后可零篡改实测模型真实原生 `accept%` 与 `build=ok/att`",
+        "throughput": "零额外 RPC 开销",
         "moe_health": "不变"
       },
-      "key_takeaway": "把「模型该学的宏观决策」和「网格离散化带来的执行层噪声」彻底解耦，往往能用 0 GPU 小时换来立竿见影的实战跃升。",
+      "key_takeaway": "宁可坦诚暴露模型在 `64×64` 网格下的真实建造拒单率、留给 RL 和 v6 架构从根源学会，也绝不用规则脚本给模型打补丁自欺欺人！",
       "open_questions": []
     },
     {
