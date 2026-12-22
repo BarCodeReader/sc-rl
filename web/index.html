@@ -3702,7 +3702,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         <div>
           <div class="sec-tag">SECTION 06 · OBSERVABILITY &amp; TRAINING TELEMETRY</div>
           <h2 class="sec-title">关键指标、观测曲线与全三族 3×3 胜率矩阵</h2>
-          <p class="sec-desc">悬停曲线查看每步精确数值。当前已自动接入 8×H100 真实 <code>sl_allrace_v3_blizz316</code>（30,000 步）与 <code>sl_allrace_v2</code> 实测训练日志；每次新实验完成后执行 <code>python scripts/build_report.py</code> 即可秒级追加最新曲线。</p>
+          <p class="sec-desc">支持 <b>鼠标滚轮缩放 / 左键拖拽框选放大 / 双击复位 / 悬停精准读数</b>。当前已自动接入 8×H100 真实 <code>sl_allrace_v4_12k_reg</code>（30,000 步）、<code>sl_allrace_v3_blizz316</code>（30,000 步）与 <code>sl_allrace_v2</code> 三轮完整实测日志。</p>
         </div>
       </div>
 
@@ -3719,8 +3719,17 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
           <button class="tab-btn" data-chart="moe_bal">⚖️ MoE 8 专家路由负载均衡 &amp; 分族特化</button>
         </div>
 
-        <div class="chart-shell">
-          <canvas id="metricChart" width="1240" height="430"></canvas>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;font-size:12px;color:var(--text-dim)">
+          <span id="metricZoomInfo">💡 交互提示：<b>滚轮缩放</b> · <b>左键拖拽框选放大</b> · <b>双击复位</b> · 悬停查看精确数值</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="tab-btn" id="mZoomIn" style="padding:4px 10px;font-size:11.5px">🔎 放大 (+)</button>
+            <button class="tab-btn" id="mZoomOut" style="padding:4px 10px;font-size:11.5px">🔍 缩小 (−)</button>
+            <button class="tab-btn" id="mZoomReset" style="padding:4px 10px;font-size:11.5px">↺ 复位全图</button>
+            <button class="tab-btn" id="mToggleTall" style="padding:4px 10px;font-size:11.5px">⛶ 加高视图</button>
+          </div>
+        </div>
+        <div class="chart-shell" style="position:relative">
+          <canvas id="metricChart" width="1240" height="450" style="cursor:crosshair"></canvas>
           <div class="chart-tooltip" id="chartTooltip"></div>
         </div>
 
@@ -3764,18 +3773,37 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
       </div>
 
       <div class="panel">
-        <!-- Real U-Shaped Overfitting & Multi-Run Comparison Canvas -->
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+        <!-- Real U-Shaped Overfitting & Multi-Run Comparison Canvas (Interactive Zoom/Pan/Brush/Toggle) -->
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
           <div>
             <span class="placeholder-tag real">REAL 8×H100 TELEMETRY · 3 轮全实测曲线 (v2 / v3 / v4)</span>
             <span style="font-weight:800;font-size:15.5px;margin-left:8px">📈 真实实验对比曲线：v3（3k 盘过拟合飙至 22.63） vs v4（12k 盘+正则全程稳在 6.17~6.81！）</span>
           </div>
           <div class="tab-bar" id="slExpZoomTabs" style="margin-bottom:0">
-            <button class="tab-btn active" data-zoom="zoom" style="padding:5px 12px;font-size:12px">🔍 聚焦谷底 [0 ~ 11]（看清 Val=5.7195 拐点）</button>
-            <button class="tab-btn" data-zoom="full" style="padding:5px 12px;font-size:12px">📊 全局视野 [0 ~ 25]（看清 30k 步飙至 22.63）</button>
+            <button class="tab-btn active" data-zoom="zoom" style="padding:5px 11px;font-size:12px">🔍 谷底 [0~11]</button>
+            <button class="tab-btn" data-zoom="valley" style="padding:5px 11px;font-size:12px">🎯 拐点放大 [5k~15k]</button>
+            <button class="tab-btn" data-zoom="full" style="padding:5px 11px;font-size:12px">📊 全局 [0~25]</button>
+            <button class="tab-btn" id="slExpZoomIn" style="padding:5px 10px;font-size:12px">🔎 +</button>
+            <button class="tab-btn" id="slExpZoomOut" style="padding:5px 10px;font-size:12px">🔍 −</button>
+            <button class="tab-btn" id="slExpZoomReset" style="padding:5px 10px;font-size:12px">↺ 复位</button>
+            <button class="tab-btn" id="slExpFullscreen" style="padding:5px 10px;font-size:12px">⛶ 加高视图</button>
           </div>
         </div>
-        <canvas id="slExpCompareCanvas" width="1240" height="360" style="display:block;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,0.28);background:#040812"></canvas>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:12px">
+          <div id="slExpSeriesToggles" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.45);color:#86efac;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v4_val" checked style="accent-color:#22c55e"> v4 Val Loss ★</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.45);color:#fca5a5;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v3_val" checked style="accent-color:#f87171"> v3 Val Loss</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v4_train" checked style="accent-color:#38bdf8"> v4 Train</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(148,163,184,0.12);border:1px solid rgba(148,163,184,0.35);color:#cbd5e1;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v3_train" checked style="accent-color:#94a3b8"> v3 Train</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.4);color:#d8b4fe;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v2_train" checked style="accent-color:#a855f7"> v2 Train</label>
+            <button class="tab-btn" id="slExpValOnly" style="padding:3px 9px;font-size:11.5px;border-color:rgba(34,197,94,0.5);color:#86efac">👁 只看 Val 对比</button>
+          </div>
+          <span id="slExpRangeBadge" style="color:var(--text-dim);font-family:ui-monospace,monospace">视图: Step 0 ~ 30,000 | Y: 0 ~ 11.0（滚轮缩放 / 拖拽框选 / 双击复位）</span>
+        </div>
+        <div id="slExpWrap" style="position:relative">
+          <canvas id="slExpCompareCanvas" width="1240" height="460" style="display:block;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,0.28);background:#040812;cursor:crosshair"></canvas>
+          <div class="chart-tooltip" id="slExpTooltip" style="display:none"></div>
+        </div>
 
         <!-- 4-Generation Experiment Comparison Table -->
         <h4 style="margin:22px 0 10px;font-size:16px;color:#7dd3fc">📋 Phase 1 全三族 SL 历次实验档案总表（v1 → v4）</h4>
@@ -4100,7 +4128,7 @@ bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
   </main>
   </div>
 
-  <script src="report_data.js"></script>
+  <script src="report_data.js?v=20261222_v4_zoom"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};
@@ -6902,7 +6930,7 @@ actions:
           `<option value="${r.run_id}">${r.run_id} · ${r.phase} · ${r.mode || "all-race"} (${r.strategy_tag || "default"})${r.is_smoke ? " [smoke]" : ""}</option>`
         ).join("");
         runSelector.value = selectedRunId;
-        runSelector.onchange = () => { selectedRunId = runSelector.value; drawMetricChart(); };
+        runSelector.onchange = () => { selectedRunId = runSelector.value; mViewStart = 0; mViewEnd = 1; drawMetricChart(); };
       }
 
       function pickRealRun(phaseHint) {
@@ -6923,10 +6951,11 @@ actions:
           const hasRace = h.some(r => r.per_race && r.per_race.zerg && r.per_race.zerg.loss != null);
           const series = [];
           if (hasRace) {
+            const raceVal = (r, rk) => (r.per_race && r.per_race[rk] && r.per_race[rk].loss != null) ? Number(r.per_race[rk].loss) : null;
             series.push(
-              { name: "REAL Zerg BC Loss", color: "#a855f7", data: h.map(r => Number((r.per_race && r.per_race.zerg && r.per_race.zerg.loss) || r.bc_loss || 0)) },
-              { name: "REAL Terran BC Loss", color: "#38bdf8", data: h.map(r => Number((r.per_race && r.per_race.terran && r.per_race.terran.loss) || r.bc_loss || 0)) },
-              { name: "REAL Protoss BC Loss", color: "#fbbf24", data: h.map(r => Number((r.per_race && r.per_race.protoss && r.per_race.protoss.loss) || r.bc_loss || 0)) }
+              { name: "REAL Zerg BC Loss", color: "#a855f7", data: h.map(r => raceVal(r, "zerg")) },
+              { name: "REAL Terran BC Loss", color: "#38bdf8", data: h.map(r => raceVal(r, "terran")) },
+              { name: "REAL Protoss BC Loss", color: "#fbbf24", data: h.map(r => raceVal(r, "protoss")) }
             );
           } else {
             series.push({ name: "REAL Total Loss (" + realSL.run_id + ")", color: "#38bdf8", data: losses });
@@ -7084,16 +7113,45 @@ actions:
         };
       }
 
+      let mViewStart = 0.0, mViewEnd = 1.0; // normalized X zoom window [0..1]
+      let mCanvasH = 450;
+      let mBrushStartPx = null, mBrushCurrPx = null;
+
+      function getMetricVisibleSlice(spec) {
+        const n = spec.xLabels.length;
+        if (spec.type !== "line" || n <= 2) return { i0: 0, i1: Math.max(0, n - 1), yMin: spec.yMin, yMax: spec.yMax };
+        const i0 = Math.max(0, Math.min(n - 2, Math.floor(mViewStart * (n - 1))));
+        const i1 = Math.max(i0 + 1, Math.min(n - 1, Math.ceil(mViewEnd * (n - 1))));
+        let yMin = spec.yMin, yMax = spec.yMax;
+        if (mViewStart > 0.001 || mViewEnd < 0.999) {
+          let lo = Infinity, hi = -Infinity;
+          spec.series.forEach(s => {
+            for (let i = i0; i <= i1; i++) {
+              const v = s.data[i];
+              if (v != null && !Number.isNaN(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+            }
+          });
+          if (lo < hi) {
+            const padY = Math.max(0.4, (hi - lo) * 0.14);
+            yMin = Math.max(0, +(lo - padY).toFixed(2));
+            yMax = +(hi + padY).toFixed(2);
+          }
+        }
+        return { i0, i1, yMin, yMax };
+      }
+
       function drawMetricChart() {
         const spec = getChartSpec(activeChart);
+        const vis = getMetricVisibleSlice(spec);
         const dpr = window.devicePixelRatio || 1;
         const rect = mCanvas.getBoundingClientRect();
+        mCanvas.style.height = mCanvasH + "px";
         mCanvas.width = Math.max(680, rect.width * dpr);
-        mCanvas.height = 430 * dpr;
+        mCanvas.height = mCanvasH * dpr;
         mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-        const W = rect.width, H = 430;
-        const pad = { l: 58, r: 26, t: 42, b: 44 };
+        const W = rect.width, H = mCanvasH;
+        const pad = { l: 58, r: 26, t: 44, b: 44 };
         const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
 
         mCtx.clearRect(0, 0, W, H);
@@ -7106,24 +7164,25 @@ actions:
           mCtx.fillRect(lx, 11, 12, 8);
           mCtx.fillStyle = "#e2e8f0";
           mCtx.fillText(s.name, lx + 17, 19);
-          lx += mCtx.measureText(s.name).width + 34;
+          lx += mCtx.measureText(s.name).width + 30;
         });
 
         // Y grid
-        const yTicks = 5;
+        const yTicks = 6;
         mCtx.font = "11px ui-monospace, monospace";
         for (let i = 0; i <= yTicks; i++) {
-          const val = spec.yMin + ((spec.yMax - spec.yMin) * i) / yTicks;
+          const val = vis.yMin + ((vis.yMax - vis.yMin) * i) / yTicks;
           const y = pad.t + ch - (ch * i) / yTicks;
           mCtx.strokeStyle = "rgba(148,163,184,0.12)";
           mCtx.beginPath(); mCtx.moveTo(pad.l, y); mCtx.lineTo(W - pad.r, y); mCtx.stroke();
           mCtx.fillStyle = "#64748b";
-          mCtx.fillText(val.toFixed(spec.yMax > 100 ? 0 : 1), 8, y + 4);
+          mCtx.fillText(val.toFixed(vis.yMax > 100 ? 0 : 1), 8, y + 4);
         }
 
         // Reference lines
         (spec.refLines || []).forEach(rf => {
-          const y = pad.t + ch - ((rf.y - spec.yMin) / (spec.yMax - spec.yMin)) * ch;
+          if (rf.y < vis.yMin || rf.y > vis.yMax) return;
+          const y = pad.t + ch - ((rf.y - vis.yMin) / (vis.yMax - vis.yMin)) * ch;
           mCtx.strokeStyle = rf.color;
           mCtx.setLineDash([6, 4]);
           mCtx.beginPath(); mCtx.moveTo(pad.l, y); mCtx.lineTo(W - pad.r, y); mCtx.stroke();
@@ -7133,21 +7192,33 @@ actions:
         });
 
         const n = spec.xLabels.length;
+        const span = Math.max(1, vis.i1 - vis.i0);
+        const infoEl = document.getElementById("metricZoomInfo");
+        if (infoEl && spec.type === "line" && n > 1) {
+          const pct = Math.round(((vis.i1 - vis.i0) / Math.max(1, n - 1)) * 100);
+          infoEl.innerHTML = pct < 99
+            ? `🔎 <b>已缩放至 ${pct}% 窗口</b>（Step <code>${spec.xLabels[vis.i0]} ~ ${spec.xLabels[vis.i1]}</code> · Y <code>${vis.yMin.toFixed(1)}~${vis.yMax.toFixed(1)}</code>）· 双击复位`
+            : `💡 交互提示：<b>滚轮缩放</b> · <b>左键拖拽框选放大</b> · <b>双击复位</b> · 悬停查看精确数值`;
+        }
+
         if (spec.type === "line") {
+          mCtx.save();
+          mCtx.beginPath(); mCtx.rect(pad.l, pad.t, cw, ch); mCtx.clip();
           spec.series.forEach(s => {
             mCtx.strokeStyle = s.color;
-            mCtx.lineWidth = s.dashed ? 2.6 : 2.4;
+            mCtx.lineWidth = s.dashed ? 2.8 : 2.3;
             if (s.dashed) mCtx.setLineDash([7, 4]);
             mCtx.beginPath();
             let started = false;
             const pts = [];
-            s.data.forEach((v, i) => {
-              if (v == null || Number.isNaN(v)) return;
-              const x = pad.l + (cw * i) / Math.max(1, n - 1);
-              const y = pad.t + ch - ((v - spec.yMin) / (spec.yMax - spec.yMin)) * ch;
+            for (let i = vis.i0; i <= vis.i1; i++) {
+              const v = s.data[i];
+              if (v == null || Number.isNaN(v)) continue;
+              const x = pad.l + (cw * (i - vis.i0)) / span;
+              const y = pad.t + ch - ((v - vis.yMin) / (vis.yMax - vis.yMin)) * ch;
               pts.push([x, y]);
               if (!started) { mCtx.moveTo(x, y); started = true; } else mCtx.lineTo(x, y);
-            });
+            }
             mCtx.stroke();
             if (s.dashed) mCtx.setLineDash([]);
             if (s.markers) {
@@ -7157,24 +7228,37 @@ actions:
               });
             }
           });
+          mCtx.restore();
 
           // X labels
           mCtx.fillStyle = "#64748b";
-          const stepLbl = Math.max(1, Math.floor(n / 8));
-          for (let i = 0; i < n; i += stepLbl) {
-            const x = pad.l + (cw * i) / Math.max(1, n - 1);
+          const stepLbl = Math.max(1, Math.floor(span / 8));
+          for (let i = vis.i0; i <= vis.i1; i += stepLbl) {
+            const x = pad.l + (cw * (i - vis.i0)) / span;
             mCtx.fillText(spec.xLabels[i], x - 12, H - 14);
           }
 
+          // Brush selection box
+          if (mBrushStartPx != null && mBrushCurrPx != null && Math.abs(mBrushCurrPx - mBrushStartPx) > 4) {
+            const bx = Math.min(mBrushStartPx, mBrushCurrPx);
+            const bw = Math.abs(mBrushCurrPx - mBrushStartPx);
+            mCtx.fillStyle = "rgba(56,189,248,0.18)";
+            mCtx.fillRect(bx, pad.t, bw, ch);
+            mCtx.strokeStyle = "rgba(56,189,248,0.8)";
+            mCtx.lineWidth = 1.2;
+            mCtx.strokeRect(bx, pad.t, bw, ch);
+          }
+
           // Hover crosshair
-          if (hoverIdx >= 0 && hoverIdx < n) {
-            const hx = pad.l + (cw * hoverIdx) / Math.max(1, n - 1);
-            mCtx.strokeStyle = "rgba(255,255,255,0.3)";
+          if (hoverIdx >= vis.i0 && hoverIdx <= vis.i1) {
+            const hx = pad.l + (cw * (hoverIdx - vis.i0)) / span;
+            mCtx.strokeStyle = "rgba(255,255,255,0.35)";
             mCtx.beginPath(); mCtx.moveTo(hx, pad.t); mCtx.lineTo(hx, pad.t + ch); mCtx.stroke();
             spec.series.forEach(s => {
               const v = s.data[hoverIdx];
               if (v == null || Number.isNaN(v)) return;
-              const hy = pad.t + ch - ((v - spec.yMin) / (spec.yMax - spec.yMin)) * ch;
+              const hy = pad.t + ch - ((v - vis.yMin) / (vis.yMax - vis.yMin)) * ch;
+              if (hy < pad.t || hy > pad.t + ch) return;
               mCtx.fillStyle = s.color;
               mCtx.beginPath(); mCtx.arc(hx, hy, 4.5, 0, Math.PI * 2); mCtx.fill();
             });
@@ -7197,30 +7281,95 @@ actions:
         }
       }
 
+      function zoomMetricAround(factor, anchorRel) {
+        const curSpan = mViewEnd - mViewStart;
+        const newSpan = Math.max(0.06, Math.min(1.0, curSpan * factor));
+        const anchor = mViewStart + curSpan * anchorRel;
+        let ns = anchor - newSpan * anchorRel;
+        let ne = ns + newSpan;
+        if (ns < 0) { ne -= ns; ns = 0; }
+        if (ne > 1) { ns -= (ne - 1); ne = 1; }
+        mViewStart = Math.max(0, ns);
+        mViewEnd = Math.min(1, ne);
+        drawMetricChart();
+      }
+
+      mCanvas.addEventListener("wheel", e => {
+        const spec = getChartSpec(activeChart);
+        if (spec.type !== "line") return;
+        e.preventDefault();
+        const rect = mCanvas.getBoundingClientRect();
+        const padL = 58, padR = 26;
+        const rel = Math.max(0, Math.min(1, (e.clientX - rect.left - padL) / (rect.width - padL - padR)));
+        zoomMetricAround(e.deltaY > 0 ? 1.25 : 0.78, rel);
+      }, { passive: false });
+
+      mCanvas.addEventListener("mousedown", e => {
+        if (e.button !== 0) return;
+        const rect = mCanvas.getBoundingClientRect();
+        mBrushStartPx = Math.max(58, Math.min(rect.width - 26, e.clientX - rect.left));
+        mBrushCurrPx = mBrushStartPx;
+      });
+      window.addEventListener("mouseup", () => {
+        if (mBrushStartPx == null || mBrushCurrPx == null) return;
+        const rect = mCanvas.getBoundingClientRect();
+        const padL = 58, padR = 26, cw = rect.width - padL - padR;
+        if (Math.abs(mBrushCurrPx - mBrushStartPx) > 16 && cw > 0) {
+          const r0 = Math.max(0, Math.min(1, (Math.min(mBrushStartPx, mBrushCurrPx) - padL) / cw));
+          const r1 = Math.max(0, Math.min(1, (Math.max(mBrushStartPx, mBrushCurrPx) - padL) / cw));
+          const curSpan = mViewEnd - mViewStart;
+          const ns = mViewStart + r0 * curSpan;
+          const ne = mViewStart + r1 * curSpan;
+          if (ne - ns >= 0.04) { mViewStart = ns; mViewEnd = ne; }
+        }
+        mBrushStartPx = null; mBrushCurrPx = null;
+        drawMetricChart();
+      });
+      mCanvas.addEventListener("dblclick", () => { mViewStart = 0; mViewEnd = 1; drawMetricChart(); });
+
       mCanvas.addEventListener("mousemove", e => {
         const spec = getChartSpec(activeChart);
+        const vis = getMetricVisibleSlice(spec);
         const rect = mCanvas.getBoundingClientRect();
         const mx = e.clientX - rect.left;
-        const padL = 54, padR = 22;
+        const padL = 58, padR = 26;
         const cw = rect.width - padL - padR;
-        const n = spec.xLabels.length;
+        if (mBrushStartPx != null) {
+          mBrushCurrPx = Math.max(padL, Math.min(rect.width - padR, mx));
+          drawMetricChart();
+          return;
+        }
         const rel = Math.max(0, Math.min(1, (mx - padL) / cw));
-        hoverIdx = Math.round(rel * (n - 1));
+        hoverIdx = vis.i0 + Math.round(rel * Math.max(1, vis.i1 - vis.i0));
         drawMetricChart();
 
         tooltip.style.display = "block";
-        tooltip.style.left = Math.min(rect.width - 190, Math.max(12, mx + 14)) + "px";
+        tooltip.style.left = Math.min(rect.width - 220, Math.max(12, mx + 14)) + "px";
         tooltip.style.top = "44px";
-        tooltip.innerHTML = `<div style="font-weight:800;margin-bottom:4px;color:#7dd3fc">${spec.xLabels[hoverIdx]}</div>` +
+        tooltip.innerHTML = `<div style="font-weight:800;margin-bottom:4px;color:#7dd3fc">Step ${spec.xLabels[hoverIdx]}</div>` +
           spec.series.map(s => `<div style="display:flex;justify-content:space-between;gap:12px"><span style="color:${s.color}">● ${s.name}</span><b>${s.data[hoverIdx] == null ? "—" : s.data[hoverIdx]}</b></div>`).join("");
       });
       mCanvas.addEventListener("mouseleave", () => { hoverIdx = -1; tooltip.style.display = "none"; drawMetricChart(); });
+
+      const mZoomInBtn = document.getElementById("mZoomIn");
+      const mZoomOutBtn = document.getElementById("mZoomOut");
+      const mZoomResetBtn = document.getElementById("mZoomReset");
+      const mToggleTallBtn = document.getElementById("mToggleTall");
+      if (mZoomInBtn) mZoomInBtn.onclick = () => zoomMetricAround(0.7, 0.5);
+      if (mZoomOutBtn) mZoomOutBtn.onclick = () => zoomMetricAround(1.4, 0.5);
+      if (mZoomResetBtn) mZoomResetBtn.onclick = () => { mViewStart = 0; mViewEnd = 1; drawMetricChart(); };
+      if (mToggleTallBtn) mToggleTallBtn.onclick = () => {
+        mCanvasH = mCanvasH === 450 ? 680 : 450;
+        mToggleTallBtn.textContent = mCanvasH === 680 ? "↙ 还原高度" : "⛶ 加高视图";
+        drawMetricChart();
+      };
 
       document.querySelectorAll("#chartTabs .tab-btn").forEach(b => {
         b.onclick = () => {
           document.querySelectorAll("#chartTabs .tab-btn").forEach(x => x.classList.remove("active"));
           b.classList.add("active");
           activeChart = b.dataset.chart;
+          mViewStart = 0; mViewEnd = 1;
           drawMetricChart();
         };
       });
@@ -7228,9 +7377,24 @@ actions:
       drawMetricChart();
 
       // =========================
-      // 6B. PHASE 1 SL EXPERIMENT LOGBOOK COMPARISON CHART (REAL v2 vs v3 U-CURVE)
+      // 6B. PHASE 1 SL EXPERIMENT LOGBOOK COMPARISON CHART (REAL v2 vs v3 vs v4 · INTERACTIVE ZOOM/PAN/TOOLTIP)
       // =========================
-      let slExpZoom = "zoom"; // "zoom" [0..11] | "full" [0..25]
+      let slXMin = 0, slXMax = 30000;
+      let slYMin = 0, slYMax = 11.0;
+      let slExpH = 460;
+      let slHoverStep = null;
+      let slBrushX0 = null, slBrushX1 = null;
+      const slSeriesVis = { v4_val: true, v3_val: true, v4_train: true, v3_train: true, v2_train: true };
+
+      function _nearestVal(pts, targetStep, maxDist) {
+        let best = null, bd = maxDist;
+        for (let i = 0; i < pts.length; i++) {
+          const d = Math.abs(pts[i][0] - targetStep);
+          if (d < bd) { bd = d; best = pts[i]; }
+        }
+        return best;
+      }
+
       function drawSLExpCompare() {
         const c = document.getElementById("slExpCompareCanvas");
         if (!c) return;
@@ -7238,7 +7402,8 @@ actions:
         const dpr = window.devicePixelRatio || 1;
         const rect = c.getBoundingClientRect();
         const W = Math.max(680, rect.width || 1100);
-        const H = 360;
+        const H = slExpH;
+        c.style.height = H + "px";
         c.width = W * dpr;
         c.height = H * dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -7246,57 +7411,89 @@ actions:
         ctx.fillStyle = "#040812";
         ctx.fillRect(0, 0, W, H);
 
-        const pad = { l: 56, r: 28, t: 44, b: 42 };
+        const pad = { l: 58, r: 28, t: 46, b: 44 };
         const cw = W - pad.l - pad.r;
         const ch = H - pad.t - pad.b;
-        const maxStep = 30000;
-        const yMax = slExpZoom === "zoom" ? 11.0 : 25.0;
-        const xAt = (s) => pad.l + (Math.min(maxStep, Math.max(0, s)) / maxStep) * cw;
-        const yAt = (v) => pad.t + ch - (Math.min(yMax, Math.max(0, v)) / yMax) * ch;
+        const xSpan = Math.max(500, slXMax - slXMin);
+        const ySpan = Math.max(0.5, slYMax - slYMin);
+        const xAt = (s) => pad.l + ((s - slXMin) / xSpan) * cw;
+        const yAt = (v) => pad.t + ch - ((v - slYMin) / ySpan) * ch;
 
-        // Shade generalization zone (0..6250) vs overfitting zone (6250..30000)
-        ctx.fillStyle = "rgba(34,197,94,0.065)";
-        ctx.fillRect(xAt(0), pad.t, xAt(6250) - xAt(0), ch);
-        ctx.fillStyle = "rgba(239,68,68,0.055)";
-        ctx.fillRect(xAt(6250), pad.t, xAt(30000) - xAt(6250), ch);
+        const badge = document.getElementById("slExpRangeBadge");
+        if (badge) {
+          badge.textContent = `视图: Step ${Math.round(slXMin).toLocaleString()} ~ ${Math.round(slXMax).toLocaleString()} | Y: ${slYMin.toFixed(1)} ~ ${slYMax.toFixed(1)}（滚轮缩放 / 拖拽框选 / 双击复位）`;
+        }
 
-        // Y grid
-        const ySteps = slExpZoom === "zoom" ? [0, 2, 4, 6, 8, 10] : [0, 5, 10, 15, 20, 25];
+        // Shade generalization zone (0..6250) vs v3 overfitting zone (6250..30000)
+        const x6250 = Math.max(pad.l, Math.min(W - pad.r, xAt(6250)));
+        if (x6250 > pad.l) {
+          ctx.fillStyle = "rgba(34,197,94,0.055)";
+          ctx.fillRect(pad.l, pad.t, x6250 - pad.l, ch);
+        }
+        if (x6250 < W - pad.r) {
+          ctx.fillStyle = "rgba(239,68,68,0.045)";
+          ctx.fillRect(x6250, pad.t, (W - pad.r) - x6250, ch);
+        }
+
+        // Y grid (6 clean ticks)
         ctx.font = "11px ui-monospace, monospace";
-        ySteps.forEach(yv => {
+        const yTicks = 6;
+        for (let i = 0; i <= yTicks; i++) {
+          const yv = slYMin + (ySpan * i) / yTicks;
           const y = yAt(yv);
           ctx.strokeStyle = "rgba(148,163,184,0.14)";
           ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
           ctx.fillStyle = "#64748b";
           ctx.fillText(yv.toFixed(1), 10, y + 4);
-        });
-        // X grid
-        [0, 5000, 10000, 15000, 20000, 25000, 30000].forEach(sv => {
+        }
+        // X grid (6 dynamic ticks)
+        const xTicks = 6;
+        for (let i = 0; i <= xTicks; i++) {
+          const sv = slXMin + (xSpan * i) / xTicks;
           const x = xAt(sv);
           ctx.strokeStyle = "rgba(148,163,184,0.1)";
           ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ch); ctx.stroke();
           ctx.fillStyle = "#64748b";
-          ctx.fillText(sv === 0 ? "0" : (sv / 1000) + "k", x - 10, H - 14);
-        });
+          const lbl = sv === 0 ? "0" : (sv >= 1000 ? (sv / 1000).toFixed(xSpan < 6000 ? 1 : 0) + "k" : String(Math.round(sv)));
+          ctx.fillText(lbl, x - 12, H - 14);
+        }
 
-        // Golden vertical line at step = 6250 (v3 best.pt) & 9950 (v4 best.pt)
-        ctx.strokeStyle = "rgba(248,113,113,0.65)";
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath(); ctx.moveTo(xAt(6250), pad.t); ctx.lineTo(xAt(6250), pad.t + ch); ctx.stroke();
-        ctx.strokeStyle = "rgba(34,197,94,0.75)";
-        ctx.beginPath(); ctx.moveTo(xAt(9950), pad.t); ctx.lineTo(xAt(9950), pad.t + ch); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = "#fca5a5";
-        ctx.font = "800 11px -apple-system, sans-serif";
-        ctx.fillText("v3 Best=5.72 @6.25k (后飙至 22.63)", xAt(6250) + 6, pad.t + 14);
-        ctx.fillStyle = "#86efac";
-        ctx.fillText("★ v4 Best=6.17 @9.95k (全程稳在 6.17~6.81，彻底根治过拟合！)", xAt(9950) + 6, pad.t + 30);
+        // Clipped plot region for vertical callouts & series
+        ctx.save();
+        ctx.beginPath(); ctx.rect(pad.l, pad.t, cw, ch); ctx.clip();
+
+        // Key vertical markers
+        if (6250 >= slXMin && 6250 <= slXMax) {
+          ctx.strokeStyle = "rgba(248,113,113,0.6)";
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(xAt(6250), pad.t); ctx.lineTo(xAt(6250), pad.t + ch); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#fca5a5";
+          ctx.font = "800 11px -apple-system, sans-serif";
+          ctx.fillText("v3 Best=5.72 @6.25k (后飙至 22.63)", xAt(6250) + 6, pad.t + 16);
+        }
+        if (9950 >= slXMin && 9950 <= slXMax) {
+          ctx.strokeStyle = "rgba(34,197,94,0.75)";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(xAt(9950), pad.t); ctx.lineTo(xAt(9950), pad.t + ch); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#86efac";
+          ctx.font = "800 11px -apple-system, sans-serif";
+          ctx.fillText("★ v4 Best=6.17 @9.95k (全程稳在 6.17~6.81!)", xAt(9950) + 6, pad.t + 32);
+        }
 
         const runs = DATA.real_runs || [];
         const v4 = runs.find(r => r.run_id === "sl_allrace_v4_12k_reg");
         const v3 = runs.find(r => r.run_id === "sl_allrace_v3_blizz316");
         const v2 = runs.find(r => r.run_id === "sl_allrace_v2");
+
+        const sV2T = (v2 && v2.history) ? v2.history.filter(r => r.loss != null).map(r => [r.step, r.loss]) : [];
+        const sV3T = (v3 && v3.history) ? v3.history.filter(r => r.loss != null).map(r => [r.step, r.loss]) : [];
+        const sV3V = (v3 && v3.history) ? v3.history.filter(r => r.val_loss != null).map(r => [r.step, r.val_loss]) : [];
+        const sV4T = (v4 && v4.history) ? v4.history.filter(r => r.loss != null).map(r => [r.step, r.loss]) : [];
+        const sV4V = (v4 && v4.history) ? v4.history.filter(r => r.val_loss != null).map(r => [r.step, r.val_loss]) : [];
 
         function plotPts(pts, color, width, dashed, markers) {
           if (!pts.length) return;
@@ -7314,59 +7511,214 @@ actions:
           if (dashed) ctx.setLineDash([]);
           if (markers) {
             ctx.fillStyle = color;
+            const rad = xSpan < 10000 ? 4.0 : 2.8;
             pts.forEach(([sx, vy]) => {
-              if (vy == null || vy > yMax) return;
-              ctx.beginPath(); ctx.arc(xAt(sx), yAt(vy), 2.8, 0, Math.PI * 2); ctx.fill();
+              if (vy == null || sx < slXMin || sx > slXMax || vy < slYMin || vy > slYMax) return;
+              ctx.beginPath(); ctx.arc(xAt(sx), yAt(vy), rad, 0, Math.PI * 2); ctx.fill();
             });
           }
         }
 
-        if (v2 && v2.history) {
-          plotPts(v2.history.map(r => [r.step, r.loss]), "#a855f7", 1.8, true, false);
+        if (slSeriesVis.v2_train) plotPts(sV2T, "#a855f7", 1.8, true, false);
+        if (slSeriesVis.v3_train) plotPts(sV3T, "rgba(148,163,184,0.55)", 1.6, true, false);
+        if (slSeriesVis.v4_train) plotPts(sV4T, "rgba(56,189,248,0.72)", 1.8, false, false);
+        if (slSeriesVis.v3_val) {
+          plotPts(sV3V, "#f87171", 2.8, false, true);
+          ctx.fillStyle = "#f87171"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(xAt(6250), yAt(5.7195), 6.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
-        if (v3 && v3.history) {
-          plotPts(v3.history.map(r => [r.step, r.loss]), "rgba(56,189,248,0.55)", 1.6, true, false);
-          const valPts3 = v3.history.filter(r => r.val_loss != null).map(r => [r.step, r.val_loss]);
-          plotPts(valPts3, "#f87171", 2.5, false, true);
-          ctx.fillStyle = "#f87171";
-          ctx.strokeStyle = "#fff";
-          ctx.lineWidth = 1.8;
-          ctx.beginPath(); ctx.arc(xAt(6250), yAt(5.7195), 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        if (slSeriesVis.v4_val) {
+          plotPts(sV4V, "#22c55e", 3.4, false, true);
+          ctx.fillStyle = "#22c55e"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(xAt(9950), yAt(6.1655), 7.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
-        if (v4 && v4.history) {
-          plotPts(v4.history.map(r => [r.step, r.loss]), "#38bdf8", 1.9, false, false);
-          const valPts4 = v4.history.filter(r => r.val_loss != null).map(r => [r.step, r.val_loss]);
-          plotPts(valPts4, "#22c55e", 3.0, false, true);
-          ctx.fillStyle = "#22c55e";
-          ctx.strokeStyle = "#fff";
-          ctx.lineWidth = 2.0;
-          ctx.beginPath(); ctx.arc(xAt(9950), yAt(6.1655), 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        // Brush selection box
+        if (slBrushX0 != null && slBrushX1 != null && Math.abs(slBrushX1 - slBrushX0) > 4) {
+          const bx = Math.min(slBrushX0, slBrushX1);
+          const bw = Math.abs(slBrushX1 - slBrushX0);
+          ctx.fillStyle = "rgba(56,189,248,0.18)";
+          ctx.fillRect(bx, pad.t, bw, ch);
+          ctx.strokeStyle = "rgba(56,189,248,0.85)";
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(bx, pad.t, bw, ch);
         }
+
+        // Hover crosshair + dots
+        if (slHoverStep != null && slHoverStep >= slXMin && slHoverStep <= slXMax) {
+          const hx = xAt(slHoverStep);
+          ctx.strokeStyle = "rgba(255,255,255,0.38)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + ch); ctx.stroke();
+          [
+            [slSeriesVis.v4_val, sV4V, "#22c55e"],
+            [slSeriesVis.v3_val, sV3V, "#f87171"],
+            [slSeriesVis.v4_train, sV4T, "#38bdf8"],
+            [slSeriesVis.v3_train, sV3T, "#94a3b8"],
+            [slSeriesVis.v2_train, sV2T, "#a855f7"],
+          ].forEach(([on, pts, col]) => {
+            if (!on) return;
+            const p = _nearestVal(pts, slHoverStep, 400);
+            if (!p) return;
+            ctx.fillStyle = col; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(xAt(p[0]), yAt(p[1]), 5.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          });
+        }
+        ctx.restore();
 
         // Legend top bar
         const leg = [
-          ["#22c55e", "v4 实测 Val Loss (12k+正则 · 6.17→6.81 零爆炸!)"],
-          ["#38bdf8", "v4 实测 Train Loss"],
-          ["#f87171", "v3 实测 Val Loss (3k · 5.72→22.63)"],
-          ["#a855f7", "v2 Train (378 轨)"]
+          ["#22c55e", "v4 Val Loss (12k+正则 · 6.17→6.81 零爆炸!)"],
+          ["#f87171", "v3 Val Loss (3k · 5.72→22.63)"],
+          ["#38bdf8", "v4 Train"],
+          ["#94a3b8", "v3 Train"],
+          ["#a855f7", "v2 Train"]
         ];
         let lx = pad.l;
         ctx.font = "700 11.5px -apple-system, sans-serif";
         leg.forEach(([col, txt]) => {
-          ctx.fillStyle = col; ctx.fillRect(lx, 12, 13, 8);
-          ctx.fillStyle = "#e2e8f0"; ctx.fillText(txt, lx + 18, 20);
-          lx += ctx.measureText(txt).width + 36;
+          ctx.fillStyle = col; ctx.fillRect(lx, 14, 12, 8);
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(txt, lx + 16, 22);
+          lx += ctx.measureText(txt).width + 28;
         });
       }
 
-      document.querySelectorAll("#slExpZoomTabs .tab-btn").forEach(b => {
+      function zoomSLExp(factor, anchorRel) {
+        const curSpan = slXMax - slXMin;
+        const newSpan = Math.max(1500, Math.min(30000, curSpan * factor));
+        const anchor = slXMin + curSpan * anchorRel;
+        let ns = anchor - newSpan * anchorRel;
+        let ne = ns + newSpan;
+        if (ns < 0) { ne -= ns; ns = 0; }
+        if (ne > 30000) { ns -= (ne - 30000); ne = 30000; }
+        slXMin = Math.max(0, ns);
+        slXMax = Math.min(30000, ne);
+        drawSLExpCompare();
+      }
+
+      const slCanvas = document.getElementById("slExpCompareCanvas");
+      const slTooltip = document.getElementById("slExpTooltip");
+      if (slCanvas) {
+        slCanvas.addEventListener("wheel", e => {
+          e.preventDefault();
+          const rect = slCanvas.getBoundingClientRect();
+          const padL = 58, padR = 28;
+          const rel = Math.max(0, Math.min(1, (e.clientX - rect.left - padL) / (rect.width - padL - padR)));
+          zoomSLExp(e.deltaY > 0 ? 1.25 : 0.78, rel);
+        }, { passive: false });
+
+        slCanvas.addEventListener("mousedown", e => {
+          if (e.button !== 0) return;
+          const rect = slCanvas.getBoundingClientRect();
+          slBrushX0 = Math.max(58, Math.min(rect.width - 28, e.clientX - rect.left));
+          slBrushX1 = slBrushX0;
+        });
+        window.addEventListener("mouseup", () => {
+          if (slBrushX0 == null || slBrushX1 == null) return;
+          const rect = slCanvas.getBoundingClientRect();
+          const padL = 58, padR = 28, cw = rect.width - padL - padR;
+          if (Math.abs(slBrushX1 - slBrushX0) > 16 && cw > 0) {
+            const r0 = Math.max(0, Math.min(1, (Math.min(slBrushX0, slBrushX1) - padL) / cw));
+            const r1 = Math.max(0, Math.min(1, (Math.max(slBrushX0, slBrushX1) - padL) / cw));
+            const curSpan = slXMax - slXMin;
+            const ns = slXMin + r0 * curSpan;
+            const ne = slXMin + r1 * curSpan;
+            if (ne - ns >= 1000) { slXMin = ns; slXMax = ne; }
+          }
+          slBrushX0 = null; slBrushX1 = null;
+          drawSLExpCompare();
+        });
+        slCanvas.addEventListener("dblclick", () => {
+          slXMin = 0; slXMax = 30000; slYMin = 0; slYMax = 11.0;
+          drawSLExpCompare();
+        });
+        slCanvas.addEventListener("mousemove", e => {
+          const rect = slCanvas.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const padL = 58, padR = 28, cw = rect.width - padL - padR;
+          if (slBrushX0 != null) {
+            slBrushX1 = Math.max(padL, Math.min(rect.width - padR, mx));
+            drawSLExpCompare();
+            return;
+          }
+          const rel = Math.max(0, Math.min(1, (mx - padL) / cw));
+          slHoverStep = Math.round(slXMin + rel * (slXMax - slXMin));
+          drawSLExpCompare();
+
+          if (slTooltip) {
+            const runs = DATA.real_runs || [];
+            const v4 = runs.find(r => r.run_id === "sl_allrace_v4_12k_reg");
+            const v3 = runs.find(r => r.run_id === "sl_allrace_v3_blizz316");
+            const v2 = runs.find(r => r.run_id === "sl_allrace_v2");
+            const p4v = v4 ? _nearestVal(v4.history.filter(r => r.val_loss != null).map(r => [r.step, r.val_loss]), slHoverStep, 400) : null;
+            const p4t = v4 ? _nearestVal(v4.history.filter(r => r.loss != null).map(r => [r.step, r.loss]), slHoverStep, 400) : null;
+            const p3v = v3 ? _nearestVal(v3.history.filter(r => r.val_loss != null).map(r => [r.step, r.val_loss]), slHoverStep, 400) : null;
+            const p3t = v3 ? _nearestVal(v3.history.filter(r => r.loss != null).map(r => [r.step, r.loss]), slHoverStep, 400) : null;
+            const p2t = v2 ? _nearestVal(v2.history.filter(r => r.loss != null).map(r => [r.step, r.loss]), slHoverStep, 600) : null;
+            const rows = [];
+            if (slSeriesVis.v4_val) rows.push(["#22c55e", "v4 Val Loss", p4v ? `${p4v[1].toFixed(4)} (@${p4v[0]})` : "—"]);
+            if (slSeriesVis.v3_val) rows.push(["#f87171", "v3 Val Loss", p3v ? `${p3v[1].toFixed(4)} (@${p3v[0]})` : "—"]);
+            if (p4v && p3v && slSeriesVis.v4_val && slSeriesVis.v3_val) {
+              const diff = p4v[1] - p3v[1];
+              rows.push([diff <= 0 ? "#4ade80" : "#fbbf24", "v4 − v3 Val 差值", (diff <= 0 ? "" : "+") + diff.toFixed(3)]);
+            }
+            if (slSeriesVis.v4_train) rows.push(["#38bdf8", "v4 Train", p4t ? p4t[1].toFixed(4) : "—"]);
+            if (slSeriesVis.v3_train) rows.push(["#94a3b8", "v3 Train", p3t ? p3t[1].toFixed(4) : "—"]);
+            if (slSeriesVis.v2_train) rows.push(["#a855f7", "v2 Train", p2t ? p2t[1].toFixed(4) : "—"]);
+            slTooltip.style.display = "block";
+            slTooltip.style.left = Math.min(rect.width - 245, Math.max(12, mx + 16)) + "px";
+            slTooltip.style.top = "48px";
+            slTooltip.innerHTML = `<div style="font-weight:800;margin-bottom:5px;color:#7dd3fc">Step ~${slHoverStep.toLocaleString()}</div>` +
+              rows.map(([col, nm, val]) => `<div style="display:flex;justify-content:space-between;gap:14px;margin-bottom:2px"><span style="color:${col}">● ${nm}</span><b>${val}</b></div>`).join("");
+          }
+        });
+        slCanvas.addEventListener("mouseleave", () => {
+          slHoverStep = null;
+          if (slTooltip) slTooltip.style.display = "none";
+          drawSLExpCompare();
+        });
+      }
+
+      document.querySelectorAll("#slExpZoomTabs .tab-btn[data-zoom]").forEach(b => {
         b.onclick = () => {
-          document.querySelectorAll("#slExpZoomTabs .tab-btn").forEach(x => x.classList.remove("active"));
+          document.querySelectorAll("#slExpZoomTabs .tab-btn[data-zoom]").forEach(x => x.classList.remove("active"));
           b.classList.add("active");
-          slExpZoom = b.dataset.zoom;
+          const z = b.dataset.zoom;
+          if (z === "zoom") { slXMin = 0; slXMax = 30000; slYMin = 0; slYMax = 11.0; }
+          else if (z === "valley") { slXMin = 4500; slXMax = 15500; slYMin = 4.5; slYMax = 9.5; }
+          else { slXMin = 0; slXMax = 30000; slYMin = 0; slYMax = 25.0; }
           drawSLExpCompare();
         };
       });
+      const slIn = document.getElementById("slExpZoomIn");
+      const slOut = document.getElementById("slExpZoomOut");
+      const slRst = document.getElementById("slExpZoomReset");
+      const slFs = document.getElementById("slExpFullscreen");
+      if (slIn) slIn.onclick = () => zoomSLExp(0.7, 0.5);
+      if (slOut) slOut.onclick = () => zoomSLExp(1.4, 0.5);
+      if (slRst) slRst.onclick = () => { slXMin = 0; slXMax = 30000; slYMin = 0; slYMax = 11.0; drawSLExpCompare(); };
+      if (slFs) slFs.onclick = () => {
+        slExpH = slExpH === 460 ? 700 : 460;
+        slFs.textContent = slExpH === 700 ? "↙ 还原高度" : "⛶ 加高视图";
+        drawSLExpCompare();
+      };
+      document.querySelectorAll("#slExpSeriesToggles input[data-series]").forEach(cb => {
+        cb.onchange = () => { slSeriesVis[cb.dataset.series] = cb.checked; drawSLExpCompare(); };
+      });
+      const valOnlyBtn = document.getElementById("slExpValOnly");
+      if (valOnlyBtn) {
+        let onlyVal = false;
+        valOnlyBtn.onclick = () => {
+          onlyVal = !onlyVal;
+          slSeriesVis.v4_val = true; slSeriesVis.v3_val = true;
+          slSeriesVis.v4_train = !onlyVal; slSeriesVis.v3_train = !onlyVal; slSeriesVis.v2_train = !onlyVal;
+          document.querySelectorAll("#slExpSeriesToggles input[data-series]").forEach(cb => {
+            cb.checked = slSeriesVis[cb.dataset.series];
+          });
+          valOnlyBtn.textContent = onlyVal ? "👁 显示全部曲线" : "👁 只看 Val 对比";
+          drawSLExpCompare();
+        };
+      }
       window.addEventListener("resize", drawSLExpCompare);
       drawSLExpCompare();
 
