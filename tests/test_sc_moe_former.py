@@ -182,13 +182,15 @@ class TestSCMoEFormer(unittest.TestCase):
 
     def test_worker_pool_mock_and_watchdog_restart(self) -> None:
         cfg = _small_test_cfg()
-        wcfg = WorkerConfig(backend="mock", restart_episodes=1, pin_cpu_affinity=False)
-        pool = SC2WorkerPool(num_workers=2, model_cfg=cfg, wcfg=wcfg)
+        wcfg = WorkerConfig(backend="mock", match_mode="selfplay", restart_episodes=1, pin_cpu_affinity=False)
+        pool = SC2WorkerPool(num_workers=2, model_cfg=cfg, wcfg=wcfg, bot_worker_count=1)
         try:
-            obs_list = pool.reset()
-            self.assertEqual(len(obs_list), 2)
+            obs1_list, obs2_list = pool.reset()
+            self.assertEqual(len(obs1_list), 2)
+            self.assertIsNotNone(obs2_list[0])
+            self.assertIsNone(obs2_list[1])
             for _ in range(120):
-                obs_list, rewards, dones, _ = pool.step([0, 0])
+                obs1_list, obs2_list, rewards, dones, _ = pool.step([{"action_type": 0}, {"action_type": 0}], [{"action_type": 0}, None])
                 self.assertEqual(rewards.shape, (2,))
                 self.assertEqual(dones.shape, (2,))
         finally:

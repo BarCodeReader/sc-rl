@@ -104,6 +104,20 @@ class TemporalKVCache:
         self.values = [v.detach() for v in self.values]
         return self
 
+    def reset_envs_(self, done_indices: list[int]) -> "TemporalKVCache":
+        """Zeroes cached K/V slots for environments that just finished an episode."""
+        if not done_indices or not self.keys:
+            return self
+        idx = torch.tensor(done_indices, dtype=torch.long, device=self.keys[0].device)
+        for i in range(len(self.keys)):
+            k = self.keys[i].clone()
+            v = self.values[i].clone()
+            k.index_fill_(0, idx, 0.0)
+            v.index_fill_(0, idx, 0.0)
+            self.keys[i] = k
+            self.values[i] = v
+        return self
+
 
 class CausalTemporalBlock(nn.Module):
     """Step-causal Transformer block supporting both parallel sequence and KV-Cache stepping."""

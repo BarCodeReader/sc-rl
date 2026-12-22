@@ -12,12 +12,87 @@ directly into the exact tensors expected by `SC-MoE-Former`:
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 
 from common.models.config import SCMoEFormerConfig
-from envs.protocol import RACE_ACTION_SLICES, Race, build_race_static_action_mask
+from envs.protocol import RACE_ACTION_SLICES, Race, RawObservation, build_race_static_action_mask
+
+
+# SC2 AbilityData.Target enum values (s2clientprotocol/data_pb2.py)
+TARGET_NONE = 1
+TARGET_POINT = 2
+TARGET_UNIT = 3
+TARGET_POINT_OR_UNIT = 4
+TARGET_POINT_OR_NONE = 5
+
+
+@dataclass
+class SC2AbilityMeta:
+    ability_id: int
+    target_type: int = TARGET_NONE
+    remaps_to: int = 0
+    name: str = ""
+    is_building: bool = False
+
+
+class SC2AbilityCatalog:
+    """Static ability metadata loaded once from SC2 `controller.data_raw()`."""
+
+    def __init__(self) -> None:
+        self.by_id: dict[int, SC2AbilityMeta] = {}
+
+    @classmethod
+    def from_response_data(cls, data_resp: Any) -> "SC2AbilityCatalog":
+        cat = cls()
+        if data_resp is None:
+            return cat
+        for ab in getattr(data_resp, "abilities", []):
+            aid = int(getattr(ab, "ability_id", 0))
+            if aid <= 0:
+                continue
+            target_type = int(getattr(ab, "target", TARGET_NONE) or TARGET_NONE)
+            remaps_to = int(getattr(ab, "remaps_to_ability_id", 0) or 0)
+            name = str(getattr(ab, "link_name", "") or getattr(ab, "button_name", "") or f"ab_{aid}")
+            is_building = bool(getattr(ab, "is_building", False))
+            cat.by_id[aid] = SC2AbilityMeta(
+                ability_id=aid,
+                target_type=target_type,
+                remaps_to=remaps_to,
+                name=name,
+                is_building=is_building,
+            )
+        return cat
+
+    def get(self, ability_id: int) -> SC2AbilityMeta:
+        meta = self.by_id.get(int(ability_id))
+        if meta is not None:
+            return meta
+        return SC2AbilityMeta(ability_id=int(ability_id), target_type=TARGET_POINT_OR_UNIT)
+
+
+@dataclass
+class LiveFrameContext:
+    """Per-step live SC2 lookup tables enabling exact reverse translation of 6-head model actions."""
+
+    map_w: float
+    map_h: float
+    idx_to_tag: list[int]
+    idx_is_own: list[bool]
+    idx_xy_world: list[tuple[float, float]]
+    idx_alliance: list[int]
+    action_id_to_candidates: dict[int, list[tuple[int, set[int]]]] = field(default_factory=dict)
+    game_loop: int = 0
+    minerals: int = 0
+    vespene: int = 0
+    food_used: int = 0
+    food_cap: int = 0
+    army_count: int = 0
+    workers: int = 0
+    killed_value: float = 0.0
+    collected_value: float = 0.0
 
 
 class RawSC2Extractor:
@@ -238,3 +313,236 @@ class RawSC2Extractor:
             "act_target_xy_coarse": np.int32(act_xy_coarse),
             "act_target_xy_fine": np.int32(act_xy_fine),
         }
+
+    def extract_live(
+        self,
+        obs_resp: Any,
+        avail_abilities_resp: Any | None = None,
+        catalog: SC2AbilityCatalog | None = None,
+        executed_last_action: int | None = None,
+    ) -> tuple[RawObservation, LiveFrameContext]:
+        """Extracts a live SC2 RawObservation + exact dynamic legal action mask & reverse-mapping context."""
+        if executed_last_action is not None:
+            self.last_action_type = int(executed_last_action)
+        prev_act = self.last_action_type
+        step_dict = self.extract_step(obs_resp)
+        # Preserve the agent's own last action rather than empty obs_resp.actions
+        self.last_action_type = prev_act
+        step_dict["scalar"][11] = np.float16(float(prev_act) / float(self.cfg.num_action_types))
+
+        obs = obs_resp.observation
+        pc = obs.player_common
+        raw_units = list(obs.raw_data.units)
+        raw_units.sort(key=lambda u: (0 if u.alliance == 1 else (1 if u.alliance == 4 else 2), u.tag))
+        raw_units = raw_units[: self.cfg.entity_max_count]
+
+        idx_to_tag: list[int] = []
+        idx_is_own: list[bool] = []
+        idx_xy_world: list[tuple[float, float]] = []
+        idx_alliance: list[int] = []
+        for u in raw_units:
+            idx_to_tag.append(int(u.tag))
+            idx_is_own.append(int(u.alliance) == 1)
+            idx_xy_world.append((float(u.pos.x), float(u.pos.y)))
+            idx_alliance.append(int(u.alliance))
+
+        # Build exact dynamic legal action mask & reverse lookup from SC2 available abilities query
+        action_mask = np.zeros(self.cfg.num_action_types, dtype=bool)
+        action_mask[0] = True  # NO-OP always legal
+        bucket_to_ab_tags: dict[int, dict[int, set[int]]] = {}
+
+        if avail_abilities_resp is not None:
+            for unit_ab in getattr(avail_abilities_resp, "abilities", []):
+                utag = int(getattr(unit_ab, "unit_tag", 0))
+                if utag <= 0:
+                    continue
+                for ab in getattr(unit_ab, "abilities", []):
+                    raw_aid = int(getattr(ab, "ability_id", 0))
+                    if raw_aid <= 0:
+                        continue
+                    # Register both raw ability_id and canonical remapped id (matches replay encoding)
+                    mapped_keys = {self._map_ability_to_action_id(raw_aid)}
+                    if catalog is not None:
+                        meta = catalog.by_id.get(raw_aid)
+                        if meta is not None and meta.remaps_to > 0:
+                            mapped_keys.add(self._map_ability_to_action_id(meta.remaps_to))
+                    for act_id in mapped_keys:
+                        if 0 < act_id < self.cfg.num_action_types and self.static_action_mask[act_id]:
+                            action_mask[act_id] = True
+                            bucket_to_ab_tags.setdefault(act_id, {}).setdefault(raw_aid, set()).add(utag)
+
+        action_id_to_candidates: dict[int, list[tuple[int, set[int]]]] = {
+            act_id: [(ab_id, tags) for ab_id, tags in ab_map.items()]
+            for act_id, ab_map in bucket_to_ab_tags.items()
+        }
+
+        killed_val = 0.0
+        collected_val = 0.0
+        if obs.HasField("score"):
+            sd = obs.score.score_details
+            killed_val = float(sd.killed_value_units) + float(sd.killed_value_structures)
+            collected_val = float(sd.collected_minerals) + float(sd.collected_vespene)
+
+        ctx = LiveFrameContext(
+            map_w=self.map_w,
+            map_h=self.map_h,
+            idx_to_tag=idx_to_tag,
+            idx_is_own=idx_is_own,
+            idx_xy_world=idx_xy_world,
+            idx_alliance=idx_alliance,
+            action_id_to_candidates=action_id_to_candidates,
+            game_loop=int(obs.game_loop),
+            minerals=int(pc.minerals),
+            vespene=int(pc.vespene),
+            food_used=int(pc.food_used),
+            food_cap=int(pc.food_cap),
+            army_count=int(pc.army_count),
+            workers=int(pc.food_workers),
+            killed_value=killed_val,
+            collected_value=collected_val,
+        )
+
+        raw_obs = RawObservation(
+            scalar=step_dict["scalar"].astype(np.float32),
+            spatial=step_dict["spatial"].astype(np.float32),
+            entities=step_dict["entities"].astype(np.float32),
+            entity_xy=step_dict["entity_xy"].astype(np.float32),
+            entity_mask=step_dict["entity_mask"],
+            self_race=int(self.self_race),
+            opp_race=int(self.opp_race),
+            action_type_mask=action_mask,
+            selected_units_mask=step_dict["selected_units_mask"],
+            target_unit_mask=step_dict["target_unit_mask"],
+            target_xy_coarse_mask=step_dict["target_xy_coarse_mask"],
+            privileged_state=step_dict["privileged_state"].astype(np.float32),
+        )
+        return raw_obs, ctx
+
+
+def decode_target_xy_world(
+    coarse_idx: int,
+    fine_idx: int,
+    cfg: SCMoEFormerConfig,
+    map_w: float,
+    map_h: float,
+) -> tuple[float, float]:
+    """Decodes (target_xy_coarse, target_xy_fine) back into SC2 world coordinates (x, y)."""
+    cg = max(1, cfg.coarse_grid_size)
+    fg = max(1, cfg.fine_grid_size)
+    cx = int(coarse_idx) % cg
+    cy = int(coarse_idx) // cg
+    fx = int(fine_idx) % fg
+    fy = int(fine_idx) // fg
+    gx = min(cfg.spatial_size - 1, cx * cfg.vit_patch_size + fx)
+    gy = min(cfg.spatial_size - 1, cy * cfg.vit_patch_size + fy)
+    wx = ((gx + 0.5) / float(cfg.spatial_size)) * float(map_w)
+    wy = ((gy + 0.5) / float(cfg.spatial_size)) * float(map_h)
+    return float(np.clip(wx, 0.5, max(1.0, map_w - 0.5))), float(np.clip(wy, 0.5, max(1.0, map_h - 0.5)))
+
+
+def translate_action_to_sc2_command(
+    action_dict: dict[str, Any],
+    frame_ctx: LiveFrameContext,
+    catalog: SC2AbilityCatalog,
+    cfg: SCMoEFormerConfig,
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """Translates a 6-head SC-MoE-Former action dict into a concrete SC2 Raw UnitCommand spec.
+
+    Returns (cmd_spec_or_None, exec_info). Kept protobuf-agnostic so it can be unit-tested
+    without pysc2/s2clientprotocol installed, and trivially packed into sc_pb.Action on Linux.
+    """
+    act_type = int(action_dict.get("action_type", 0))
+    if act_type <= 0:
+        return None, {"issued": False, "reason": "noop", "ability_id": 0}
+
+    candidates = frame_ctx.action_id_to_candidates.get(act_type)
+    if not candidates:
+        return None, {"issued": False, "reason": "no_available_ability", "ability_id": 0}
+
+    n_valid = len(frame_ctx.idx_to_tag)
+    raw_sel = action_dict.get("selected_units") or []
+    selected_tags: list[int] = []
+    seen_tags: set[int] = set()
+    for idx in raw_sel:
+        ii = int(idx)
+        if 0 <= ii < n_valid and frame_ctx.idx_is_own[ii]:
+            t = frame_ctx.idx_to_tag[ii]
+            if t not in seen_tags:
+                selected_tags.append(t)
+                seen_tags.add(t)
+
+    # Pick the candidate SC2 ability_id with maximum unit-tag overlap with model's Pointer selection
+    best_ab = 0
+    best_exec_tags: list[int] = []
+    best_overlap = -1
+    for ab_id, capable_tags in candidates:
+        overlap_tags = [t for t in selected_tags if t in capable_tags]
+        if len(overlap_tags) > best_overlap:
+            best_overlap = len(overlap_tags)
+            best_ab = ab_id
+            best_exec_tags = overlap_tags
+
+    fallback_used = False
+    if not best_exec_tags:
+        # Graceful fallback: use capable own units for the chosen ability (caps at 16)
+        best_ab, capable_tags = max(candidates, key=lambda kv: len(kv[1]))
+        best_exec_tags = sorted(capable_tags)[: cfg.selected_units_max_k]
+        fallback_used = True
+
+    if not best_exec_tags:
+        return None, {"issued": False, "reason": "no_capable_units", "ability_id": best_ab}
+
+    wx, wy = decode_target_xy_world(
+        int(action_dict.get("target_xy_coarse", 0)),
+        int(action_dict.get("target_xy_fine", 0)),
+        cfg,
+        frame_ctx.map_w,
+        frame_ctx.map_h,
+    )
+    tgt_idx = int(action_dict.get("target_unit", 0))
+    tgt_tag = frame_ctx.idx_to_tag[tgt_idx] if (0 <= tgt_idx < n_valid) else 0
+    tgt_alliance = frame_ctx.idx_alliance[tgt_idx] if (0 <= tgt_idx < n_valid) else 0
+
+    meta = catalog.get(best_ab)
+    cmd: dict[str, Any] = {
+        "ability_id": int(best_ab),
+        "unit_tags": best_exec_tags,
+        "queue_command": bool(action_dict.get("queued", 0)),
+        "target_kind": "none",
+    }
+
+    if meta.target_type == TARGET_NONE:
+        cmd["target_kind"] = "none"
+    elif meta.target_type in (TARGET_POINT, TARGET_POINT_OR_NONE):
+        cmd["target_kind"] = "point"
+        cmd["target_x"] = wx
+        cmd["target_y"] = wy
+    elif meta.target_type == TARGET_UNIT:
+        if tgt_tag <= 0 and n_valid > 0:
+            # Nearest unit to decoded (wx, wy)
+            best_i = min(
+                range(n_valid),
+                key=lambda i: (frame_ctx.idx_xy_world[i][0] - wx) ** 2 + (frame_ctx.idx_xy_world[i][1] - wy) ** 2,
+            )
+            tgt_tag = frame_ctx.idx_to_tag[best_i]
+        if tgt_tag > 0:
+            cmd["target_kind"] = "unit"
+            cmd["target_unit_tag"] = tgt_tag
+    else:
+        # TARGET_POINT_OR_UNIT: prefer unit target if pointer picked an enemy/mineral/neutral unit
+        if tgt_tag > 0 and tgt_alliance in (3, 4):
+            cmd["target_kind"] = "unit"
+            cmd["target_unit_tag"] = tgt_tag
+        else:
+            cmd["target_kind"] = "point"
+            cmd["target_x"] = wx
+            cmd["target_y"] = wy
+
+    return cmd, {
+        "issued": True,
+        "ability_id": int(best_ab),
+        "ability_name": meta.name,
+        "n_units": len(best_exec_tags),
+        "fallback_units": fallback_used,
+        "target_kind": cmd["target_kind"],
+    }

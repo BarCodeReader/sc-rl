@@ -22,13 +22,14 @@ def run_benchmark(num_workers: int, steps: int, backend: str, map_name: str, res
     cfg = SCMoEFormerConfig.tiny()
     wcfg = WorkerConfig(
         backend=backend,
-        map_name=map_name,
+        match_mode="bot",
+        map_names=(map_name,),
         restart_episodes=restart_episodes,
     )
     pool = SC2WorkerPool(num_workers=num_workers, model_cfg=cfg, wcfg=wcfg)
     try:
         pool.reset()
-        noop_actions = [0] * num_workers
+        noop_actions = [{"action_type": 0}] * num_workers
         # Warmup
         for _ in range(3):
             pool.step(noop_actions)
@@ -36,7 +37,7 @@ def run_benchmark(num_workers: int, steps: int, backend: str, map_name: str, res
         t0 = time.perf_counter()
         episodes_done = 0
         for _ in range(steps):
-            _, _, dones, _ = pool.step(noop_actions)
+            _, _, _, dones, _ = pool.step(noop_actions)
             episodes_done += int(dones.sum())
         dt = time.perf_counter() - t0
         total_agent_steps = num_workers * steps

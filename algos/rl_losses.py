@@ -153,14 +153,23 @@ class PFSPMatchmaker:
     def register(self, opp: LeagueOpponent) -> None:
         self.opponents[opp.opponent_id] = opp
 
-    def record_match(self, self_race: int, opponent_id: str, main_won: bool, k_factor: float = 16.0) -> None:
+    def record_match(
+        self,
+        self_race: int,
+        opponent_id: str,
+        main_won: bool,
+        k_factor: float = 16.0,
+        opp_race: int | None = None,
+    ) -> None:
         opp = self.opponents[opponent_id]
         opp.games += 1
         if main_won:
             opp.wins += 1
-        self.race_matrix_games[self_race, opp.race] += 1
-        if main_won:
-            self.race_matrix_wins[self_race, opp.race] += 1
+        eff_opp_race = opp_race if (opp_race is not None and 0 <= opp_race < 3) else (opp.race if 0 <= opp.race < 3 else 0)
+        if 0 <= self_race < 3:
+            self.race_matrix_games[self_race, eff_opp_race] += 1
+            if main_won:
+                self.race_matrix_wins[self_race, eff_opp_race] += 1
 
         # Elo update
         expected = 1.0 / (1.0 + 10.0 ** ((opp.elo - self.main_elo) / 400.0))
@@ -183,7 +192,8 @@ class PFSPMatchmaker:
         for i, opp in enumerate(pool):
             p = opp.winrate_against_main
             base_w = (1.0 - p) ** 2 if mode == "hard" else p * (1.0 - p)
-            weights[i] = max(base_w, 1e-3) * float(race_weights[opp.race])
+            rw = float(race_weights[opp.race]) if 0 <= opp.race < len(race_weights) else 1.0
+            weights[i] = max(base_w, 1e-3) * rw
         probs = weights / weights.sum()
         idx = int(rng.choice(len(pool), p=probs))
         return pool[idx]

@@ -131,9 +131,20 @@ def build_lark_card(
         if parts:
             lines.append(f"**Per-Race**: `{' | '.join(parts)}`")
     if "vtrace_loss" in metrics:
+        pstats = metrics.get("policy_stats") or {}
+        lg = metrics.get("league") or {}
+        sp_wr = pstats.get("selfplay_wr")
+        bot_wr = pstats.get("bot_wr")
+        sp_s = f"{sp_wr * 100:.1f}%" if sp_wr is not None else "n/a"
+        bot_s = f"{bot_wr * 100:.1f}%" if bot_wr is not None else "n/a"
         lines.append(
             f"**RL Loss**: vtrace=`{metrics['vtrace_loss']:.4f}`, upgo=`{metrics.get('upgo_loss', 0):.4f}`, "
-            f"kl=`{metrics.get('kl_loss', 0):.4f}`, val=`{metrics.get('value_loss', 0):.4f}`"
+            f"kl=`{metrics.get('kl_loss', 0):.4f}`, val=`{metrics.get('value_loss', 0):.4f}` (EV=`{pstats.get('value_explained_var', 0):.2f}`)"
+        )
+        lines.append(
+            f"**Self-Play Arena**: Elo=`{lg.get('main_elo', 1500.0):.1f}` | SP_WR=`{sp_s}` | Bot_WR=`{bot_s}` | "
+            f"Games=`{pstats.get('games_done', 0)}` | CmdExec=`{pstats.get('cmd_exec_rate', 0) * 100:.1f}%` | "
+            f"Army=`{pstats.get('avg_army', 0):.1f}` | Killed=`{pstats.get('avg_killed', 0):.0f}`"
         )
     if "gpu_mem_peak_gb" in metrics:
         lines.append(f"**GPU Peak VRAM**: `{metrics['gpu_mem_peak_gb']} GB` (x{metrics.get('gpu_count', 1)})")
@@ -166,6 +177,21 @@ def build_lark_card(
         or None,
         "alert": alert,
     }
+    if "vtrace_loss" in metrics:
+        pstats = metrics.get("policy_stats") or {}
+        lg = metrics.get("league") or {}
+        compact_payload.update(
+            {
+                "main_elo": lg.get("main_elo"),
+                "kl_loss": metrics.get("kl_loss"),
+                "value_loss": metrics.get("value_loss"),
+                "value_ev": pstats.get("value_explained_var"),
+                "selfplay_wr": pstats.get("selfplay_wr"),
+                "bot_wr": pstats.get("bot_wr"),
+                "cmd_exec_rate": pstats.get("cmd_exec_rate"),
+                "games_done": pstats.get("games_done"),
+            }
+        )
     lines.append(f"\n`[SC-RL-TELEMETRY] {json.dumps(compact_payload, ensure_ascii=False)}`")
 
     return {

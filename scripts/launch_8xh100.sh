@@ -34,7 +34,7 @@ fi
 
 MODE="${1:-help}"
 RUN_ID="${2:-sc_rl_${MODE}_$(date +%Y%m%d_%H%M)}"
-SL_CKPT="${3:-checkpoints/sl/best.pt}"
+SL_CKPT="${3:-}"
 
 export SC_RL_STORAGE="${SC_RL_STORAGE:-${ROOT_DIR}/data}"
 export SC2PATH="${SC2PATH:-${SC_RL_STORAGE}/sc2/StarCraftII}"
@@ -261,28 +261,79 @@ case "${MODE}" in
     ;;
 
   rl)
-    # Ensure SC2 4.10 exists on persistent NAS for Phase 2 live self-play
-    SC2_PARENT="$(dirname "${SC2PATH}")"
-    if [ "${RL_BACKEND:-pysc2}" = "pysc2" ] && [ -z "$(find "${SC2_PARENT}" -maxdepth 5 -path '*/Versions/Base75689/SC2_x64' -print -quit 2>/dev/null || true)" ]; then
-      echo "=== [rl] Installing SC2 4.10 on persistent NAS (${SC2_PARENT}) for live League self-play ==="
-      bash scripts/setup_cluster.sh --add-sc2 "4.10"
+    # Auto-select blind-test champion v4_latest (Actor) + v4_best (Frozen KL-to-SL Anchor)
+    if [ -z "${SL_CKPT}" ]; then
+      for CAND in \
+        "checkpoints/sl/sl_allrace_v4_12k_reg/latest.pt" \
+        "checkpoints/sl/sl_allrace_v4_12k_reg/best.pt" \
+        "checkpoints/sl/sl_allrace_v3_blizz316/best.pt" \
+        "checkpoints/sl/best.pt"; do
+        if [ -f "${CAND}" ]; then
+          SL_CKPT="${CAND}"
+          break
+        fi
+      done
     fi
+    if [ -z "${SL_ANCHOR_CKPT:-}" ]; then
+      if [ -f "checkpoints/sl/sl_allrace_v4_12k_reg/best.pt" ]; then
+        SL_ANCHOR_CKPT="checkpoints/sl/sl_allrace_v4_12k_reg/best.pt"
+      else
+        SL_ANCHOR_CKPT="${SL_CKPT}"
+      fi
+    fi
+
+    # Ensure at least one Linux SC2 binary + official 1v1 ladder maps exist on persistent NAS
+    SC2_PARENT="$(dirname "${SC2PATH}")"
+    if [ "${RL_BACKEND:-pysc2}" = "pysc2" ]; then
+      ANY_SC2="$(find "${SC2_PARENT}" -maxdepth 5 -path '*/Versions/Base*/SC2_x64' -print -quit 2>/dev/null || true)"
+      if [ -z "${ANY_SC2}" ]; then
+        echo "=== [rl] Installing SC2 4.10 on persistent NAS (${SC2_PARENT}) for live Self-Play ==="
+        bash scripts/setup_cluster.sh --add-sc2 "4.10"
+      fi
+      MAP_CNT=$( (find "${SC2_PARENT}" -maxdepth 5 -iname '*.SC2Map' 2>/dev/null || true) | wc -l | tr -d ' ')
+      if [ "${MAP_CNT}" -lt 3 ]; then
+        echo "=== [rl] Installing official Blizzard 1v1 Melee/Ladder Maps -> ${SC2PATH}/Maps ==="
+        bash scripts/setup_cluster.sh --maps-only
+      fi
+    fi
+
     RL_CKPT_DIR="${RL_CKPT_DIR:-checkpoints/rl/${RUN_ID}}"
-    echo "=== [rl] Launching Phase 2 All-Race PFSP League (${RUN_ID} -> ${RL_CKPT_DIR}, sl_ckpt=${SL_CKPT}) ==="
-    python3 algos/rl_league_train.py \
+    RESUME_ARGS=()
+    if [ -n "${RL_RESUME:-}" ] && [ -f "${RL_RESUME}" ]; then
+      RESUME_ARGS=(--resume "${RL_RESUME}")
+    fi
+    echo "=== [rl] Launching Phase 2 All-Race Real Self-Play & PFSP League (${RUN_ID}) ==="
+    echo "  Actor Warmstart : ${SL_CKPT}"
+    echo "  KL-to-SL Anchor : ${SL_ANCHOR_CKPT}"
+    echo "  Checkpoints Dir : ${RL_CKPT_DIR}"
+    echo "  Workers         : NUM_ENVS=${NUM_ENVS:-48} (BOT_ENVS=${BOT_ENVS:-12}, difficulty=${BOT_DIFFICULTY:-4})"
+    python3 -u algos/rl_league_train.py \
       --config configs/base.yaml \
       --sl-checkpoint "${SL_CKPT}" \
+      --sl-anchor-checkpoint "${SL_ANCHOR_CKPT}" \
       --checkpoints-dir "${RL_CKPT_DIR}" \
       --backend "${RL_BACKEND:-pysc2}" \
-      --num-envs "${NUM_ENVS:-160}" \
-      --unroll-length 64 \
-      --max-updates "${MAX_UPDATES:-50000}" \
+      --match-mode "${RL_MATCH_MODE:-selfplay}" \
+      --num-envs "${NUM_ENVS:-48}" \
+      --bot-envs "${BOT_ENVS:-12}" \
+      --bot-difficulty "${BOT_DIFFICULTY:-4}" \
+      --maps "${RL_MAPS:-Simple64,Catalyst,Acropolis,CyberForest}" \
+      --max-episode-steps "${MAX_EP_STEPS:-1400}" \
+      --shaping-coef "${SHAPING_COEF:-0.001}" \
+      --unroll-length "${UNROLL_LENGTH:-64}" \
+      --max-updates "${MAX_UPDATES:-20000}" \
+      --lr "${LR:-1e-4}" \
+      --kl-coef "${KL_COEF:-0.05}" \
+      --router-warmup-freeze "${ROUTER_WARMUP_FREEZE:-250}" \
+      --selfplay-sync-interval "${SELFPLAY_SYNC_INTERVAL:-25}" \
+      --selfplay-latest-prob "${SELFPLAY_LATEST_PROB:-0.35}" \
       --run-id "${RUN_ID}" \
-      --mode "${TRAIN_MODE:-all-race-pfsp-league}" \
-      --strategy-tag "${STRATEGY_TAG:-vtrace-upgo-kl-sl-dual-moe}" \
-      --log-interval 10 \
-      --snapshot-interval 500 \
-      --lark-interval-sec 300
+      --mode "${TRAIN_MODE:-all-race-pfsp-selfplay}" \
+      --strategy-tag "${STRATEGY_TAG:-dual-ckpt-vtrace-upgo-kl-selfplay}" \
+      --log-interval "${LOG_INTERVAL:-10}" \
+      --snapshot-interval "${SNAPSHOT_INTERVAL:-250}" \
+      --lark-interval-sec "${LARK_INTERVAL_SEC:-300}" \
+      "${RESUME_ARGS[@]}"
     ;;
 
   progress)
