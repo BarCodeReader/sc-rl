@@ -4720,6 +4720,49 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
       </div>
     </section>
 
+    <!-- SECTION 07C: FULL VERSION ITERATION LOG (v1 -> v5.1 -> v6) -->
+    <section id="version-iteration-log">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">SECTION 07C · MASTER VERSION ITERATION LOG (v1 → v5.1 → v6)</div>
+          <h2 class="sec-title">全版本演进总日志：每个版本发现的问题、解法与真实训练效果</h2>
+          <p class="sec-desc">以 <code>results/version_iteration_log.json</code> 作为单一数据源，完整沉淀从 <b>v1 架构奠基 → v2 OOM 过拟合 → v3 3k 盲测基线 → v4 12k 抓出因果泄露 → RL-v1 84 进程排雷 → v5 因果破冰 → v5.1 零重训执行层加固 → v6 空间头 2.0 + 2D RoPE</b> 的完整演进脉络。</p>
+        </div>
+        <span class="placeholder-tag real" id="iterLogUpdatedBadge">SINGLE SOURCE OF TRUTH · v1→v6</span>
+      </div>
+
+      <!-- 07C-1: Cross-Version Scoreboard Table -->
+      <div class="panel" style="margin-bottom:18px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <span style="font-weight:900;font-size:15.5px;color:#f8fafc">🗺️ 07C-1 · 全版本演进总览对照表（10 秒看懂每次迭代解决的核心痛点与跃迁）</span>
+          <span style="font-size:12px;color:var(--text-dim)">点击下方标签可按阶段筛选详细复盘卡</span>
+        </div>
+        <div style="overflow-x:auto" id="iterSummaryTableWrap"></div>
+      </div>
+
+      <!-- 07C-2: Filterable Detailed Version Cards -->
+      <div class="panel" style="margin-bottom:18px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+          <div>
+            <span style="font-weight:900;font-size:15.5px;color:#f8fafc">📚 07C-2 · 逐版本深度复盘卡片（发现的问题 → 落地的解法 → 训练/真机效果 → 待讨论项）</span>
+          </div>
+          <div class="tab-bar" id="iterFilterTabs" style="margin-bottom:0">
+            <button class="tab-btn active" data-iterf="all">全部版本 (v1→v6)</button>
+            <button class="tab-btn" data-iterf="sl">Phase 1 SL (v1–v5)</button>
+            <button class="tab-btn" data-iterf="rl">RL &amp; 执行层 (RL-v1 / v5.1)</button>
+            <button class="tab-btn" data-iterf="planned">下一代规划 (v6)</button>
+          </div>
+        </div>
+
+        <div id="iterVersionCards" style="display:flex;flex-direction:column;gap:16px"></div>
+
+        <div class="dd-callout" style="margin-top:16px;margin-bottom:0;font-size:12.5px">
+          <b>🔄 如何持续维护 v5 讨论结论与后续新版本？</b><br>
+          只需修改单一数据源 <code>results/version_iteration_log.json</code>（补充 v5 30k/60k 结论或追加新版本），然后运行 <code>python3 scripts/build_report.py</code>，即可一键同步刷新 <b>本网页 Section 07C</b> 与离线文档 <b><code>docs/ITERATION_LOG.md</code></b>，永不同步漂移！
+        </div>
+      </div>
+    </section>
+
     <!-- SECTION 7: LARK TELEMETRY & QUICKSTART -->
     <section id="lark-ops">
       <div class="sec-head">
@@ -4862,7 +4905,7 @@ bash scripts/launch_8xh100.sh stop rec</div>
   </main>
   </div>
 
-  <script src="report_data.js?v=20261222_v51_exec_fixes"></script>
+  <script src="report_data.js?v=20261222_iter_log_v1_v6"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};
@@ -9161,6 +9204,139 @@ actions:
       })();
 
       // =========================
+      // 6E. MASTER VERSION ITERATION LOG (v1 -> v5.1 -> v6)
+      // =========================
+      (function initVersionIterationLog() {
+        const IL = DATA.version_iteration_log || {};
+        const versions = IL.versions || [];
+        const tblWrap = document.getElementById("iterSummaryTableWrap");
+        const cardsWrap = document.getElementById("iterVersionCards");
+        const badge = document.getElementById("iterLogUpdatedBadge");
+        if (!tblWrap || !cardsWrap || !versions.length) return;
+
+        if (badge && IL.updated_at) {
+          badge.textContent = `SYNCED ${IL.updated_at} · ${versions.length} VERSIONS`;
+        }
+
+        const esc = (s) => String(s == null ? "" : s)
+          .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          .replace(/`([^`]+)`/g, "<code>$1</code>")
+          .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+
+        const stMeta = {
+          running:    { bg: "rgba(34,197,94,0.16)",  bd: "rgba(74,222,128,0.55)",  col: "#4ade80" },
+          active:     { bg: "rgba(56,189,248,0.16)", bd: "rgba(56,189,248,0.55)",  col: "#38bdf8" },
+          completed:  { bg: "rgba(16,185,129,0.12)", bd: "rgba(52,211,153,0.40)",  col: "#6ee7b7" },
+          superseded: { bg: "rgba(148,163,184,0.10)", bd: "rgba(148,163,184,0.34)", col: "#cbd5e1" },
+          planned:    { bg: "rgba(168,85,247,0.14)", bd: "rgba(192,132,252,0.48)", col: "#d8b4fe" }
+        };
+
+        // 1. Cross-version scoreboard table
+        tblWrap.innerHTML = `<table class="dd-table" style="margin:0;min-width:920px">
+          <thead>
+            <tr>
+              <th style="width:8%">版本</th>
+              <th style="width:14%">状态</th>
+              <th style="width:18%">数据规模</th>
+              <th style="width:20%">核心指标 / Val / 盲测</th>
+              <th style="width:24%">真机 SC2 实测</th>
+              <th style="width:16%">核心沉淀关键词</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${versions.map(v => {
+              const sm = stMeta[v.status] || stMeta.completed;
+              const tr = v.training_results || {};
+              const metricCol = (tr.blind_test && tr.blind_test !== "—") ? tr.blind_test : (tr.val_loss || tr.train_loss || "—");
+              return `<tr>
+                <td><b style="color:${sm.col};font-size:14px">${esc(v.version)}</b><div style="font-size:10.5px;color:#94a3b8;font-family:ui-monospace,monospace">${esc(v.commit)}</div></td>
+                <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:${sm.bg};border:1px solid ${sm.bd};color:${sm.col}">${esc(v.status_label)}</span><div style="font-size:10.5px;color:#94a3b8;margin-top:3px">${esc(v.date)}</div></td>
+                <td style="font-size:12px">${esc(v.dataset)}</td>
+                <td style="font-size:12px;color:#bae6fd">${esc(metricCol)}</td>
+                <td style="font-size:12px;color:#e2e8f0">${esc(tr.live_sc2 || "—")}</td>
+                <td style="font-size:11.5px;color:#fde68a">${esc(v.codename)}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>`;
+
+        // 2. Detailed version cards with filter
+        let activeCat = "all";
+        function renderCards() {
+          const list = versions.filter(v => activeCat === "all" || v.category === activeCat);
+          cardsWrap.innerHTML = list.map(v => {
+            const sm = stMeta[v.status] || stMeta.completed;
+            const tr = v.training_results || {};
+            const probs = v.problems_discovered || [];
+            const sols = v.solutions_implemented || [];
+            const oqs = v.open_questions || [];
+            return `<div style="padding:16px 18px;border-radius:14px;background:rgba(9,15,28,0.86);border:1px solid ${sm.bd}">
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                  <span style="font-family:ui-monospace,monospace;font-weight:900;font-size:15px;padding:3px 10px;border-radius:8px;background:${sm.bg};border:1px solid ${sm.bd};color:${sm.col}">${esc(v.version)}</span>
+                  <span style="font-weight:900;font-size:15px;color:#f8fafc">${esc(v.codename)}</span>
+                  <span style="font-size:11.5px;padding:2px 9px;border-radius:999px;background:${sm.bg};color:${sm.col};font-weight:700">${esc(v.status_label)}</span>
+                </div>
+                <div style="font-family:ui-monospace,monospace;font-size:11.5px;color:#94a3b8">
+                  ${esc(v.date)} &nbsp;|&nbsp; ${esc(v.phase)} &nbsp;|&nbsp; <code>${esc(v.commit)}</code>
+                </div>
+              </div>
+
+              <div style="font-size:13px;color:#e2e8f0;line-height:1.65;margin-bottom:10px">${esc(v.headline)}</div>
+              <div style="font-family:ui-monospace,monospace;font-size:11.5px;color:#7dd3fc;background:rgba(2,6,23,0.72);padding:7px 11px;border-radius:8px;margin-bottom:12px;word-break:break-word">
+                <b>数据：</b>${esc(v.dataset)} &nbsp;｜&nbsp; <b>配置：</b>${esc(v.config_summary)}
+              </div>
+
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:12px">
+                <div style="padding:12px 14px;border-radius:10px;background:rgba(239,68,68,0.07);border:1px solid rgba(248,113,113,0.30)">
+                  <div style="font-weight:800;font-size:12.5px;color:#fca5a5;margin-bottom:6px">🔴 发现的问题 (${probs.length})</div>
+                  <ul class="dd-list" style="margin:0;font-size:12.2px;line-height:1.62">
+                    ${probs.map(p => `<li>${esc(p)}</li>`).join("")}
+                  </ul>
+                </div>
+                <div style="padding:12px 14px;border-radius:10px;background:rgba(56,189,248,0.07);border:1px solid rgba(56,189,248,0.30)">
+                  <div style="font-weight:800;font-size:12.5px;color:#7dd3fc;margin-bottom:6px">🔧 落地的解法 (${sols.length})</div>
+                  <ul class="dd-list" style="margin:0;font-size:12.2px;line-height:1.62">
+                    ${sols.map(s => `<li>${esc(s)}</li>`).join("")}
+                  </ul>
+                </div>
+              </div>
+
+              <div style="padding:11px 14px;border-radius:10px;background:rgba(16,185,129,0.07);border:1px solid rgba(52,211,153,0.32);margin-bottom:10px">
+                <div style="font-weight:800;font-size:12.5px;color:#6ee7b7;margin-bottom:6px">📊 训练与实测效果</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px 14px;font-size:12px;color:#cbd5e1;line-height:1.55">
+                  <div><b style="color:#94a3b8">Train:</b> ${esc(tr.train_loss || "—")}</div>
+                  <div><b style="color:#94a3b8">Val:</b> ${esc(tr.val_loss || "—")}</div>
+                  <div><b style="color:#94a3b8">盲测:</b> ${esc(tr.blind_test || "—")}</div>
+                  <div><b style="color:#94a3b8">真机 SC2:</b> ${esc(tr.live_sc2 || "—")}</div>
+                  <div><b style="color:#94a3b8">吞吐:</b> ${esc(tr.throughput || "—")}</div>
+                  <div><b style="color:#94a3b8">MoE:</b> ${esc(tr.moe_health || "—")}</div>
+                </div>
+              </div>
+
+              <div style="font-size:12.5px;color:#fde68a;line-height:1.6"><b>💡 核心沉淀：</b>${esc(v.key_takeaway)}</div>
+              ${oqs.length ? `<div style="margin-top:10px;padding:10px 12px;border-radius:9px;background:rgba(168,85,247,0.09);border:1px dashed rgba(192,132,252,0.45)">
+                <div style="font-weight:800;font-size:12px;color:#e9d5ff;margin-bottom:4px">💬 持续讨论与待更新项（后续结论直接回写此处）</div>
+                <ul class="dd-list" style="margin:0;font-size:12px;color:#e2e8f0;line-height:1.6">
+                  ${oqs.map(q => `<li>${esc(q)}</li>`).join("")}
+                </ul>
+              </div>` : ""}
+            </div>`;
+          }).join("");
+        }
+
+        document.querySelectorAll("#iterFilterTabs .tab-btn").forEach(btn => {
+          btn.onclick = () => {
+            document.querySelectorAll("#iterFilterTabs .tab-btn").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            activeCat = btn.dataset.iterf;
+            renderCards();
+          };
+        });
+        renderCards();
+      })();
+
+      // =========================
       // 6B. INTERACTIVE PFSP LEAGUE NETWORK GRAPH
       // =========================
       const lgCanvas = document.getElementById("leagueCanvas");
@@ -10309,6 +10485,7 @@ actions:
         ["blind-test", "06C", "盲测对决与战场解剖", false],
         ["battle-arena", "07", "对战剧场 & League 图", false],
         ["rl-engineering-log", "07B", "RL 实战日志 & 排坑录", false],
+        ["version-iteration-log", "07C", "版本迭代总日志 (v1→v6)", false],
         ["lark-ops", "08", "飞书监控 & 一键开跑", false]
       ];
       const DD_TAB_TO_ANCHOR = {

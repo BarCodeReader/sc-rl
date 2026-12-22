@@ -758,6 +758,91 @@ def _load_rl_journal() -> dict[str, Any]:
     return journal
 
 
+def _load_version_iteration_log() -> dict[str, Any]:
+    path = RESULTS_DIR / "version_iteration_log.json"
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("versions"):
+                return data
+        except Exception:
+            pass
+    return {"schema_version": "1.0", "updated_at": time.strftime("%Y-%m-%d %H:%M"), "versions": []}
+
+
+def _export_iteration_log_markdown(iter_log: dict[str, Any]) -> None:
+    """Auto-syncs human-readable docs/ITERATION_LOG.md directly from results/version_iteration_log.json."""
+    versions = iter_log.get("versions") or []
+    if not versions:
+        return
+    out_md = ROOT / "docs" / "ITERATION_LOG.md"
+    out_md.parent.mkdir(parents=True, exist_ok=True)
+
+    lines: list[str] = [
+        f"# {iter_log.get('title', 'SC-RL Version Iteration Log')}",
+        "",
+        f"> **最后更新**: `{iter_log.get('updated_at', '')}`  ",
+        "> **单一数据源**: `results/version_iteration_log.json`（修改该 JSON 后运行 `python3 scripts/build_report.py`，自动同步本文件与 `web/index.html`！）",
+        "",
+        "## 一览总表（v1 → v5.1 → v6）",
+        "",
+        "| 版本 | 阶段 | 状态 | 数据规模 | 关键指标 / 盲测 / 真机实测 | 核心突破 |",
+        "| :--- | :--- | :--- | :--- | :--- | :--- |",
+    ]
+    for v in versions:
+        tr = v.get("training_results") or {}
+        metric_brief = tr.get("live_sc2") or tr.get("blind_test") or tr.get("val_loss") or "—"
+        if len(metric_brief) > 64:
+            metric_brief = metric_brief[:61] + "..."
+        lines.append(
+            f"| **{v.get('version')}** | {v.get('phase')} | {v.get('status_label')} | {v.get('dataset', '').split('（')[0]} | {metric_brief} | {v.get('codename')} |"
+        )
+    lines.append("")
+
+    for v in versions:
+        lines.extend(
+            [
+                "---",
+                "",
+                f"## {v.get('version')} · {v.get('codename')}",
+                "",
+                f"- **阶段 / 状态**: `{v.get('phase')}` · **{v.get('status_label')}** · 日期 `{v.get('date')}` · Commit `{v.get('commit')}`",
+                f"- **数据规模**: {v.get('dataset')}",
+                f"- **核心配置**: `{v.get('config_summary')}`",
+                f"- **一句话总结**: {v.get('headline')}",
+                "",
+                "### 🔴 发现的问题",
+            ]
+        )
+        for p in v.get("problems_discovered") or []:
+            lines.append(f"- {p}")
+        lines.extend(["", "### 🔧 落地的解法"])
+        for s in v.get("solutions_implemented") or []:
+            lines.append(f"- {s}")
+        tr = v.get("training_results") or {}
+        lines.extend(
+            [
+                "",
+                "### 📊 训练与实测效果",
+                f"- **Train Loss**: {tr.get('train_loss', '—')}",
+                f"- **Val Loss**: {tr.get('val_loss', '—')}",
+                f"- **独立盲测**: {tr.get('blind_test', '—')}",
+                f"- **真机 SC2 实测**: {tr.get('live_sc2', '—')}",
+                f"- **吞吐 / MoE 健康度**: {tr.get('throughput', '—')} ｜ `{tr.get('moe_health', '—')}`",
+                "",
+                f"> 💡 **核心沉淀**: {v.get('key_takeaway', '')}",
+            ]
+        )
+        oqs = v.get("open_questions") or []
+        if oqs:
+            lines.extend(["", "### 💬 持续讨论与待更新项"])
+            for q in oqs:
+                lines.append(f"- {q}")
+        lines.append("")
+
+    out_md.write_text("\n".join(lines), encoding="utf-8")
+
+
 def build_report() -> None:
     real_runs = _load_real_runs()
     video_slots = _load_video_slots()
@@ -768,6 +853,8 @@ def build_report() -> None:
     blind_test = _load_blind_test()
     selfplay_showcase = _load_selfplay_showcase()
     rl_journal = _load_rl_journal()
+    version_iteration_log = _load_version_iteration_log()
+    _export_iteration_log_markdown(version_iteration_log)
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
@@ -797,6 +884,7 @@ def build_report() -> None:
         "blind_test": blind_test,
         "selfplay_showcase": selfplay_showcase,
         "rl_journal": rl_journal,
+        "version_iteration_log": version_iteration_log,
         "real_runs": real_runs,
         "video_slots": video_slots,
         "league_graph": league_graph,
