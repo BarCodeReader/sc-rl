@@ -2752,6 +2752,154 @@ policy_ctx = moe_out + Σ_{r=0..2} race_oh[:, r] * RaceExpert[r](norm(moe_out))<
         <!-- Always-visible Live Lab #3: GRU Pointer Loop Stepper -->
         <div id="labPointerMount"></div>
 
+        <!-- DEEP DIVE SUBSECTION: TWO-LEVEL SPATIAL COORDINATE HEAD & REAL-WORLD DEFECT AUDIT -->
+        <div id="dd-spatial-head" style="margin-top:24px;padding:18px 20px;border-radius:14px;background:rgba(7,12,24,0.82);border:1px solid rgba(56,189,248,0.32)">
+          <div class="dd-ch-eyebrow" style="margin-bottom:6px">CHAPTER 3.6.5 · SPATIAL COORDINATE HEAD ANATOMY &amp; CRITICAL DEFECT AUDIT <span class="dd-code-pill">common/models/action_heads.py:320-349</span> <span class="dd-code-pill">envs/raw_extractor.py:230-239,456-475</span></div>
+          <h4 style="margin-top:4px;font-size:16.5px;color:#f8fafc">🎯 深度解剖与反思：两级纯线性空间坐标头（16×16 Coarse + 4×4 Fine）为什么这么设计？有哪些硬伤？</h4>
+          <p class="dd-prose" style="margin-bottom:14px">
+            在星际争霸2 中，无论是「框兵 A 地板」、「农民拍兵营」还是「神族在水晶能量场内下折跃门（Gateway）」，都离不开第 6 步输出精确的二维世界坐标 <code>(world_x, world_y)</code>。我们最初为了贯彻 <b>100% Pure Transformer（零反卷积 DeConv、纯 CPU &lt;10ms 可部署）</b> 原则，把 <code>64×64 = 4,096</code> 维平面拆成了 <b>两级因式分解线性头（256 Coarse + 16 Fine = 仅 272 维 Logits）</b>。这套设计在 <code>v5_causal</code> 真机实测中已经让<b>人族（2 矿 + 2 兵营 + 2 BE + 25 枪兵 + 杀敌 525）</b>与<b>虫族（2 矿 + 血池 + 防空地堡 + 8 小狗 + 余钱 90）</b>快速成型，但也在<b>神族（发出 13 次 <code>ProtossBuild</code> 却 0 兵营落地）</b>上精准暴露出了当前坐标头的 <b>5 大结构性缺陷</b>！
+          </p>
+
+          <!-- SVG FIGURE 3B: 64x64 Quantization vs Protoss Pylon Power Field Geometry -->
+          <div class="dd-svg-frame" style="margin-bottom:16px">
+            <svg viewBox="0 0 1120 340" width="1120" height="340" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="xySky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
+                <marker id="xyRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#f87171"/></marker>
+                <marker id="xyGrn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#4ade80"/></marker>
+              </defs>
+              <text x="18" y="22" fill="#7dd3fc" font-size="13" font-weight="900" font-family="ui-monospace, monospace">Figure 3B · 两级 64×64 坐标头量化误差（±1.56 格）vs 神族水晶能量场建筑选址几何死区</text>
+
+              <!-- Left Panel: Two-Level Coarse + Fine Factorization -->
+              <rect x="18" y="38" width="520" height="284" rx="12" fill="#081122" stroke="rgba(56,189,248,0.45)"/>
+              <text x="34" y="60" fill="#bae6fd" font-size="12" font-weight="800">A. 当前架构：16×16 Coarse 选大块 → 4×4 Fine 选子格（共 64×64）</text>
+
+              <!-- 4x4 Coarse preview grid -->
+              <g transform="translate(36, 76)">
+                <rect x="0" y="0" width="144" height="144" fill="#0f172a" stroke="#475569"/>
+                <line x1="36" y1="0" x2="36" y2="144" stroke="#334155"/><line x1="72" y1="0" x2="72" y2="144" stroke="#334155"/><line x1="108" y1="0" x2="108" y2="144" stroke="#334155"/>
+                <line x1="0" y1="36" x2="144" y2="36" stroke="#334155"/><line x1="0" y1="72" x2="144" y2="72" stroke="#334155"/><line x1="0" y1="108" x2="144" y2="108" stroke="#334155"/>
+                <rect x="72" y="36" width="36" height="36" fill="rgba(56,189,248,0.28)" stroke="#38bdf8" stroke-width="2"/>
+                <text x="90" y="58" text-anchor="middle" fill="#fff" font-size="10" font-weight="900">c</text>
+                <text x="72" y="164" text-anchor="middle" fill="#94a3b8" font-size="10">16×16 Coarse (256 类)</text>
+                <text x="72" y="179" text-anchor="middle" fill="#7dd3fc" font-size="9.5" font-family="ui-monospace, monospace">1 块 = 12.5×12.5 世界格</text>
+              </g>
+
+              <path d="M 186 140 L 222 140" stroke="#38bdf8" stroke-width="2" marker-end="url(#xySky)"/>
+              <text x="204" y="131" text-anchor="middle" fill="#7dd3fc" font-size="9">放大</text>
+
+              <!-- Fine 4x4 grid -->
+              <g transform="translate(228, 76)">
+                <rect x="0" y="0" width="144" height="144" fill="#0f172a" stroke="#c084fc" stroke-width="1.6"/>
+                <line x1="36" y1="0" x2="36" y2="144" stroke="#4c1d95"/><line x1="72" y1="0" x2="72" y2="144" stroke="#4c1d95"/><line x1="108" y1="0" x2="108" y2="144" stroke="#4c1d95"/>
+                <line x1="0" y1="36" x2="144" y2="36" stroke="#4c1d95"/><line x1="0" y1="72" x2="144" y2="72" stroke="#4c1d95"/><line x1="0" y1="108" x2="144" y2="108" stroke="#4c1d95"/>
+                <rect x="36" y="72" width="36" height="36" fill="rgba(192,132,252,0.32)" stroke="#e879f9" stroke-width="2"/>
+                <circle cx="54" cy="90" r="4" fill="#fde047"/>
+                <text x="54" y="104" text-anchor="middle" fill="#fde047" font-size="8.5" font-weight="800">(fx,fy)</text>
+                <text x="72" y="164" text-anchor="middle" fill="#e9d5ff" font-size="10">4×4 Fine (16 类 MLP)</text>
+                <text x="72" y="179" text-anchor="middle" fill="#fca5a5" font-size="9.5" font-family="ui-monospace, monospace">1 像素 = 3.125×3.125 格!</text>
+              </g>
+
+              <!-- Formula summary box inside Left Panel -->
+              <rect x="386" y="76" width="138" height="144" rx="8" fill="#050b16" stroke="rgba(148,163,184,0.3)"/>
+              <text x="455" y="96" text-anchor="middle" fill="#86efac" font-size="10.5" font-weight="800">反解公式</text>
+              <text x="455" y="116" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="ui-monospace, monospace">gx = cx·4 + fx</text>
+              <text x="455" y="134" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="ui-monospace, monospace">gy = cy·4 + fy</text>
+              <text x="455" y="156" text-anchor="middle" fill="#7dd3fc" font-size="9.5" font-family="ui-monospace, monospace">wx=(gx+.5)/64·W</text>
+              <text x="455" y="178" text-anchor="middle" fill="#fde047" font-size="9.5" font-weight="800">200×200 地图上</text>
+              <text x="455" y="196" text-anchor="middle" fill="#f87171" font-size="10" font-weight="900">误差 ±1.56 格!</text>
+
+              <rect x="34" y="268" width="490" height="42" rx="8" fill="rgba(239,68,68,0.10)" stroke="rgba(248,113,113,0.4)"/>
+              <text x="46" y="286" fill="#fca5a5" font-size="10.5" font-weight="800">⚠️ 隐藏盲区实锤：raw_extractor.py 仅解包 bits_per_pixel==8 的小地图层！</text>
+              <text x="46" y="302" fill="#cbd5e1" font-size="10">SC2 的 buildable / pathable / creep 均为 1-bpp 位图 → 空间编码器一直看不到地形可建区与菌毯！</text>
+
+              <!-- Right Panel: Protoss Pylon Power Field Geometry -->
+              <rect x="556" y="38" width="546" height="284" rx="12" fill="#081122" stroke="rgba(251,191,36,0.48)"/>
+              <text x="572" y="60" fill="#fde047" font-size="12" font-weight="800">B. 真实案例（v5 @ 11.5k）：为何人/虫 2 矿爆兵，神族 13 次 ProtossBuild 却 0 兵营？</text>
+
+              <!-- Pylon Power Field Diagram -->
+              <g transform="translate(682, 182)">
+                <!-- Power field radius 6.5 tiles -->
+                <circle cx="0" cy="0" r="88" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="5,3"/>
+                <text x="0" y="-94" text-anchor="middle" fill="#7dd3fc" font-size="10" font-weight="700">水晶塔能量场半径 = 6.5 格</text>
+                <!-- Forbidden overlap zone around 2x2 Pylon -->
+                <rect x="-15" y="-15" width="30" height="30" rx="4" fill="#fbbf24" stroke="#fff" stroke-width="1.5"/>
+                <text x="0" y="4" text-anchor="middle" fill="#0f172a" font-size="9.5" font-weight="900">水晶</text>
+                <text x="0" y="29" text-anchor="middle" fill="#fde047" font-size="9">2×2 禁重叠</text>
+
+                <!-- Valid 3x3 Gateway placement -->
+                <rect x="30" y="-22" width="42" height="42" rx="4" fill="rgba(34,197,94,0.28)" stroke="#4ade80" stroke-width="2"/>
+                <text x="51" y="-2" text-anchor="middle" fill="#86efac" font-size="9.5" font-weight="900">合法</text>
+                <text x="51" y="11" text-anchor="middle" fill="#86efac" font-size="8.5">BG 3×3</text>
+
+                <!-- Quantized 1-pixel shift -> Rejected! -->
+                <rect x="-86" y="-44" width="42" height="42" rx="4" fill="rgba(239,68,68,0.28)" stroke="#f87171" stroke-width="2" stroke-dasharray="3,2"/>
+                <text x="-65" y="-24" text-anchor="middle" fill="#fca5a5" font-size="9.5" font-weight="900">拒单!</text>
+                <text x="-65" y="-11" text-anchor="middle" fill="#fca5a5" font-size="8.5">出圈 1 格</text>
+
+                <!-- 1 pixel scale bar -->
+                <rect x="-24" y="44" width="44" height="44" fill="none" stroke="#e879f9" stroke-width="1.6" stroke-dasharray="3,2"/>
+                <text x="-2" y="70" text-anchor="middle" fill="#f0abfc" font-size="9" font-weight="800">1 像素 = 3.1格</text>
+              </g>
+
+              <!-- Right comparison bullets -->
+              <rect x="812" y="78" width="276" height="228" rx="10" fill="#050b16" stroke="rgba(148,163,184,0.28)"/>
+              <text x="826" y="100" fill="#86efac" font-size="11.5" font-weight="800">三族建筑容错率实测对比 (v5 @ 11.5k)</text>
+              <text x="826" y="124" fill="#7dd3fc" font-size="11" font-weight="800">🔵 人族（平地随便拍 · 容错极高）</text>
+              <text x="826" y="142" fill="#cbd5e1" font-size="10">2 矿 + 星轨 + 2 兵营 + 2 BE + 25 枪兵</text>
+              <text x="826" y="158" fill="#86efac" font-size="10">实测杀敌 525 · 余矿 136 ✅</text>
+
+              <text x="826" y="184" fill="#d8b4fe" font-size="11" font-weight="800">🟣 虫族（大面积菌毯 · 容错高）</text>
+              <text x="826" y="202" fill="#cbd5e1" font-size="10">2 矿 + 血池 + 防空/地堡 + 8 小狗</text>
+              <text x="826" y="218" fill="#86efac" font-size="10">实测余矿从 1,671 降至 90 ✅</text>
+
+              <text x="826" y="244" fill="#fde047" font-size="11" font-weight="800">🟡 神族（水晶窄环 + 样本仅 24.9%）</text>
+              <text x="826" y="262" fill="#cbd5e1" font-size="10">21 农 + 2 水晶 + 气矿，发 13 次建</text>
+              <text x="826" y="278" fill="#fca5a5" font-size="10">造仅 3 座落地：3×3 折跃门合法环宽</text>
+              <text x="826" y="294" fill="#fca5a5" font-size="10">≈ 1 像素，微偏即触发 SC2 静默拒单！</text>
+            </svg>
+            <div class="dd-svg-caption"><b>图 3B</b>：<code>64×64</code> 两级空间坐标头在 <code>200×200</code> 地图上的量化粒度（<code>3.125 格/像素</code>）与神族水晶塔能量场合法放置窄环的真实几何冲突。</div>
+          </div>
+
+          <!-- 5-Defect Deep Audit Table -->
+          <table class="dd-table" style="margin-top:0;margin-bottom:14px">
+            <thead>
+              <tr>
+                <th style="width:20%">坐标头核心缺陷</th>
+                <th style="width:42%">代码级根因剖析（精确对照源码）</th>
+                <th style="width:38%">短期缓解 &amp; 下一代 v6 彻底演进路线</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>① <code>64×64</code> 量化粒度过粗</b><br><span class="dd-badge red">误差 ±1.56 格</span></td>
+                <td>200×200 地图压成 64×64 格子，每像素宽 <b>3.125 格</b>；而神族 <code>3×3</code> 折跃门在半径 6.5 格的水晶能量场内除去 <code>2×2</code> 本体，合法环形宽度仅 ~3 格，几乎零容错（AlphaStar 使用 <code>128×128</code>，误差减半至 ±0.78 格）。</td>
+                <td><b>短期</b>：训至 50k 步 + Phase 2 RL 惩罚建不出兵的败局；可选在建筑类技能 ±2 格内用 SC2 原生 <code>RequestQueryBuildingPlacement</code> 合法格微调。<br><b>v6 升级</b>：升至 <b><code>128×128</code>（16×16 Coarse × 8×8 Fine）</b>。</td>
+              </tr>
+              <tr>
+                <td><b>② 1-bpp 小地图地形盲区 &amp; 全 1 掩码</b><br><span class="dd-badge red">实测 6 通道全 0!</span></td>
+                <td>Sim2Real 审计抓出 <code>spatial[9..14]</code> 恒为 <code>0.0</code>！根因是 [<code>raw_extractor.py:236</code>] 只解包 <code>bits_per_pixel==8</code>，而 SC2 的 <b><code>buildable / pathable / creep / alerts</code> 是 1-bpp 压缩位图</b>（512 字节）；且 <code>target_xy_coarse_mask</code> 恒为全 1，未屏蔽悬崖/矿区/不可建区。</td>
+                <td><b>v6 必改</b>：用 <code>np.unpackbits(layer.data)</code> 无损解包全部 1-bpp 地形通道，让网络真正“看见”可建区、坡口与菌毯；并对建造动作施加动态 <code>buildable</code> 空间硬掩码！</td>
+              </tr>
+              <tr>
+                <td><b>③ Fine 4×4 头缺乏局部高频视觉细节</b><br><span class="dd-badge amb">信息瓶颈</span></td>
+                <td>[<code>action_heads.py:336</code>] 的 Fine 头只吃 <code>cat([h_xy, spatial_emb[c]])</code> 一个 384 维粗 Patch 向量。ViT 在第 0 层就把 <code>4×4</code> 像素压成单个 token，缺乏 U-Net/FPN 高频跳连，很难精确定位该 Patch 内部哪 1 个子格空着。</td>
+                <td><b>v6 升级</b>：保留 Patchify 前的 <code>(C, 128, 128)</code> 浅层特征图，Fine 阶段按 Coarse 索引裁出局部 <code>8×8</code> 特征切片，与 <code>h_xy</code> 做轻量 Cross-Attention 输出精确子像素！</td>
+              </tr>
+              <tr>
+                <td><b>④ 缺 <code>target_unit</code> 条件化与空间平滑 Loss</b><br><span class="dd-badge sky">优化效率</span></td>
+                <td>Step 6 计算 <code>h_xy</code> 时未把 Step 5 选出的 <code>target_unit</code> 坐标注入 <code>ar_state</code>；且纯 one-hot Cross-Entropy 把「偏 1 像素」与「偏 50 像素」同等重罚，缺乏连续二维拓扑梯度引导。</td>
+                <td><b>v6 升级</b>：将 <code>target_unit</code> 嵌入回注 <code>ar_state</code>；SL 阶段对 <code>target_xy</code> 使用 <b>2D 高斯软标签（Gaussian Soft Target, σ=0.8）</b>，大幅加速空间头收敛！</td>
+              </tr>
+              <tr>
+                <td><b>⑤ 绝对全图坐标泛化弱</b><br><span class="dd-badge pur">跨图迁移</span></td>
+                <td>同一套神族堵口/人族建筑学在左上角和右下角出生点对应的绝对格子完全不同，全图绝对离散格迫使模型按出生点分别记忆。</td>
+                <td><b>v6 探索</b>：保持全图粗定位，同时在实体坐标特征中引入相对己方主基地的 2D 相对偏移编码（Relative-to-Main-Base Fourier），显著提升跨地图与不同出生点的建筑学迁移力！</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
         <div class="dd-bridge">
           <b>🔗 承上启下（进入 3.7）</b>：至此，整套 <code>SC-MoE-Former</code> 神经网络的前向计算闭环（观测 → 2D Fourier → 6L 感知 → 4-Register KV-Cache → 双层 MoE → 6 步自回归选兵）已经全部讲清。但再强的模型没有高质量、喂得饱 8×H100 的大规模数据也是空谈——下一节我们看怎么把暴雪 60,000 盘官方录像以 <b>99.87% 解码率 + 15× LZ4 内存压缩</b> 送进显存！
         </div>
@@ -4643,7 +4791,7 @@ bash scripts/launch_8xh100.sh stop rec</div>
   </main>
   </div>
 
-  <script src="report_data.js?v=20261222_selfplay_deep"></script>
+  <script src="report_data.js?v=20261222_spatial_audit"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};

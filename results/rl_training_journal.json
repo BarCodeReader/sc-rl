@@ -270,6 +270,18 @@
       "action_taken": "安心让 sl_allrace_v5_causal 跑满 30k 步（~8–9 小时）；同步落地 3 项零精度损失 Phase 2 RL 提速优化（float16 IPC 减半序列化 + 解除 2 核亲和力瓶颈 + GPU0/GPU1 双卡并发推理），待 v5 出炉后直接 4× 速起飞！"
     },
     {
+      "id": "log_06_v5_step11500_ztp",
+      "state": "recorded",
+      "timestamp": "2026-12-22 20:45",
+      "update_label": "v5_causal · step 11,500 / 30,000 (38% · Val 跌破 7.0!)",
+      "commit": "d86f9e0",
+      "badge": "三族实测跃迁 🔥",
+      "title": "纯 SL 仅 11.5k 步：人族双矿双 BE 25 枪兵杀敌 525、虫族双矿防空爆狗，同时挖出空间坐标头 5 大缺陷！",
+      "metrics_line": "Val=6.9139(u12.5k新低) MoE H=1.00 | 人族:2矿/星轨/2兵营/2BE/13~25枪兵/杀525/矿136 | 虫族:2矿/血池/防空地堡/8狗/矿90 | 神族:21农/2水晶/13次Build 0兵营",
+      "observation": "旁路录影机 scrl_rec 实拍到惊人进化：人族与虫族均自发学会开二矿、升科技、控余矿(<140)并真实交战杀敌；唯独神族发出 13 次 ProtossBuild 却 0 兵营落地——结合 Sim2Real 审计顺手挖出重大根因：① 64×64 量化在 200×200 地图上每像素宽 3.125 格，刚好卡死神族水晶能量场 3×3 折跃门合法窄环；② raw_extractor.py 跳过 1-bpp 位图导致 buildable/pathable/creep 地形通道全 0！",
+      "action_taken": "完整写入 Chapter 3.6.5 空间坐标头缺陷剖析与 v6 演进路线；上线 SL_RESUME 保留 best_val_loss 支持，待今晚跑完 30k 后视曲线无缝续训至 50k，同步规划 Phase 2 Self-Play 与 v6 128×128 + 1-bpp 地形升级！"
+    },
+    {
       "id": "slot_m1_phase_b",
       "state": "reserved",
       "timestamp": "待填充 · Milestone M1",
