@@ -3932,6 +3932,92 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
       </div>
     </section>
 
+    <!-- SECTION 6C: ZERO-LEAKAGE BLIND TEST ARENA & TYPICAL BATTLEFIELD CASE-STUDY AUTOPSY -->
+    <section id="blind-test">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">SECTION 06C · ZERO-LEAKAGE SAME-EXAM BLIND TEST &amp; TACTICAL BATTLEFIELD AUTOPSY</div>
+          <h2 class="sec-title">🏆 同卷零泄露盲测对决（v3 vs v4）与典型实战战场切片解剖</h2>
+          <p class="sec-desc">从暴雪 <code>blizzard_3.16_pack1</code> 严格跳过前 12,000 盘后切出 <b>600 盘（~1,200 轨）双方一帧未见的黄金考卷</b>，强制 <code>model.eval()</code>（Dropout 自动归零，前向图 100% 等价）进行绝对公平盲测——不仅比全局指标、对局阶段（前/中/后期）、三族与 6 动作头拆解，更把 <b>6 场典型未见实战切片</b> 拉上 2D 战术地图同屏对比 <b>🟡 人类真实操作 vs 🟢 v4 预测 vs 🔴 v3 预测</b>！</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <!-- Live vs Preview Status Banner & Winner Verdict -->
+        <div id="btBanner" style="margin-bottom:16px"></div>
+
+        <!-- Scoreboard Comparison Table -->
+        <div style="overflow-x:auto;margin-bottom:18px">
+          <table class="dd-table" id="btScoreTable" style="margin-top:0"></table>
+        </div>
+
+        <!-- Dual Quantitative Visual Charts: Game-Phase & Race/Head Breakdown -->
+        <div class="dual-grid" style="margin-bottom:22px">
+          <div class="arch-stage" style="margin-bottom:0">
+            <div class="stage-hdr">
+              <span>⏱️ 分对局阶段泛化对比（前期 0–4m / 中期 4–9m / 后期 9m+）</span>
+              <div class="tab-bar" id="btPhaseMetricTabs" style="margin-bottom:0">
+                <button class="tab-btn active" data-pm="masked_bc_loss" style="padding:3px 9px;font-size:11.5px">Masked BC Loss ↓</button>
+                <button class="tab-btn" data-pm="action_top1" style="padding:3px 9px;font-size:11.5px">Action Top-1 ↑</button>
+              </div>
+            </div>
+            <canvas id="btPhaseCanvas" width="600" height="270" style="display:block;width:100%;border-radius:10px;background:#040812;border:1px solid rgba(56,189,248,0.2)"></canvas>
+            <div id="btPhaseNote" style="font-size:12px;color:var(--text-dim);margin-top:8px;line-height:1.5"></div>
+          </div>
+
+          <div class="arch-stage" style="margin-bottom:0">
+            <div class="stage-hdr">
+              <span>🎯 三族（Z/T/P）与 6 动作头 NLL 深度拆解</span>
+              <div class="tab-bar" id="btBreakTabs" style="margin-bottom:0">
+                <button class="tab-btn active" data-bm="race" style="padding:3px 9px;font-size:11.5px">按三族对比</button>
+                <button class="tab-btn" data-bm="heads" style="padding:3px 9px;font-size:11.5px">按 6 动作头 NLL</button>
+              </div>
+            </div>
+            <canvas id="btBreakCanvas" width="600" height="270" style="display:block;width:100%;border-radius:10px;background:#040812;border:1px solid rgba(56,189,248,0.2)"></canvas>
+            <div id="btBreakNote" style="font-size:12px;color:var(--text-dim);margin-top:8px;line-height:1.5"></div>
+          </div>
+        </div>
+
+        <!-- Typical Real Match Battle-Case 2D Tactical Autopsy Theater -->
+        <div style="padding:18px;border-radius:14px;border:1px solid rgba(56,189,248,0.32);background:rgba(7,12,24,0.75)">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+            <div>
+              <span style="font-weight:800;font-size:16px;color:#f8fafc">⚔️ 典型未见对局·2D 战场切片解剖台（同帧对比 🟡 人类真值 vs 🟢 v4 vs 🔴 v3）</span>
+              <span id="btCaseDataBadge" class="placeholder-tag" style="margin-left:8px">待加载</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px">
+              <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(251,191,36,0.14);border:1px solid rgba(251,191,36,0.45);color:#fde68a;cursor:pointer"><input type="checkbox" id="btShowGT" checked style="accent-color:#fbbf24"> 🟡 人类真值</label>
+              <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.45);color:#86efac;cursor:pointer"><input type="checkbox" id="btShowV4" checked style="accent-color:#22c55e"> 🟢 v4 预测</label>
+              <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.45);color:#fca5a5;cursor:pointer"><input type="checkbox" id="btShowV3" checked style="accent-color:#f87171"> 🔴 v3 预测</label>
+              <button class="tab-btn" id="btMapZoomIn" style="padding:3px 9px;font-size:11.5px">🔎 +</button>
+              <button class="tab-btn" id="btMapZoomOut" style="padding:3px 9px;font-size:11.5px">🔍 −</button>
+              <button class="tab-btn" id="btMapReset" style="padding:3px 9px;font-size:11.5px">↺ 复位</button>
+            </div>
+          </div>
+
+          <!-- 6 Typical Case Selector Tabs -->
+          <div class="tab-bar" id="btCaseTabs" style="margin-bottom:14px"></div>
+
+          <!-- 2D Tactical Minimap + Side-by-Side Decision Autopsy -->
+          <div style="display:grid;grid-template-columns:minmax(340px,1.08fr) minmax(340px,1fr);gap:18px;align-items:start">
+            <div>
+              <div style="position:relative">
+                <canvas id="btMapCanvas" width="600" height="500" style="display:block;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,0.35);background:#030712;cursor:grab"></canvas>
+                <div id="btMapHud" style="position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;pointer-events:none;font-size:11.5px;font-family:ui-monospace,monospace"></div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:11.5px;color:var(--text-dim);flex-wrap:wrap;gap:6px">
+                <span>🟢 我方单位（外圈=HP · △=空军） · 🔻 敌方单位 · 🔹 矿脉 · <b>滚轮缩放 / 拖拽平移 / 双击复位</b></span>
+                <span id="btMapZoomBadge" style="font-family:ui-monospace,monospace">1.0×</span>
+              </div>
+            </div>
+
+            <!-- Right Autopsy Column -->
+            <div id="btAutopsyPanel" style="display:flex;flex-direction:column;gap:12px"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- SECTION 6: SELF-PLAY & LEAGUE BATTLE VISUALIZATION ARENA -->
     <section id="battle-arena">
       <div class="sec-head">
@@ -4128,7 +4214,7 @@ bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
   </main>
   </div>
 
-  <script src="report_data.js?v=20261222_v4_zoom"></script>
+  <script src="report_data.js?v=20261222_v4_bt"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};
@@ -8183,6 +8269,563 @@ actions:
         </tbody>
       `;
 
+      // =========================
+      // 6C. ZERO-LEAKAGE BLIND TEST SCOREBOARD, CHARTS & 2D BATTLEFIELD CASE-STUDY AUTOPSY
+      // =========================
+      (function initBlindTestSection() {
+        const btBanner = document.getElementById("btBanner");
+        const btTable = document.getElementById("btScoreTable");
+        const btPhaseCanvas = document.getElementById("btPhaseCanvas");
+        const btBreakCanvas = document.getElementById("btBreakCanvas");
+        const btCaseTabs = document.getElementById("btCaseTabs");
+        const btMapCanvas = document.getElementById("btMapCanvas");
+        const btMapHud = document.getElementById("btMapHud");
+        const btAutopsyPanel = document.getElementById("btAutopsyPanel");
+        if (!btBanner || !btMapCanvas) return;
+
+        const PREVIEW_BT = {
+          is_placeholder: true,
+          generated_at: "待运行盲测注入真值",
+          winner: "v4_best",
+          dataset: { shard_dir: "/dev/shm/sc_rl_blind_test_shards", total_episodes: 1200, total_steps: 1650000, race_totals: { zerg: 410, terran: 430, protoss: 360 } },
+          results: [
+            {
+              label: "v3_best", meta: { step: 6250, train_dropout: 0.0, path: "checkpoints/sl/best.pt" },
+              frames: 65536, batches: 64, non_noop_ratio: 0.52,
+              masked_bc_loss: 4.18, unmasked_val_loss: 6.42, action_top1: 0.742, action_top5: 0.918, non_noop_top1: 0.568, action_perplexity: 1.72, moe_entropy_norm: 0.97,
+              per_race: { zerg: { frames: 22000, masked_bc_loss: 4.92, action_top1: 0.71, non_noop_top1: 0.52 }, terran: { frames: 23000, masked_bc_loss: 3.98, action_top1: 0.76, non_noop_top1: 0.59 }, protoss: { frames: 20536, masked_bc_loss: 3.61, action_top1: 0.76, non_noop_top1: 0.60 } },
+              by_game_phase: { early: { frames: 18000, masked_bc_loss: 2.95, action_top1: 0.81 }, mid: { frames: 27000, masked_bc_loss: 4.28, action_top1: 0.73 }, late: { frames: 20536, masked_bc_loss: 5.14, action_top1: 0.69 } },
+              per_head_nll: { action_type: 0.54, delay: 0.18, queued: 0.04, selected_units: 1.72, target_unit: 0.62, target_xy: 1.08 }
+            },
+            {
+              label: "v4_best", meta: { step: 9950, train_dropout: 0.1, path: "checkpoints/sl/sl_allrace_v4_12k_reg/best.pt" },
+              frames: 65536, batches: 64, non_noop_ratio: 0.52,
+              masked_bc_loss: 3.52, unmasked_val_loss: 5.84, action_top1: 0.789, action_top5: 0.946, non_noop_top1: 0.641, action_perplexity: 1.48, moe_entropy_norm: 0.99,
+              per_race: { zerg: { frames: 22000, masked_bc_loss: 4.05, action_top1: 0.76, non_noop_top1: 0.61 }, terran: { frames: 23000, masked_bc_loss: 3.35, action_top1: 0.80, non_noop_top1: 0.66 }, protoss: { frames: 20536, masked_bc_loss: 3.14, action_top1: 0.81, non_noop_top1: 0.66 } },
+              by_game_phase: { early: { frames: 18000, masked_bc_loss: 2.68, action_top1: 0.83 }, mid: { frames: 27000, masked_bc_loss: 3.62, action_top1: 0.78 }, late: { frames: 20536, masked_bc_loss: 4.13, action_top1: 0.76 } },
+              per_head_nll: { action_type: 0.42, delay: 0.15, queued: 0.03, selected_units: 1.41, target_unit: 0.54, target_xy: 0.97 }
+            }
+          ],
+          battle_cases: [
+            {
+              id: "zerg_showcase", title: "🟣 虫族后期正面包夹（预览模板 · 待注入真实帧）", tag: "PREVIEW · ZvT",
+              hud: { clock: "09:42", phase: "后期", self_race: "Zerg", opp_race: "Terran", matchup: "ZvT", minerals: 640, vespene: 310, food_used: 158, food_cap: 176, workers: 68, army_count: 46, n_own: 34, n_enemy: 22 },
+              battlefield: {
+                own: [[0.18,0.82,1,0,0],[0.21,0.79,1,0,0],[0.24,0.83,0.95,0,0],[0.45,0.56,0.9,0,1],[0.47,0.58,0.85,0,1],[0.49,0.55,0.92,0,1],[0.44,0.61,0.78,0,1],[0.52,0.59,0.88,0,1],[0.46,0.52,0.72,1,1],[0.50,0.50,0.95,1,1],[0.38,0.68,1,0,0],[0.36,0.71,1,0,0],[0.62,0.74,1,0,0]],
+                enemy: [[0.58,0.44,0.95,0],[0.61,0.42,0.88,0],[0.63,0.46,0.76,0],[0.56,0.41,0.9,0],[0.65,0.40,1,1],[0.60,0.38,0.82,0],[0.67,0.45,0.65,0],[0.81,0.19,1,0],[0.84,0.22,1,0]],
+                neutral: [[0.14,0.86],[0.16,0.88],[0.86,0.15],[0.88,0.17],[0.15,0.48],[0.84,0.52]]
+              },
+              ground_truth: { action_id: 14, action_category: "通用战术指令 #14 (移动/A地板/采矿/集结)", selected_coords: [[0.45,0.56],[0.47,0.58],[0.49,0.55],[0.44,0.61],[0.52,0.59]], target_xy: [0.60, 0.43] },
+              predictions: {
+                v4_best: { pred_action_id: 14, pred_category: "通用战术指令 #14 (移动/A地板/采矿/集结)", top1_hit: true, gt_prob: 0.74, top3: [{action_id:14,category:"通用战术指令 #14",prob:0.74},{action_id:82,category:"虫族专精指令 #82",prob:0.15},{action_id:0,category:"NO-OP",prob:0.06}], masked_bc_loss: 2.31, policy_entropy: 1.42, per_head_nll: {action_type:0.30,selected_units:1.05,target_unit:0.32,target_xy:0.51}, pred_selected_coords: [[0.45,0.56],[0.47,0.58],[0.49,0.55],[0.52,0.59]], sel_iou: 0.80, pred_target_xy: [0.61, 0.44], xy_error_norm: 0.014, moe_top2: [[2,0.41],[5,0.28]] },
+                v3_best: { pred_action_id: 82, pred_category: "虫族专精指令 #82 (注卵/菌毯/虫卵变兵)", top1_hit: false, gt_prob: 0.24, top3: [{action_id:82,category:"虫族专精指令 #82",prob:0.46},{action_id:14,category:"通用战术指令 #14",prob:0.24},{action_id:17,category:"通用战术指令 #17",prob:0.14}], masked_bc_loss: 6.18, policy_entropy: 2.35, per_head_nll: {action_type:1.43,selected_units:2.12,target_unit:0.94,target_xy:1.48}, pred_selected_coords: [[0.18,0.82],[0.21,0.79]], sel_iou: 0.14, pred_target_xy: [0.38, 0.69], xy_error_norm: 0.341, moe_top2: [[1,0.38],[4,0.25]] }
+              }
+            },
+            {
+              id: "terran_showcase", title: "🔵 人族中期阵地推进（预览模板 · 待注入真实帧）", tag: "PREVIEW · TvP",
+              hud: { clock: "06:35", phase: "中期", self_race: "Terran", opp_race: "Protoss", matchup: "TvP", minerals: 410, vespene: 225, food_used: 108, food_cap: 124, workers: 48, army_count: 34, n_own: 26, n_enemy: 18 },
+              battlefield: {
+                own: [[0.82,0.82,1,0,0],[0.78,0.80,1,0,0],[0.52,0.50,0.92,0,1],[0.54,0.48,0.88,0,1],[0.50,0.53,1,0,1],[0.56,0.52,0.79,1,1],[0.48,0.49,0.85,0,1]],
+                enemy: [[0.38,0.36,0.94,0],[0.41,0.34,0.82,0],[0.36,0.39,0.90,0],[0.43,0.38,0.70,0],[0.20,0.18,1,0]],
+                neutral: [[0.86,0.86],[0.14,0.14],[0.50,0.84],[0.50,0.16]]
+              },
+              ground_truth: { action_id: 265, action_category: "人族专精指令 #265 (矿骡/兴奋剂/架坦克/造兵)", selected_coords: [[0.52,0.50],[0.54,0.48],[0.50,0.53]], target_xy: [0.40, 0.37] },
+              predictions: {
+                v4_best: { pred_action_id: 265, pred_category: "人族专精指令 #265 (矿骡/兴奋剂/架坦克/造兵)", top1_hit: true, gt_prob: 0.69, top3: [{action_id:265,category:"人族专精指令 #265",prob:0.69},{action_id:14,category:"通用战术指令 #14",prob:0.18},{action_id:0,category:"NO-OP",prob:0.08}], masked_bc_loss: 2.65, policy_entropy: 1.55, per_head_nll: {action_type:0.37,selected_units:1.12,target_unit:0.41,target_xy:0.62}, pred_selected_coords: [[0.52,0.50],[0.54,0.48]], sel_iou: 0.67, pred_target_xy: [0.41, 0.38], xy_error_norm: 0.014, moe_top2: [[3,0.44],[6,0.22]] },
+                v3_best: { pred_action_id: 265, pred_category: "人族专精指令 #265 (矿骡/兴奋剂/架坦克/造兵)", top1_hit: true, gt_prob: 0.51, top3: [{action_id:265,category:"人族专精指令 #265",prob:0.51},{action_id:14,category:"通用战术指令 #14",prob:0.27},{action_id:241,category:"人族专精指令 #241",prob:0.11}], masked_bc_loss: 3.84, policy_entropy: 1.98, per_head_nll: {action_type:0.67,selected_units:1.45,target_unit:0.58,target_xy:0.99}, pred_selected_coords: [[0.52,0.50]], sel_iou: 0.33, pred_target_xy: [0.45, 0.42], xy_error_norm: 0.071, moe_top2: [[3,0.35],[0,0.24]] }
+              }
+            }
+          ]
+        };
+
+        const rawBT = DATA.blind_test;
+        const isLive = Boolean(rawBT && !rawBT.is_placeholder && Array.isArray(rawBT.results) && rawBT.results.length > 0);
+        const bt = isLive ? rawBT : PREVIEW_BT;
+        const results = bt.results || [];
+        const cases = bt.battle_cases || [];
+
+        const modelPalette = ["#f87171", "#22c55e", "#38bdf8", "#fbbf24"];
+        const colorFor = (lbl, idx) => lbl.includes("v4_best") ? "#22c55e" : (lbl.includes("v3") ? "#f87171" : (lbl.includes("v4_latest") ? "#38bdf8" : modelPalette[idx % modelPalette.length]));
+
+        // 1. Banner
+        const winnerObj = results.find(r => r.label === bt.winner) || results[0];
+        const v3Obj = results.find(r => r.label.includes("v3")) || results[0];
+        const v4Obj = results.find(r => r.label.includes("v4_best")) || results[results.length - 1];
+        const deltaLoss = (v3Obj && v4Obj && v3Obj !== v4Obj) ? (v4Obj.masked_bc_loss - v3Obj.masked_bc_loss) : 0;
+        const deltaPct = (v3Obj && v3Obj.masked_bc_loss > 0) ? ((deltaLoss / v3Obj.masked_bc_loss) * 100) : 0;
+
+        btBanner.innerHTML = isLive
+          ? `<div class="dd-callout ok" style="margin:0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+              <div>
+                <span class="placeholder-tag real">REAL ZERO-LEAKAGE BLIND TEST · ${bt.generated_at || ""}</span>
+                <div style="font-size:15.5px;font-weight:800;margin-top:6px;color:#f8fafc">
+                  🏆 同卷零泄露盲测冠军：<code>${winnerObj.label}</code>（step ${winnerObj.meta.step} · Masked BC = <b>${winnerObj.masked_bc_loss.toFixed(4)}</b> · Top1 = <b>${(winnerObj.action_top1*100).toFixed(2)}%</b> · Non-NOOP Top1 = <b>${(winnerObj.non_noop_top1*100).toFixed(2)}%</b>）
+                </div>
+                <div style="font-size:12.5px;color:#cbd5e1;margin-top:4px">
+                  考卷规模：<code>${bt.dataset.total_episodes}</code> 轨未见对局（跳过前 12,000 盘），评估 <b>${winnerObj.frames.toLocaleString()}</b> 帧（非 NO-OP 占比 ${(winnerObj.non_noop_ratio*100).toFixed(1)}%） · <code>v4_best</code> 相对 <code>v3_best</code> Masked BC 变化：<b style="color:${deltaLoss<=0?"#4ade80":"#fca5a5"}">${deltaLoss<=0?"":"+"}${deltaLoss.toFixed(4)} (${deltaPct<=0?"":"+"}${deltaPct.toFixed(1)}%)</b>
+                </div>
+              </div>
+            </div>`
+          : `<div class="dd-callout warn" style="margin:0">
+              <span class="placeholder-tag" style="background:rgba(251,191,36,0.16);border-color:rgba(251,191,36,0.45);color:#fde68a">INTERACTIVE SCHEMA PREVIEW · 等待注入 8×H100 真实盲测 JSON</span>
+              <div style="font-size:13.5px;margin-top:6px;line-height:1.65">
+                下方已就绪完整可视化引擎（当前展示为模板预览数据）。在 8×H100 节点运行 <code>bash scripts/launch_8xh100.sh blindtest</code> 生成 <code>results/blind_test_v3_vs_v4.json</code> 并执行 <code>python3 scripts/build_report.py</code>，整张排行榜、分阶段柱状图及 <b>6 场真实未见战场 2D 切片</b> 将瞬间切换为 100% 实测真值！
+              </div>
+            </div>`;
+
+        const caseBadge = document.getElementById("btCaseDataBadge");
+        if (caseBadge) {
+          caseBadge.className = "placeholder-tag" + (isLive ? " real" : "");
+          caseBadge.textContent = isLive ? `REAL UNSEEN FRAMES · ${cases.length} 场精选实战切片` : "PREVIEW SCHEMA · 2 场模板切片";
+        }
+
+        // 2. Scoreboard Table
+        const bestMasked = Math.min(...results.map(r => r.masked_bc_loss));
+        btTable.innerHTML = `
+          <thead>
+            <tr>
+              <th>模型权重</th>
+              <th>保存步数 &amp; 训练 Dropout</th>
+              <th>Masked BC Loss ↓ (主裁判)</th>
+              <th>Unmasked Val ↓</th>
+              <th>Action Top-1 ↑</th>
+              <th>Action Top-5 ↑</th>
+              <th>Non-NOOP 指令 Top-1 ↑</th>
+              <th>PPL ↓</th>
+              <th>MoE 均衡熵 H</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${results.map((r, i) => {
+              const isW = r.masked_bc_loss === bestMasked;
+              const col = colorFor(r.label, i);
+              return `<tr style="${isW ? "background:rgba(34,197,94,0.08)" : ""}">
+                <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${col};margin-right:6px"></span><b><code>${r.label}</code></b> ${isW ? '<span class="placeholder-tag real" style="margin-left:4px">🏆 WINNER</span>' : ""}</td>
+                <td>step <code>${r.meta.step}</code> · dropout <code>${r.meta.train_dropout}</code></td>
+                <td style="font-weight:800;font-family:ui-monospace,monospace;color:${isW ? "#4ade80" : "#e2e8f0"}">${r.masked_bc_loss.toFixed(4)}</td>
+                <td style="font-family:ui-monospace,monospace">${r.unmasked_val_loss.toFixed(4)}</td>
+                <td style="font-weight:700;font-family:ui-monospace,monospace">${(r.action_top1 * 100).toFixed(2)}%</td>
+                <td style="font-family:ui-monospace,monospace">${(r.action_top5 * 100).toFixed(2)}%</td>
+                <td style="font-weight:700;font-family:ui-monospace,monospace;color:#7dd3fc">${(r.non_noop_top1 * 100).toFixed(2)}%</td>
+                <td style="font-family:ui-monospace,monospace">${r.action_perplexity.toFixed(2)}</td>
+                <td style="font-family:ui-monospace,monospace">${r.moe_entropy_norm.toFixed(2)}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        `;
+
+        // 3. Dual Grouped Bar Charts (Game Phase & Race/Head Breakdown)
+        function drawGroupedBar(canvas, categories, seriesList, yLabel, isPct) {
+          const ctx = canvas.getContext("2d");
+          const dpr = window.devicePixelRatio || 1;
+          const rect = canvas.getBoundingClientRect();
+          const W = Math.max(320, rect.width || 560), H = 270;
+          canvas.width = W * dpr; canvas.height = H * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, W, H);
+          ctx.fillStyle = "#040812"; ctx.fillRect(0, 0, W, H);
+
+          const pad = { l: 48, r: 16, t: 38, b: 36 };
+          const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+          const allVals = seriesList.flatMap(s => s.values.filter(v => v != null));
+          const yMax = isPct ? 100 : Math.max(1.0, Math.ceil(Math.max(...allVals, 1) * 1.2 * 10) / 10);
+
+          // Legend
+          let lx = pad.l;
+          ctx.font = "700 11px -apple-system, sans-serif";
+          seriesList.forEach(s => {
+            ctx.fillStyle = s.color; ctx.fillRect(lx, 12, 11, 8);
+            ctx.fillStyle = "#e2e8f0"; ctx.fillText(s.name, lx + 15, 20);
+            lx += ctx.measureText(s.name).width + 28;
+          });
+
+          // Grid
+          ctx.font = "10.5px ui-monospace, monospace";
+          for (let i = 0; i <= 4; i++) {
+            const v = (yMax * i) / 4;
+            const y = pad.t + ch - (ch * i) / 4;
+            ctx.strokeStyle = "rgba(148,163,184,0.14)";
+            ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+            ctx.fillStyle = "#64748b";
+            ctx.fillText(isPct ? v.toFixed(0) + "%" : v.toFixed(1), 6, y + 4);
+          }
+
+          const gW = cw / Math.max(1, categories.length);
+          const barW = Math.min(34, (gW - 18) / Math.max(1, seriesList.length));
+          categories.forEach((cat, ci) => {
+            const totalW = barW * seriesList.length + (seriesList.length - 1) * 4;
+            const gx = pad.l + ci * gW + (gW - totalW) / 2;
+            seriesList.forEach((s, si) => {
+              const v = s.values[ci];
+              if (v == null) return;
+              const bh = Math.max(2, (v / yMax) * ch);
+              const bx = gx + si * (barW + 4);
+              const by = pad.t + ch - bh;
+              ctx.fillStyle = s.color;
+              ctx.fillRect(bx, by, barW, bh);
+              ctx.fillStyle = "#f8fafc";
+              ctx.font = "700 10px ui-monospace, monospace";
+              ctx.textAlign = "center";
+              ctx.fillText(isPct ? v.toFixed(1) + "%" : v.toFixed(2), bx + barW / 2, by - 5);
+            });
+            ctx.fillStyle = "#cbd5e1";
+            ctx.font = "700 11px -apple-system, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(cat, pad.l + ci * gW + gW / 2, H - 12);
+          });
+          ctx.textAlign = "left";
+        }
+
+        let phaseMetric = "masked_bc_loss";
+        let breakMode = "race";
+
+        function renderPhaseChart() {
+          const isPct = phaseMetric === "action_top1";
+          const cats = ["前期 (0–4m)", "中期 (4–9m)", "后期 (9m+)"];
+          const keys = ["early", "mid", "late"];
+          const series = results.map((r, i) => ({
+            name: r.label,
+            color: colorFor(r.label, i),
+            values: keys.map(k => {
+              const o = (r.by_game_phase || {})[k];
+              if (!o || !o.frames) return null;
+              return isPct ? o.action_top1 * 100 : o.masked_bc_loss;
+            })
+          }));
+          drawGroupedBar(btPhaseCanvas, cats, series, phaseMetric, isPct);
+          const noteEl = document.getElementById("btPhaseNote");
+          if (noteEl && v3Obj && v4Obj && v3Obj.by_game_phase && v4Obj.by_game_phase) {
+            const l3 = v3Obj.by_game_phase.late && v3Obj.by_game_phase.late.masked_bc_loss;
+            const l4 = v4Obj.by_game_phase.late && v4Obj.by_game_phase.late.masked_bc_loss;
+            if (l3 != null && l4 != null) {
+              const diff = l4 - l3;
+              noteEl.innerHTML = `📌 <b>后期多线团战（9m+）关键观察</b>：<code>${v4Obj.label}</code> Masked BC = <b>${l4.toFixed(3)}</b> vs <code>${v3Obj.label}</code> = <b>${l3.toFixed(3)}</b>（差值 <b style="color:${diff<=0?"#4ade80":"#fca5a5"}">${diff<=0?"":"+"}${diff.toFixed(3)}</b>）——越到后期兵种组合越复杂，数据多样性 + Dropout 正则化的差距越明显。`;
+            }
+          }
+        }
+
+        function renderBreakChart() {
+          const noteEl = document.getElementById("btBreakNote");
+          if (breakMode === "race") {
+            const cats = ["🟣 Zerg", "🔵 Terran", "🟡 Protoss"];
+            const keys = ["zerg", "terran", "protoss"];
+            const series = results.map((r, i) => ({
+              name: r.label,
+              color: colorFor(r.label, i),
+              values: keys.map(k => (r.per_race && r.per_race[k] && r.per_race[k].masked_bc_loss != null) ? r.per_race[k].masked_bc_loss : null)
+            }));
+            drawGroupedBar(btBreakCanvas, cats, series, "Masked BC", false);
+            if (noteEl) noteEl.innerHTML = "📌 <b>三族难度拆解</b>：虫族（多线注卵+海量狗毒爆编队指针）通常是三族中 Loss 最高项，也是检验模型泛化能力的核心试金石。";
+          } else {
+            const keys = ["action_type", "selected_units", "target_xy", "target_unit", "delay", "queued"];
+            const cats = ["动作类型", "选兵指针", "目标坐标", "目标单位", "延迟", "队列"];
+            const series = results.map((r, i) => ({
+              name: r.label,
+              color: colorFor(r.label, i),
+              values: keys.map(k => (r.per_head_nll && r.per_head_nll[k] != null) ? r.per_head_nll[k] : null)
+            }));
+            drawGroupedBar(btBreakCanvas, cats, series, "Head NLL", false);
+            if (noteEl) noteEl.innerHTML = "📌 <b>6 动作头拆解</b>：重点盯 <code>selected_units</code>（选兵指针）与 <code>target_xy</code>（空间落点）——这两项直接决定团战拉扯精度！";
+          }
+        }
+
+        document.querySelectorAll("#btPhaseMetricTabs .tab-btn").forEach(b => {
+          b.onclick = () => {
+            document.querySelectorAll("#btPhaseMetricTabs .tab-btn").forEach(x => x.classList.remove("active"));
+            b.classList.add("active"); phaseMetric = b.dataset.pm; renderPhaseChart();
+          };
+        });
+        document.querySelectorAll("#btBreakTabs .tab-btn").forEach(b => {
+          b.onclick = () => {
+            document.querySelectorAll("#btBreakTabs .tab-btn").forEach(x => x.classList.remove("active"));
+            b.classList.add("active"); breakMode = b.dataset.bm; renderBreakChart();
+          };
+        });
+
+        // 4. Interactive 2D Tactical Battlefield Case-Study Arena
+        let activeCaseIdx = 0;
+        let mapZoom = 1.0, mapPanX = 0.0, mapPanY = 0.0;
+        let draggingMap = false, dragStartX = 0, dragStartY = 0;
+
+        function buildCaseTabs() {
+          btCaseTabs.innerHTML = cases.map((cs, i) =>
+            `<button class="tab-btn ${i === activeCaseIdx ? "active" : ""}" data-ci="${i}" style="padding:5px 11px;font-size:12px">${cs.title}</button>`
+          ).join("");
+          btCaseTabs.querySelectorAll(".tab-btn").forEach(b => {
+            b.onclick = () => {
+              activeCaseIdx = Number(b.dataset.ci);
+              mapZoom = 1.0; mapPanX = 0; mapPanY = 0;
+              buildCaseTabs();
+              renderActiveCase();
+            };
+          });
+        }
+
+        function _centroid(coords) {
+          if (!coords || !coords.length) return null;
+          let sx = 0, sy = 0;
+          coords.forEach(([x, y]) => { sx += x; sy += y; });
+          return [sx / coords.length, sy / coords.length];
+        }
+
+        function _drawArrow(ctx, x1, y1, x2, y2, color, width, dashed) {
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.fillStyle = color;
+          ctx.lineWidth = width;
+          if (dashed) ctx.setLineDash([7, 5]);
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          ctx.setLineDash([]);
+          const ang = Math.atan2(y2 - y1, x2 - x1);
+          const head = 10;
+          ctx.beginPath();
+          ctx.moveTo(x2, y2);
+          ctx.lineTo(x2 - head * Math.cos(ang - 0.42), y2 - head * Math.sin(ang - 0.42));
+          ctx.lineTo(x2 - head * Math.cos(ang + 0.42), y2 - head * Math.sin(ang + 0.42));
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function renderBattleMap() {
+          const cs = cases[activeCaseIdx];
+          if (!cs) return;
+          const ctx = btMapCanvas.getContext("2d");
+          const dpr = window.devicePixelRatio || 1;
+          const rect = btMapCanvas.getBoundingClientRect();
+          const W = Math.max(340, rect.width || 560), H = 500;
+          btMapCanvas.width = W * dpr; btMapCanvas.height = H * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, W, H);
+          ctx.fillStyle = "#030712"; ctx.fillRect(0, 0, W, H);
+
+          const zBadge = document.getElementById("btMapZoomBadge");
+          if (zBadge) zBadge.textContent = mapZoom.toFixed(1) + "×";
+
+          const pad = 28;
+          const side = Math.min(W - pad * 2, H - pad * 2);
+          const ox = (W - side) / 2, oy = (H - side) / 2;
+          const toPx = (nx, ny) => [
+            ox + side / 2 + ((nx - 0.5) * side * mapZoom) + mapPanX,
+            oy + side / 2 + ((ny - 0.5) * side * mapZoom) + mapPanY
+          ];
+
+          ctx.save();
+          ctx.beginPath(); ctx.rect(8, 8, W - 16, H - 16); ctx.clip();
+
+          // Map grid (16x16 coarse ViT patches!)
+          const [gx0, gy0] = toPx(0, 0), [gx1, gy1] = toPx(1, 1);
+          ctx.fillStyle = "rgba(15,23,42,0.75)";
+          ctx.fillRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
+          ctx.strokeStyle = "rgba(56,189,248,0.1)";
+          ctx.lineWidth = 1;
+          for (let g = 0; g <= 16; g++) {
+            const f = g / 16;
+            const [lx0, ly0] = toPx(f, 0), [lx1, ly1] = toPx(f, 1);
+            ctx.beginPath(); ctx.moveTo(lx0, ly0); ctx.lineTo(lx1, ly1); ctx.stroke();
+            const [hx0, hy0] = toPx(0, f), [hx1, hy1] = toPx(1, f);
+            ctx.beginPath(); ctx.moveTo(hx0, hy0); ctx.lineTo(hx1, hy1); ctx.stroke();
+          }
+          ctx.strokeStyle = "rgba(56,189,248,0.4)";
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
+
+          const bf = cs.battlefield || {};
+          // Neutral minerals / vespene
+          (bf.neutral || []).forEach(([x, y]) => {
+            const [px, py] = toPx(x, y);
+            ctx.fillStyle = "rgba(34,211,238,0.65)";
+            ctx.fillRect(px - 3, py - 3, 6, 6);
+          });
+          // Enemy units (red diamonds)
+          (bf.enemy || []).forEach(([x, y, hp, fly]) => {
+            const [px, py] = toPx(x, y);
+            const r = Math.max(4, 4.5 * Math.sqrt(mapZoom));
+            ctx.fillStyle = fly ? "#fb7185" : "#ef4444";
+            ctx.beginPath();
+            ctx.moveTo(px, py - r); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r, py);
+            ctx.closePath(); ctx.fill();
+            if (hp < 0.99) {
+              ctx.strokeStyle = hp > 0.5 ? "#fbbf24" : "#fca5a5";
+              ctx.lineWidth = 1.3; ctx.stroke();
+            }
+          });
+          // Own units (emerald/sky circles, triangle if flying)
+          (bf.own || []).forEach(([x, y, hp, fly, sel]) => {
+            const [px, py] = toPx(x, y);
+            const r = Math.max(4, 4.5 * Math.sqrt(mapZoom));
+            ctx.fillStyle = sel ? "#38bdf8" : "#10b981";
+            if (fly) {
+              ctx.beginPath(); ctx.moveTo(px, py - r - 1); ctx.lineTo(px + r, py + r); ctx.lineTo(px - r, py + r); ctx.closePath(); ctx.fill();
+            } else {
+              ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.strokeStyle = hp > 0.65 ? "rgba(134,239,172,0.8)" : (hp > 0.35 ? "#fbbf24" : "#ef4444");
+            ctx.lineWidth = 1.4; ctx.stroke();
+          });
+
+          const showGT = document.getElementById("btShowGT")?.checked ?? true;
+          const showV4 = document.getElementById("btShowV4")?.checked ?? true;
+          const showV3 = document.getElementById("btShowV3")?.checked ?? true;
+          const gt = cs.ground_truth || {};
+          const preds = cs.predictions || {};
+          const v4Key = Object.keys(preds).find(k => k.includes("v4_best")) || Object.keys(preds)[1] || Object.keys(preds)[0];
+          const v3Key = Object.keys(preds).find(k => k.includes("v3")) || Object.keys(preds)[0];
+
+          function drawIntentOverlay(selCoords, targetXY, color, labelTxt, dashed, ringR) {
+            if (selCoords && selCoords.length) {
+              ctx.strokeStyle = color; ctx.lineWidth = 2.0;
+              selCoords.forEach(([sx, sy]) => {
+                const [px, py] = toPx(sx, sy);
+                ctx.beginPath(); ctx.arc(px, py, ringR, 0, Math.PI * 2); ctx.stroke();
+              });
+            }
+            if (targetXY) {
+              const [tx, ty] = toPx(targetXY[0], targetXY[1]);
+              const c = _centroid(selCoords);
+              if (c) {
+                const [cx, cy] = toPx(c[0], c[1]);
+                _drawArrow(ctx, cx, cy, tx, ty, color, dashed ? 2.2 : 3.0, dashed);
+              }
+              ctx.strokeStyle = color; ctx.lineWidth = 2.4;
+              ctx.beginPath(); ctx.arc(tx, ty, 8, 0, Math.PI * 2); ctx.stroke();
+              ctx.fillStyle = color;
+              ctx.beginPath(); ctx.arc(tx, ty, 3, 0, Math.PI * 2); ctx.fill();
+              ctx.font = "800 11px -apple-system, sans-serif";
+              ctx.fillText(labelTxt, tx + 11, ty + 4);
+            }
+          }
+
+          if (showV3 && v3Key && preds[v3Key]) {
+            const p3 = preds[v3Key];
+            drawIntentOverlay(p3.pred_selected_coords, p3.pred_target_xy, "#f87171", `v3 (#${p3.pred_action_id})`, true, 8);
+          }
+          if (showV4 && v4Key && preds[v4Key]) {
+            const p4 = preds[v4Key];
+            drawIntentOverlay(p4.pred_selected_coords, p4.pred_target_xy, "#22c55e", `v4 (#${p4.pred_action_id})`, false, 10);
+          }
+          if (showGT) {
+            drawIntentOverlay(gt.selected_coords, gt.target_xy, "#fbbf24", `人类真值 (#${gt.action_id})`, false, 12);
+          }
+          ctx.restore();
+
+          // Top floating HUD pill
+          const h = cs.hud || {};
+          btMapHud.innerHTML = `
+            <span style="padding:4px 9px;border-radius:8px;background:rgba(2,6,23,0.85);border:1px solid rgba(56,189,248,0.4);color:#e2e8f0">
+              ⏱ <b>${h.clock || "--:--"}</b> (${h.phase || ""}) · <b>${h.matchup || ""}</b>
+            </span>
+            <span style="padding:4px 9px;border-radius:8px;background:rgba(2,6,23,0.85);border:1px solid rgba(148,163,184,0.3);color:#cbd5e1">
+              💎 ${h.minerals ?? 0} · 🧪 ${h.vespene ?? 0} · 👥 ${h.food_used ?? 0}/${h.food_cap ?? 0} · ⚔️ 敌${h.n_enemy ?? 0}/我${h.n_own ?? 0}
+            </span>
+          `;
+        }
+
+        function renderAutopsyPanel() {
+          const cs = cases[activeCaseIdx];
+          if (!cs) return;
+          const gt = cs.ground_truth || {};
+          const preds = cs.predictions || {};
+          const v3Key = Object.keys(preds).find(k => k.includes("v3")) || Object.keys(preds)[0];
+          const v4Key = Object.keys(preds).find(k => k.includes("v4_best")) || Object.keys(preds)[1] || Object.keys(preds)[0];
+          const p3 = preds[v3Key];
+          const p4 = preds[v4Key];
+
+          const renderModelBox = (title, col, p) => {
+            if (!p) return "";
+            const top3Html = (p.top3 || []).map(t => {
+              const hit = t.action_id === gt.action_id;
+              return `<div style="margin-bottom:5px">
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:2px">
+                  <span style="color:${hit ? "#fde68a" : "#cbd5e1"}">${hit ? "★ " : ""}${t.category}</span>
+                  <b style="font-family:ui-monospace,monospace">${(t.prob * 100).toFixed(1)}%</b>
+                </div>
+                <div style="height:6px;border-radius:999px;background:rgba(148,163,184,0.16);overflow:hidden">
+                  <div style="height:100%;width:${Math.min(100, t.prob * 100)}%;background:${hit ? "#fbbf24" : col}"></div>
+                </div>
+              </div>`;
+            }).join("");
+            const moeStr = (p.moe_top2 || []).map(([e, w]) => `E${e}(${Math.round(w*100)}%)`).join(" + ") || "—";
+            return `<div style="padding:12px 14px;border-radius:11px;border:1px solid ${col}55;background:rgba(15,23,42,0.72)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <b style="color:${col};font-size:13.5px">${title}</b>
+                <span class="placeholder-tag ${p.top1_hit ? "real" : ""}" style="${p.top1_hit ? "" : "background:rgba(239,68,68,0.16);border-color:rgba(239,68,68,0.45);color:#fca5a5"}">${p.top1_hit ? "✓ 命中人类 Top-1" : "✗ 未中 Top-1"}</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;font-size:11.5px;font-family:ui-monospace,monospace">
+                <div style="padding:5px 7px;border-radius:7px;background:rgba(2,6,23,0.65)">BC Loss<br><b style="font-size:13px;color:#f8fafc">${p.masked_bc_loss.toFixed(3)}</b></div>
+                <div style="padding:5px 7px;border-radius:7px;background:rgba(2,6,23,0.65)">选兵 IoU<br><b style="font-size:13px;color:#7dd3fc">${(p.sel_iou * 100).toFixed(0)}%</b></div>
+                <div style="padding:5px 7px;border-radius:7px;background:rgba(2,6,23,0.65)">落点误差<br><b style="font-size:13px;color:#fde68a">${(p.xy_error_norm * 100).toFixed(1)}%</b></div>
+              </div>
+              ${top3Html}
+              <div style="font-size:11px;color:var(--text-dim);margin-top:6px;font-family:ui-monospace,monospace">
+                真值概率 P(GT)=<b>${(p.gt_prob*100).toFixed(1)}%</b> · 熵=${p.policy_entropy.toFixed(2)} · MoE激活: <b>${moeStr}</b>
+              </div>
+            </div>`;
+          };
+
+          let verdict = "";
+          if (p3 && p4 && p3 !== p4) {
+            const dBC = p3.masked_bc_loss - p4.masked_bc_loss;
+            if (dBC > 0.3) {
+              verdict = `🟢 <b>v4 明显占优（BC Loss 低 ${dBC.toFixed(2)}）</b>：在这一未见实战瞬间，v4 选兵 IoU = <b>${(p4.sel_iou*100).toFixed(0)}%</b>（v3 仅 ${(p3.sel_iou*100).toFixed(0)}%）、空间落点误差 <b>${(p4.xy_error_norm*100).toFixed(1)}%</b>（v3 偏离 ${(p3.xy_error_norm*100).toFixed(1)}%），说明 4× 数据多样性 + Dropout 有效泛化到了新战局。`;
+            } else if (dBC < -0.3) {
+              verdict = `🔴 <b>诚实对照 · 本帧 v3 更准（领先 ${(-dBC).toFixed(2)}）</b>：v3 对该类常规模板动作给出更尖锐的概率分布；这类反向案例说明 12k 盘 + Dropout 在部分高频固定流程上置信度更保守，需要观察全局平均表现。`;
+            } else {
+              verdict = `🧩 <b>双方胶着 / 高熵混战区</b>：两模型 BC Loss 相差仅 ${Math.abs(dBC).toFixed(2)}——面对人类本身就存在多解的复杂团战决策，纯模仿学习（SL）已触及天花板，必须靠 <b>Phase 2 RL 胜负奖励自博弈</b> 选出最优解！`;
+            }
+          }
+
+          btAutopsyPanel.innerHTML = `
+            <div style="padding:11px 14px;border-radius:11px;border:1px solid rgba(251,191,36,0.45);background:rgba(251,191,36,0.08);font-size:12.5px">
+              <b style="color:#fde68a">🟡 人类选手真实指令（Ground Truth）</b><br>
+              <span style="color:#f8fafc;font-weight:700">${gt.action_category}</span> · 选中单位数: <b>${(gt.selected_coords || []).length}</b> · 目标落点: <code>(${gt.target_xy ? gt.target_xy[0].toFixed(2) : "-"}, ${gt.target_xy ? gt.target_xy[1].toFixed(2) : "-"})</code>
+            </div>
+            ${renderModelBox(`🟢 ${v4Key}（12k + 正则）`, "#22c55e", p4)}
+            ${p3 && p3 !== p4 ? renderModelBox(`🔴 ${v3Key}（3k 基线）`, "#f87171", p3) : ""}
+            ${verdict ? `<div class="dd-callout" style="margin:0;font-size:12.5px;line-height:1.6">${verdict}</div>` : ""}
+          `;
+        }
+
+        function renderActiveCase() {
+          renderBattleMap();
+          renderAutopsyPanel();
+        }
+
+        // Map Zoom / Pan / Checkboxes
+        btMapCanvas.addEventListener("wheel", e => {
+          e.preventDefault();
+          mapZoom = Math.max(0.8, Math.min(4.5, mapZoom * (e.deltaY > 0 ? 0.88 : 1.14)));
+          renderBattleMap();
+        }, { passive: false });
+        btMapCanvas.addEventListener("mousedown", e => {
+          draggingMap = true; dragStartX = e.clientX - mapPanX; dragStartY = e.clientY - mapPanY;
+          btMapCanvas.style.cursor = "grabbing";
+        });
+        window.addEventListener("mousemove", e => {
+          if (!draggingMap) return;
+          mapPanX = e.clientX - dragStartX; mapPanY = e.clientY - dragStartY;
+          renderBattleMap();
+        });
+        window.addEventListener("mouseup", () => { draggingMap = false; btMapCanvas.style.cursor = "grab"; });
+        btMapCanvas.addEventListener("dblclick", () => { mapZoom = 1.0; mapPanX = 0; mapPanY = 0; renderBattleMap(); });
+        ["btShowGT", "btShowV4", "btShowV3"].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.onchange = renderBattleMap;
+        });
+        const zIn = document.getElementById("btMapZoomIn");
+        const zOut = document.getElementById("btMapZoomOut");
+        const zRst = document.getElementById("btMapReset");
+        if (zIn) zIn.onclick = () => { mapZoom = Math.min(4.5, mapZoom * 1.25); renderBattleMap(); };
+        if (zOut) zOut.onclick = () => { mapZoom = Math.max(0.8, mapZoom * 0.8); renderBattleMap(); };
+        if (zRst) zRst.onclick = () => { mapZoom = 1.0; mapPanX = 0; mapPanY = 0; renderBattleMap(); };
+
+        renderPhaseChart();
+        renderBreakChart();
+        buildCaseTabs();
+        renderActiveCase();
+        window.addEventListener("resize", () => { renderPhaseChart(); renderBreakChart(); renderBattleMap(); });
+      })();
+
       // Copy buttons
       document.querySelectorAll(".copy-btn").forEach(btn => {
         btn.onclick = () => {
@@ -8228,6 +8871,7 @@ actions:
         ["data-compute", "05", "一键数据 & 算力计算", false],
         ["curves", "06", "观测曲线 & 胜率矩阵", false],
         ["sl-experiments", "06B", "SL 实验全记录 (v1→v4)", false],
+        ["blind-test", "06C", "盲测对决与战场解剖", false],
         ["battle-arena", "07", "对战剧场 & League 图", false],
         ["lark-ops", "08", "飞书监控 & 一键开跑", false]
       ];

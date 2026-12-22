@@ -482,6 +482,33 @@ def _load_arena_leaderboard() -> dict[str, Any]:
     }
 
 
+def _load_blind_test() -> dict[str, Any]:
+    """Loads real zero-leakage blind test results (results/blind_test_v3_vs_v4.json) if available."""
+    path = RESULTS_DIR / "blind_test_v3_vs_v4.json"
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("results"):
+                data["is_placeholder"] = False
+                return data
+        except Exception:
+            pass
+    return {
+        "is_placeholder": True,
+        "generated_at": None,
+        "note": "运行 `bash scripts/launch_8xh100.sh blindtest` 后自动生成 results/blind_test_v3_vs_v4.json，并执行 `python3 scripts/build_report.py` 即可替换为 100% 实测盲测数据与真实未见对局战场切片。",
+        "dataset": {
+            "shard_dir": "/dev/shm/sc_rl_blind_test_shards",
+            "total_episodes": 1200,
+            "total_steps": 1650000,
+            "race_totals": {"zerg": 410, "terran": 430, "protoss": 360},
+        },
+        "winner": "pending",
+        "results": [],
+        "battle_cases": [],
+    }
+
+
 def build_report() -> None:
     real_runs = _load_real_runs()
     video_slots = _load_video_slots()
@@ -489,6 +516,7 @@ def build_report() -> None:
     arena_matches = _load_arena_matches()
     arena_leaderboard = _load_arena_leaderboard()
     dataset_profile = _load_dataset_profile()
+    blind_test = _load_blind_test()
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
@@ -515,6 +543,7 @@ def build_report() -> None:
             "h100_sl_moe_entropy_norm": 0.99,
         },
         "dataset_profile": dataset_profile,
+        "blind_test": blind_test,
         "real_runs": real_runs,
         "video_slots": video_slots,
         "league_graph": league_graph,

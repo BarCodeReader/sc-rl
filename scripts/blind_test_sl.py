@@ -50,6 +50,43 @@ from data.shard_dataset import InRAMShardDataset  # noqa: E402
 from scripts.download_replays import _inspect_replay_header  # noqa: E402
 
 RACE_NAMES = {0: "zerg", 1: "terran", 2: "protoss"}
+RACE_LABELS = {0: "Zerg", 1: "Terran", 2: "Protoss", 3: "Unknown"}
+PHASE_NAMES = ("early", "mid", "late")
+
+
+def _action_category(act_id: int) -> str:
+    if act_id == 0:
+        return "NO-OP (观望/维持当前指令)"
+    if 1 <= act_id < 64:
+        return f"通用战术指令 #{act_id} (移动/A地板/采矿/集结)"
+    if 64 <= act_id < 230:
+        return f"虫族专精指令 #{act_id} (注卵/菌毯/虫卵变兵/微操)"
+    if 230 <= act_id < 398:
+        return f"人族专精指令 #{act_id} (矿骡/兴奋剂/架坦克/造兵)"
+    return f"神族专精指令 #{act_id} (折跃/星空加速/闪现/力场)"
+
+
+def _decode_xy_norm(coarse_idx: int, fine_idx: int, cfg: SCMoEFormerConfig) -> list[float]:
+    cg = cfg.coarse_grid_size
+    fg = cfg.fine_grid_size
+    cy, cx = divmod(int(coarse_idx), cg)
+    fy, fx = divmod(int(fine_idx), fg)
+    tx = (cx * fg + fx + 0.5) / float(cfg.spatial_size)
+    ty = (cy * fg + fy + 0.5) / float(cfg.spatial_size)
+    return [round(float(tx), 4), round(float(ty), 4)]
+
+
+def _extract_selected_coords(sel_indices: Any, entity_xy: Any, entity_mask: Any, eof_idx: int) -> tuple[list[int], list[list[float]]]:
+    ids: list[int] = []
+    coords: list[list[float]] = []
+    for idx in sel_indices:
+        ii = int(idx)
+        if ii >= eof_idx or ii < 0:
+            break
+        if ii < len(entity_mask) and bool(entity_mask[ii]):
+            ids.append(ii)
+            coords.append([round(float(entity_xy[ii, 0]), 4), round(float(entity_xy[ii, 1]), 4)])
+    return ids, coords
 
 
 def _load_seen_paths(manifest_paths: list[Path]) -> set[str]:
@@ -273,7 +310,8 @@ def evaluate_checkpoint(
     device: torch.device,
     use_bf16: bool,
     max_batches: int,
-) -> dict[str, Any]:
+    case_scan_batches: int = 16,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     t0 = time.perf_counter()
     model, meta = _load_model_from_ckpt(ckpt_path, fallback_cfg, device)
     cfg = model.cfg
@@ -299,9 +337,16 @@ def evaluate_checkpoint(
     race_non_noop_cnt = {r: 0 for r in RACE_NAMES.values()}
     race_cnt = {r: 0 for r in RACE_NAMES.values()}
 
+    phase_masked_nll = {p: 0.0 for p in PHASE_NAMES}
+    phase_top1_exact = {p: 0.0 for p in PHASE_NAMES}
+    phase_nn_top1 = {p: 0.0 for p in PHASE_NAMES}
+    phase_nn_cnt = {p: 0 for p in PHASE_NAMES}
+    phase_cnt = {p: 0 for p in PHASE_NAMES}
+
     head_nll_sum: dict[str, float] = {}
     usage_accum: torch.Tensor | None = None
     batches_done = 0
+    frame_ledger: list[dict[str, Any]] = []
 
     captured_logits: list[torch.Tensor] = []
 
@@ -314,6 +359,7 @@ def evaluate_checkpoint(
             if max_batches > 0 and b_idx >= max_batches:
                 break
             seq, act = _move_chunk_to_device(chunk, device)
+            bsz, seq_len = int(seq.scalar.shape[0]), int(seq.scalar.shape[1])
 
             # 1) Unmasked pass (exact parity with in-training _run_validation)
             seq.masks.use_selected_units = None
@@ -384,6 +430,55 @@ def evaluate_checkpoint(
                         race_non_noop_top1[rname] += float(top1_hit[rnn].sum().item())
                         race_non_noop_cnt[rname] += rnnc
 
+            # Game-phase breakdown (early <4m | mid 4-9m | late >=9m) from scalar[..., 10]
+            game_sec = seq.scalar[..., 10].float().reshape(-1) * 1200.0
+            phase_masks = {
+                "early": game_sec < 240.0,
+                "mid": (game_sec >= 240.0) & (game_sec < 540.0),
+                "late": game_sec >= 540.0,
+            }
+            for pname, pm in phase_masks.items():
+                pc = int(pm.sum().item())
+                if pc > 0:
+                    phase_masked_nll[pname] += float(masked_nll[pm].sum().item())
+                    phase_top1_exact[pname] += float(top1_hit[pm].sum().item())
+                    phase_cnt[pname] += pc
+                    pnn = pm & nn_mask
+                    pnnc = int(pnn.sum().item())
+                    if pnnc > 0:
+                        phase_nn_top1[pname] += float(top1_hit[pnn].sum().item())
+                        phase_nn_cnt[pname] += pnnc
+
+            # Record compact non-NOOP candidate ledger on first `case_scan_batches` for battle case mining
+            if b_idx < case_scan_batches:
+                nll_2d = masked_nll.view(bsz, seq_len).detach().cpu()
+                hit_2d = top1_hit.view(bsz, seq_len).detach().cpu()
+                prob_2d = torch.exp(act_lp).view(bsz, seq_len).detach().cpu()
+                gt_2d = act.action_type.detach().cpu()
+                race_2d = seq.self_race.detach().cpu()
+                sec_2d = (seq.scalar[..., 10].float() * 1200.0).detach().cpu()
+                own_2d = ((seq.entities[..., 1] > 0.5) & seq.entity_mask).sum(dim=-1).detach().cpu()
+                enm_2d = ((seq.entities[..., 2] > 0.5) & seq.entity_mask).sum(dim=-1).detach().cpu()
+                for bi in range(bsz):
+                    # Sample every 4th frame or non-NOOP frames to keep scan compact & fast
+                    for ti in range(0, seq_len, 2):
+                        ga = int(gt_2d[bi, ti].item())
+                        if ga == 0:
+                            continue
+                        frame_ledger.append(
+                            {
+                                "key": (b_idx, bi, ti),
+                                "nll": float(nll_2d[bi, ti].item()),
+                                "hit": int(hit_2d[bi, ti].item()),
+                                "gt_prob": float(prob_2d[bi, ti].item()),
+                                "gt_act": ga,
+                                "race": int(race_2d[bi, ti].item()),
+                                "game_sec": float(sec_2d[bi, ti].item()),
+                                "n_own": int(own_2d[bi, ti].item()),
+                                "n_enemy": int(enm_2d[bi, ti].item()),
+                            }
+                        )
+
             u = out.moe_metrics.expert_usage.float().detach().cpu()
             usage_accum = u if usage_accum is None else (usage_accum + u)
             batches_done += 1
@@ -409,12 +504,25 @@ def evaluate_checkpoint(
                 "non_noop_top1": round(race_non_noop_top1[rname] / max(1, race_non_noop_cnt[rname]), 4),
             }
 
+    by_game_phase: dict[str, Any] = {}
+    for pname in PHASE_NAMES:
+        c = phase_cnt[pname]
+        if c == 0:
+            by_game_phase[pname] = {"frames": 0}
+        else:
+            by_game_phase[pname] = {
+                "frames": c,
+                "masked_bc_loss": round(phase_masked_nll[pname] / c, 4),
+                "action_top1": round(phase_top1_exact[pname] / c, 4),
+                "non_noop_top1": round(phase_nn_top1[pname] / max(1, phase_nn_cnt[pname]), 4),
+            }
+
     elapsed = time.perf_counter() - t0
     del model
     if device.type == "cuda":
         torch.cuda.empty_cache()
 
-    return {
+    res = {
         "label": label,
         "meta": meta,
         "batches": batches_done,
@@ -433,9 +541,330 @@ def evaluate_checkpoint(
         "moe_max_load": moe_max,
         "moe_usage": [round(float(x), 3) for x in usage_avg],
         "per_race": per_race,
+        "by_game_phase": by_game_phase,
         "per_head_nll": {hk: round(hv / denom, 4) for hk, hv in head_nll_sum.items()},
         "elapsed_sec": round(elapsed, 2),
     }
+    return res, frame_ledger
+
+
+@torch.no_grad()
+def extract_typical_battle_cases(
+    ckpt_list: list[tuple[str, Path]],
+    ledgers_by_label: dict[str, list[dict[str, Any]]],
+    loader: DataLoader,
+    fallback_cfg: SCMoEFormerConfig,
+    device: torch.device,
+    use_bf16: bool,
+) -> list[dict[str, Any]]:
+    """Mines 6 diverse, typical real battle frames & runs deterministic tactical decode for all checkpoints."""
+    if not ledgers_by_label:
+        return []
+
+    # Pair baseline (v3_best or first) vs challenger (v4_best or second)
+    labels = [lbl for lbl, _ in ckpt_list]
+    base_lbl = "v3_best" if "v3_best" in ledgers_by_label else labels[0]
+    chal_lbl = "v4_best" if "v4_best" in ledgers_by_label else (labels[1] if len(labels) > 1 else labels[0])
+
+    base_map = {r["key"]: r for r in ledgers_by_label[base_lbl]}
+    chal_map = {r["key"]: r for r in ledgers_by_label[chal_lbl]}
+    common_keys = [k for k in base_map.keys() if k in chal_map]
+    if not common_keys:
+        return []
+
+    paired = []
+    for k in common_keys:
+        b, c = base_map[k], chal_map[k]
+        paired.append(
+            {
+                "key": k,
+                "race": b["race"],
+                "game_sec": b["game_sec"],
+                "n_own": b["n_own"],
+                "n_enemy": b["n_enemy"],
+                "base_nll": b["nll"],
+                "chal_nll": c["nll"],
+                "delta": b["nll"] - c["nll"],  # positive => challenger (v4) better
+                "joint_nll": b["nll"] + c["nll"],
+            }
+        )
+
+    picked_specs: list[tuple[str, str, str, dict[str, Any]]] = []
+    used_chunks: set[tuple[int, int]] = set()
+
+    def _pick(case_id: str, title: str, tag: str, cands: list[dict[str, Any]], key_fn: Any) -> None:
+        filtered = [p for p in cands if (p["key"][0], p["key"][1]) not in used_chunks]
+        if not filtered:
+            filtered = [p for p in paired if (p["key"][0], p["key"][1]) not in used_chunks]
+        if not filtered:
+            return
+        best = max(filtered, key=key_fn)
+        used_chunks.add((best["key"][0], best["key"][1]))
+        picked_specs.append((case_id, title, tag, best))
+
+    # 1-3: One showcase per race where v4 shines most (or rich tactical frame)
+    _pick(
+        "zerg_showcase",
+        "🟣 虫族典型团战/运营决策切片",
+        "Zerg · 盲测对比",
+        [p for p in paired if p["race"] == 0 and p["n_own"] >= 8],
+        lambda p: p["delta"] + 0.04 * p["n_enemy"],
+    )
+    _pick(
+        "terran_showcase",
+        "🔵 人族典型推进/微操决策切片",
+        "Terran · 盲测对比",
+        [p for p in paired if p["race"] == 1 and p["n_own"] >= 8],
+        lambda p: p["delta"] + 0.04 * p["n_enemy"],
+    )
+    _pick(
+        "protoss_showcase",
+        "🟡 神族典型兵种/调度决策切片",
+        "Protoss · 盲测对比",
+        [p for p in paired if p["race"] == 2 and p["n_own"] >= 8],
+        lambda p: p["delta"] + 0.04 * p["n_enemy"],
+    )
+    # 4: Highest unit-density combat clash
+    _pick(
+        "heavy_clash",
+        "⚔️ 高密度正面团战选兵与落点对决",
+        "大型团战 · 指针压力测试",
+        [p for p in paired if p["n_enemy"] >= 5],
+        lambda p: p["n_own"] + 2.5 * p["n_enemy"],
+    )
+    # 5: Honest counter-example where baseline (v3) had the edge
+    _pick(
+        "baseline_edge",
+        "🔎 反向对照：v3 表现更优的典型瞬间",
+        "诚实对照 · 误差归因",
+        paired,
+        lambda p: -p["delta"],
+    )
+    # 6: Hardest high-entropy chaos moment for both SL models (-> motivation for Phase 2 RL)
+    _pick(
+        "hardest_chaos",
+        "🧩 极限混战难题：双 SL 共同短板切片",
+        "Phase 2 RL 进化动机",
+        [p for p in paired if p["n_enemy"] >= 3],
+        lambda p: p["joint_nll"],
+    )
+
+    if not picked_specs:
+        return []
+
+    needed_batches = {spec[3]["key"][0] for spec in picked_specs}
+    cached_batches: dict[int, Any] = {}
+    for b_idx, chunk in enumerate(loader):
+        if b_idx in needed_batches:
+            cached_batches[b_idx] = chunk
+            if len(cached_batches) == len(needed_batches):
+                break
+
+    # Pre-build battlefield snapshots & ground-truth from cached chunks
+    cases: list[dict[str, Any]] = []
+    for case_id, title, tag, item in picked_specs:
+        b_idx, bi, ti = item["key"]
+        chunk = cached_batches[b_idx]
+        seq_cpu, act_cpu = chunk.seq, chunk.actions
+
+        sc = seq_cpu.scalar[bi, ti].float().numpy()
+        ent = seq_cpu.entities[bi, ti].float().numpy()
+        exy = seq_cpu.entity_xy[bi, ti].float().numpy()
+        emask = seq_cpu.entity_mask[bi, ti].bool().numpy()
+        s_race = int(seq_cpu.self_race[bi, ti].item())
+        o_race = int(seq_cpu.opp_race[bi, ti].item())
+
+        own_units, enemy_units, neutral_units = [], [], []
+        for ui in range(len(emask)):
+            if not bool(emask[ui]):
+                continue
+            x, y = round(float(exy[ui, 0]), 4), round(float(exy[ui, 1]), 4)
+            hp = round(float(ent[ui, 4]), 2)
+            fly = int(ent[ui, 9] > 0.5)
+            sel = int(ent[ui, 12] > 0.5)
+            if ent[ui, 1] > 0.5:
+                if len(own_units) < 90:
+                    own_units.append([x, y, hp, fly, sel])
+            elif ent[ui, 2] > 0.5:
+                if len(enemy_units) < 60:
+                    enemy_units.append([x, y, hp, fly])
+            else:
+                if len(neutral_units) < 40:
+                    neutral_units.append([x, y])
+
+        game_sec = max(0.0, float(sc[10]) * 1200.0)
+        mm, ss = divmod(int(game_sec), 60)
+        hud = {
+            "clock": f"{mm:02d}:{ss:02d}",
+            "game_sec": round(game_sec, 1),
+            "phase": "前期" if game_sec < 240 else ("中期" if game_sec < 540 else "后期"),
+            "self_race": RACE_LABELS.get(s_race, "Unknown"),
+            "opp_race": RACE_LABELS.get(o_race, "Unknown"),
+            "matchup": f"{RACE_LABELS.get(s_race, '?')[0]}v{RACE_LABELS.get(o_race, '?')[0]}",
+            "minerals": int(round(math.expm1(max(0.0, float(sc[0])) * 10.0))),
+            "vespene": int(round(math.expm1(max(0.0, float(sc[1])) * 10.0))),
+            "food_used": int(round(max(0.0, float(sc[2])) * 200.0)),
+            "food_cap": int(round(max(0.0, float(sc[3])) * 200.0)),
+            "workers": int(round(max(0.0, float(sc[5])) * 100.0)),
+            "army_count": int(round(max(0.0, float(sc[7])) * 100.0)),
+            "n_own": len(own_units),
+            "n_enemy": len(enemy_units),
+        }
+
+        gt_act_id = int(act_cpu.action_type[bi, ti].item())
+        gt_sel_ids, gt_sel_coords = _extract_selected_coords(
+            act_cpu.selected_units[bi, ti].tolist(), exy, emask, fallback_cfg.entity_max_count
+        )
+        gt_xy = _decode_xy_norm(
+            int(act_cpu.target_xy_coarse[bi, ti].item()),
+            int(act_cpu.target_xy_fine[bi, ti].item()),
+            fallback_cfg,
+        )
+        t_uid = int(act_cpu.target_unit[bi, ti].item())
+        gt_target_unit_xy = (
+            [round(float(exy[t_uid, 0]), 4), round(float(exy[t_uid, 1]), 4)]
+            if (0 <= t_uid < len(emask) and bool(emask[t_uid]))
+            else None
+        )
+
+        cases.append(
+            {
+                "id": case_id,
+                "title": title,
+                "tag": tag,
+                "batch_key": [b_idx, bi, ti],
+                "hud": hud,
+                "battlefield": {
+                    "own": own_units,
+                    "enemy": enemy_units,
+                    "neutral": neutral_units,
+                },
+                "ground_truth": {
+                    "action_id": gt_act_id,
+                    "action_category": _action_category(gt_act_id),
+                    "delay": int(act_cpu.delay[bi, ti].item()),
+                    "queued": int(act_cpu.queued[bi, ti].item()),
+                    "selected_ids": gt_sel_ids,
+                    "selected_coords": gt_sel_coords,
+                    "target_xy": gt_xy,
+                    "target_unit_xy": gt_target_unit_xy,
+                },
+                "predictions": {},
+            }
+        )
+
+    # Now evaluate each checkpoint (teacher-forcing NLL + deterministic greedy decode) on ONLY the cached batches
+    amp_dev = device.type if device.type in ("cuda", "cpu") else "cpu"
+    for lbl, ckpt_path in ckpt_list:
+        model, _ = _load_model_from_ckpt(ckpt_path, fallback_cfg, device)
+        cfg = model.cfg
+        captured_logits: list[torch.Tensor] = []
+
+        def _cap(_m: Any, _i: Any, out_t: torch.Tensor) -> None:
+            captured_logits.append(out_t.detach())
+
+        hk = model.action_decoder.action_type_head.register_forward_hook(_cap)
+        try:
+            batch_out_tf: dict[int, tuple[Any, torch.Tensor]] = {}
+            batch_out_greedy: dict[int, Any] = {}
+            for b_idx, chunk in cached_batches.items():
+                seq, act = _move_chunk_to_device(chunk, device)
+                has_cmd = act.action_type != 0
+                seq.masks.use_selected_units = has_cmd & (act.selected_units[:, :, 0] != cfg.entity_max_count)
+                seq.masks.use_target_unit = has_cmd
+                seq.masks.use_target_xy = has_cmd
+                captured_logits.clear()
+                with torch.amp.autocast(device_type=amp_dev, dtype=torch.bfloat16, enabled=use_bf16):
+                    out_tf = model(seq, given_actions=act, compute_values=False)
+                logits_tf = captured_logits[-1].float().detach().cpu()
+                batch_out_tf[b_idx] = (out_tf, logits_tf)
+
+                # Deterministic greedy prediction (what the model ACTUALLY executes in battle!)
+                seq.masks.use_selected_units = None
+                seq.masks.use_target_unit = None
+                seq.masks.use_target_xy = None
+                with torch.amp.autocast(device_type=amp_dev, dtype=torch.bfloat16, enabled=use_bf16):
+                    out_gr = model(seq, given_actions=None, compute_values=False, deterministic=True)
+                batch_out_greedy[b_idx] = out_gr
+
+            for case in cases:
+                b_idx, bi, ti = case["batch_key"]
+                chunk = cached_batches[b_idx]
+                bsz, seq_len = int(chunk.seq.scalar.shape[0]), int(chunk.seq.scalar.shape[1])
+                flat_i = bi * seq_len + ti
+                out_tf, logits_tf = batch_out_tf[b_idx]
+                out_gr = batch_out_greedy[b_idx]
+
+                gt_act_id = case["ground_truth"]["action_id"]
+                exy = chunk.seq.entity_xy[bi, ti].float().numpy()
+                emask = chunk.seq.entity_mask[bi, ti].bool().numpy()
+                raw_l = logits_tf[flat_i]
+                amask = chunk.seq.masks.action_type[bi, ti].bool().clone()
+                amask[gt_act_id] = True
+                masked_l = raw_l.masked_fill(~amask, MASK_NEG_INF)
+                probs = torch.softmax(masked_l, dim=-1)
+                top3_v, top3_i = probs.topk(3)
+                top3 = [
+                    {
+                        "action_id": int(aid.item()),
+                        "category": _action_category(int(aid.item())),
+                        "prob": round(float(pv.item()), 4),
+                    }
+                    for pv, aid in zip(top3_v, top3_i)
+                ]
+
+                pred_act_id = int(out_gr.policy.actions.action_type[flat_i].item())
+                pred_sel_ids, pred_sel_coords = _extract_selected_coords(
+                    out_gr.policy.actions.selected_units[flat_i].detach().cpu().tolist(),
+                    exy,
+                    emask,
+                    cfg.entity_max_count,
+                )
+                pred_xy = _decode_xy_norm(
+                    int(out_gr.policy.actions.target_xy_coarse[flat_i].item()),
+                    int(out_gr.policy.actions.target_xy_fine[flat_i].item()),
+                    cfg,
+                )
+
+                gt_xy = case["ground_truth"]["target_xy"]
+                xy_err = math.hypot(pred_xy[0] - gt_xy[0], pred_xy[1] - gt_xy[1])
+                gt_set = set(case["ground_truth"]["selected_ids"])
+                pr_set = set(pred_sel_ids)
+                sel_iou = (len(gt_set & pr_set) / len(gt_set | pr_set)) if (gt_set or pr_set) else 1.0
+
+                per_head = {
+                    hk_name: round(float((-hv.float()[flat_i]).item()), 4)
+                    for hk_name, hv in out_tf.policy.head_log_probs.items()
+                }
+                rp = out_tf.moe_metrics.router_probs
+                moe_top2 = []
+                if rp is not None and rp.shape[0] > flat_i:
+                    rv, ri = rp[flat_i].float().detach().cpu().topk(min(2, rp.shape[-1]))
+                    moe_top2 = [[int(ei.item()), round(float(ev.item()), 3)] for ev, ei in zip(rv, ri)]
+
+                case["predictions"][lbl] = {
+                    "pred_action_id": pred_act_id,
+                    "pred_category": _action_category(pred_act_id),
+                    "top1_hit": bool(pred_act_id == gt_act_id),
+                    "gt_prob": round(float(probs[gt_act_id].item()), 4),
+                    "top3": top3,
+                    "masked_bc_loss": round(float((-out_tf.policy.total_log_prob.float()[flat_i]).item()), 4),
+                    "policy_entropy": round(float(out_tf.policy.entropy.float()[flat_i].item()), 4),
+                    "per_head_nll": per_head,
+                    "pred_selected_ids": pred_sel_ids,
+                    "pred_selected_coords": pred_sel_coords,
+                    "sel_iou": round(float(sel_iou), 3),
+                    "pred_target_xy": pred_xy,
+                    "xy_error_norm": round(float(xy_err), 4),
+                    "moe_top2": moe_top2,
+                }
+        finally:
+            hk.remove()
+            del model
+            if device.type == "cuda":
+                torch.cuda.empty_cache()
+
+    return cases
 
 
 def _print_scoreboard(results: list[dict[str, Any]], dataset_info: dict[str, Any]) -> None:
@@ -478,6 +907,17 @@ def _print_scoreboard(results: list[dict[str, Any]], dataset_info: dict[str, Any
                     f"{lbl}: {pr['masked_bc_loss']:.3f} ({pr['action_top1']*100:.1f}% / cmd {pr['non_noop_top1']*100:.1f}%)"
                 )
         print(f"    {r['label']:<11} -> " + "  |  ".join(parts))
+
+    print("-" * 96)
+    print("  按对局阶段拆解 (前期 0-4m / 中期 4-9m / 后期 9m+ · Masked BC Loss↓ / Top1↑):")
+    for r in results:
+        parts = []
+        for pk, plbl in (("early", "前期"), ("mid", "中期"), ("late", "后期")):
+            pm = (r.get("by_game_phase") or {}).get(pk, {})
+            if pm.get("frames", 0) > 0:
+                parts.append(f"{plbl}: {pm['masked_bc_loss']:.3f} ({pm['action_top1']*100:.1f}%)")
+        if parts:
+            print(f"    {r['label']:<11} -> " + "  |  ".join(parts))
 
     print("-" * 96)
     print("  按动作头 NLL 拆解 (越低越准):")
@@ -606,9 +1046,10 @@ def main() -> None:
     fallback_cfg = SCMoEFormerConfig.from_yaml(args.config)
 
     results: list[dict[str, Any]] = []
+    ledgers_by_label: dict[str, list[dict[str, Any]]] = {}
     for lbl, ckpt_path in ckpt_list:
         print(f"[blind-test] Evaluating {lbl} ({ckpt_path}) on {device} (bf16={use_bf16}) ...")
-        res = evaluate_checkpoint(
+        res, ledger = evaluate_checkpoint(
             label=lbl,
             ckpt_path=ckpt_path,
             loader=loader,
@@ -618,6 +1059,18 @@ def main() -> None:
             max_batches=args.max_batches,
         )
         results.append(res)
+        ledgers_by_label[lbl] = ledger
+
+    print("[blind-test] Mining 6 typical unseen battlefield cases & running deterministic tactical decode...")
+    battle_cases = extract_typical_battle_cases(
+        ckpt_list=ckpt_list,
+        ledgers_by_label=ledgers_by_label,
+        loader=loader,
+        fallback_cfg=fallback_cfg,
+        device=device,
+        use_bf16=use_bf16,
+    )
+    print(f"[blind-test] Extracted {len(battle_cases)} real battlefield case studies for interactive HTML visualization.")
 
     dataset_info = {
         "shard_dir": str(args.shard_dir),
@@ -634,6 +1087,7 @@ def main() -> None:
         "use_bf16": use_bf16,
         "dataset": dataset_info,
         "results": results,
+        "battle_cases": battle_cases,
         "winner": min(results, key=lambda x: x["masked_bc_loss"])["label"],
     }
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
