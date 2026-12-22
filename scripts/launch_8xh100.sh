@@ -211,7 +211,7 @@ case "${MODE}" in
     _print_help
     ;;
 
-  sync)
+  sync) {
     REF="${2:-main}"
     RESOLVED_SHA="${REF}"
     if [ "${REF}" = "main" ] || [ "${REF}" = "latest" ]; then
@@ -235,7 +235,8 @@ PY
     echo "${RESOLVED_SHA}" > "${ROOT_DIR}/.synced_commit"
     _track_launch "sync" "${RESOLVED_SHA}" "synced ${#SYNC_FILES[@]} files from ${REPO_SLUG}@${RESOLVED_SHA}"
     echo "✅ Synced cleanly to commit ${RESOLVED_SHA} (recorded in .synced_commit & results/launch_history.jsonl)"
-    ;;
+    exit 0
+  } ;;
 
   history)
     N_ROWS="${2:-15}"
