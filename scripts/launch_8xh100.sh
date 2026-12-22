@@ -89,6 +89,7 @@ Usage:
   bash scripts/launch_8xh100.sh status                Inspect shards, GPUs, running jobs & latest run
   bash scripts/launch_8xh100.sh stop                  Cleanly stop decode / train / SC2 worker processes
   bash scripts/launch_8xh100.sh progress [sec]        Live progress bar & ETA (optional refresh interval in sec)
+  bash scripts/launch_8xh100.sh blindtest [args...]   Zero-leakage same-exam blind test (v3 vs v4 on unseen games)
   bash scripts/launch_8xh100.sh dataset               Inspect dataset versions, composition & export to HTML
   bash scripts/launch_8xh100.sh report                Refresh web/report_data.js from results/
 
@@ -287,6 +288,17 @@ case "${MODE}" in
   progress)
     WATCH_SEC="${2:-0}"
     python3 scripts/watch_progress.py --watch "${WATCH_SEC}"
+    ;;
+
+  blindtest)
+    shift || true
+    echo "=== [blindtest] Running Zero-Leakage Same-Exam SL Blind Test (v3 vs v4) ==="
+    python3 scripts/blind_test_sl.py \
+      --skip-replays "${BLIND_SKIP_REPLAYS:-12000}" \
+      --num-replays "${BLIND_NUM_REPLAYS:-600}" \
+      --decode-workers "${DECODE_WORKERS:-128}" \
+      --max-batches "${BLIND_MAX_BATCHES:-64}" \
+      "$@"
     ;;
 
   dataset)

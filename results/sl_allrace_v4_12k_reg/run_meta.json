@@ -1,0 +1,26 @@
+{
+  "run_id": "sl_allrace_v4_12k_reg",
+  "phase": "phase1-sl",
+  "mode": "all-race",
+  "strategy_tag": "pure-transformer-dual-moe-bc-reg",
+  "dataset_summary": {
+    "total_episodes": 24000,
+    "total_steps": 33000000,
+    "total_size_mb": 225000.0,
+    "num_shards": 1500,
+    "source": "Blizzard 3.16.1 Pack 1 (12,000 games, zero-mod)"
+  },
+  "hyperparams": {
+    "batch_size_per_gpu": 16,
+    "batch_size_global": 128,
+    "unroll_length": 64,
+    "max_steps": 30000,
+    "lr": 0.0003,
+    "min_lr": 3e-05,
+    "warmup_steps": 1000,
+    "dropout": 0.1,
+    "weight_decay": 0.05,
+    "val_ratio": 0.1,
+    "eval_interval": 250
+  }
+}

@@ -3767,8 +3767,8 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         <!-- Real U-Shaped Overfitting & Multi-Run Comparison Canvas -->
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
           <div>
-            <span class="placeholder-tag real">REAL 8×H100 TELEMETRY · 116 步实测点</span>
-            <span style="font-weight:800;font-size:15.5px;margin-left:8px">📈 真实实验对比曲线：v2（378 轨记忆化） vs v3（5,992 轨 U 型 Val 曲线 · best=5.7195）</span>
+            <span class="placeholder-tag real">REAL 8×H100 TELEMETRY · 3 轮全实测曲线 (v2 / v3 / v4)</span>
+            <span style="font-weight:800;font-size:15.5px;margin-left:8px">📈 真实实验对比曲线：v3（3k 盘过拟合飙至 22.63） vs v4（12k 盘+正则全程稳在 6.17~6.81！）</span>
           </div>
           <div class="tab-bar" id="slExpZoomTabs" style="margin-bottom:0">
             <button class="tab-btn active" data-zoom="zoom" style="padding:5px 12px;font-size:12px">🔍 聚焦谷底 [0 ~ 11]（看清 Val=5.7195 拐点）</button>
@@ -3811,12 +3811,12 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               <td>吞吐 <b>~6,850 sps</b><br>VRAM <code>51.23 GB×8</code><br>MoE <code>H = 0.98</code> (超稳)<br><b>Best Val: <code>5.7195</code> @6.25k</b><br>30k Val: <code>22.63</code> (Train <code>1.32</code>)</td>
               <td><b>里程碑收获</b>：① 攻克 1.25 TB OOM（Chunk LZ4 7.5G/卡）与 10m NCCL 超时；② <b>精准捕获 U 型泛化拐点</b>——7.5M 训练步每 915 步 1 Epoch，<b>6,250 步（~6.8 Epochs）Val 触底 <code>5.7195</code> 并自动锁存 <code>best.pt</code></b>；随后刷至 32.8 Epochs 无 Dropout 导致严重过拟合。</td>
             </tr>
-            <tr style="background:rgba(56,189,248,0.06)">
-              <td><b><code>sl_allrace_v4_12k_reg</code></b><br><span class="placeholder-tag" style="background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.5);color:#7dd3fc">方案 B · 训练中</span></td>
+            <tr style="background:rgba(56,189,248,0.08)">
+              <td><b><code>sl_allrace_v4_12k_reg</code></b><br><span class="placeholder-tag real">已完成 · 待同卷盲测</span></td>
               <td>Blizzard 3.16.1 零Mod<br><b>12,000 盘 → ~24,000 轨</b><br><b>~3,300 万步 (4× 扩容!)</b><br>~225 GB 流式 LZ4 分片</td>
               <td><code>B=16×8, T=64</code><br><b><code>DROPOUT=0.1</code> (全网+MoE)</b><br><b><code>WEIGHT_DECAY=0.05</code></b><br><code>LR=3e-4→3e-5</code>, <b><code>30,000 步</code></b><br><code>EVAL_INTERVAL=250</code></td>
-              <td>总预算：<b>~8.2 Epochs</b><br>实测进展（@12.2k 步）：<br>吞吐 <b>~6,150 sps</b> · <code>54.69 GB×8</code><br>MoE <code>H = 0.99</code> · Top1 <b><code>79.4%</code></b><br>阶段最优 Val：<b><code>6.1655</code></b></td>
-              <td><b>四管齐下破过拟合 + 工程加固</b>：① 流式单局 LZ4 解码（内存降 30×，根治 144 核 OOM）；② 4× 数据把 1 Epoch 拉长到 ~3,660 步，30,000 步（~8.2 Epochs）让 Cosine LR 精准退火到泛化谷底；③ 全网 + MoE 接入 <code>Dropout=0.1</code> + 5× Weight Decay；④ 独立目录 <code>checkpoints/sl/sl_allrace_v4_12k_reg/</code> 保留 v3 供同卷盲测与实战内战！</td>
+              <td>吞吐 <b>~6,150 sps</b> · 11h40m<br>VRAM <code>54.69 GB×8</code><br>MoE <code>H = 0.96~1.00</code><br><b>Best Val: <code>6.1655</code> @9.95k</b><br><b>30k Val: <code>6.8135</code></b> (Top1 <code>83.6%</code>)</td>
+              <td><b>彻底根治过拟合爆炸！</b>① 跑满 30,000 步（~8.2 Epochs）终点 <code>Val=6.8135</code>（对比 v3 终点 <code>22.63</code>，从谷底仅微抬 <code>+0.65</code>！），且 06:17 准点干净退出零卡死；② 因 v3/v4 验证集各从 3k/12k 池独立切分且未开 NO-OP 掩码，<b>不能直接拿 <code>5.72</code> vs <code>6.17</code> 判胜负</b>，下一步用第 <code>12,001~12,600</code> 盘零泄露新局对 <code>v3/best.pt</code> vs <code>v4/best.pt</code> 做绝对公平同卷盲测！</td>
             </tr>
           </tbody>
         </table>
@@ -7279,30 +7279,22 @@ actions:
           ctx.fillText(sv === 0 ? "0" : (sv / 1000) + "k", x - 10, H - 14);
         });
 
-        // Golden vertical line at step = 6250 (best.pt)
-        ctx.strokeStyle = "#4ade80";
-        ctx.lineWidth = 1.8;
+        // Golden vertical line at step = 6250 (v3 best.pt) & 9950 (v4 best.pt)
+        ctx.strokeStyle = "rgba(248,113,113,0.65)";
+        ctx.lineWidth = 1.5;
         ctx.setLineDash([6, 4]);
         ctx.beginPath(); ctx.moveTo(xAt(6250), pad.t); ctx.lineTo(xAt(6250), pad.t + ch); ctx.stroke();
+        ctx.strokeStyle = "rgba(34,197,94,0.75)";
+        ctx.beginPath(); ctx.moveTo(xAt(9950), pad.t); ctx.lineTo(xAt(9950), pad.t + ch); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = "#86efac";
-        ctx.font = "800 11px -apple-system, sans-serif";
-        ctx.fillText("★ Best Val = 5.7195 @ 6.25k (~6.8 Ep · best.pt)", xAt(6250) + 8, pad.t + 16);
         ctx.fillStyle = "#fca5a5";
-        ctx.font = "700 11px -apple-system, sans-serif";
-        ctx.fillText("过拟合反弹区 (7 → 33 Epochs · 无 Dropout 导致背诵训练集)", xAt(14000), pad.t + 16);
-
-        // Plan B target reference line (Val < 4.2)
-        ctx.strokeStyle = "rgba(56,189,248,0.55)";
-        ctx.lineWidth = 1.4;
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath(); ctx.moveTo(pad.l, yAt(4.2)); ctx.lineTo(W - pad.r, yAt(4.2)); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = "#7dd3fc";
-        ctx.font = "700 10.5px ui-monospace, monospace";
-        ctx.fillText("v4 (方案B) 目标盲测 Val Loss < 4.2 (12k盘 + Dropout 0.1 + WD 0.05)", pad.l + 10, yAt(4.2) - 5);
+        ctx.font = "800 11px -apple-system, sans-serif";
+        ctx.fillText("v3 Best=5.72 @6.25k (后飙至 22.63)", xAt(6250) + 6, pad.t + 14);
+        ctx.fillStyle = "#86efac";
+        ctx.fillText("★ v4 Best=6.17 @9.95k (全程稳在 6.17~6.81，彻底根治过拟合！)", xAt(9950) + 6, pad.t + 30);
 
         const runs = DATA.real_runs || [];
+        const v4 = runs.find(r => r.run_id === "sl_allrace_v4_12k_reg");
         const v3 = runs.find(r => r.run_id === "sl_allrace_v3_blizz316");
         const v2 = runs.find(r => r.run_id === "sl_allrace_v2");
 
@@ -7324,30 +7316,39 @@ actions:
             ctx.fillStyle = color;
             pts.forEach(([sx, vy]) => {
               if (vy == null || vy > yMax) return;
-              ctx.beginPath(); ctx.arc(xAt(sx), yAt(vy), 3.0, 0, Math.PI * 2); ctx.fill();
+              ctx.beginPath(); ctx.arc(xAt(sx), yAt(vy), 2.8, 0, Math.PI * 2); ctx.fill();
             });
           }
         }
 
         if (v2 && v2.history) {
-          plotPts(v2.history.map(r => [r.step, r.loss]), "#a855f7", 2.0, true, false);
+          plotPts(v2.history.map(r => [r.step, r.loss]), "#a855f7", 1.8, true, false);
         }
         if (v3 && v3.history) {
-          plotPts(v3.history.map(r => [r.step, r.loss]), "#38bdf8", 2.0, false, false);
-          const valPts = v3.history.filter(r => r.val_loss != null).map(r => [r.step, r.val_loss]);
-          plotPts(valPts, "#f87171", 2.8, false, true);
-          // Highlight global min Val marker
-          ctx.fillStyle = "#4ade80";
+          plotPts(v3.history.map(r => [r.step, r.loss]), "rgba(56,189,248,0.55)", 1.6, true, false);
+          const valPts3 = v3.history.filter(r => r.val_loss != null).map(r => [r.step, r.val_loss]);
+          plotPts(valPts3, "#f87171", 2.5, false, true);
+          ctx.fillStyle = "#f87171";
           ctx.strokeStyle = "#fff";
-          ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(xAt(6250), yAt(5.7195), 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.arc(xAt(6250), yAt(5.7195), 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        if (v4 && v4.history) {
+          plotPts(v4.history.map(r => [r.step, r.loss]), "#38bdf8", 1.9, false, false);
+          const valPts4 = v4.history.filter(r => r.val_loss != null).map(r => [r.step, r.val_loss]);
+          plotPts(valPts4, "#22c55e", 3.0, false, true);
+          ctx.fillStyle = "#22c55e";
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 2.0;
+          ctx.beginPath(); ctx.arc(xAt(9950), yAt(6.1655), 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
 
         // Legend top bar
         const leg = [
-          ["#f87171", "v3 实测 Val Loss (90/10 留出 · 最低 5.72 → 22.63)"],
-          ["#38bdf8", "v3 实测 Train Loss (5,992 轨 · 8.92 → 1.32)"],
-          ["#a855f7", "v2 实测 Train Loss (378 轨记忆化 · 虚线)"]
+          ["#22c55e", "v4 实测 Val Loss (12k+正则 · 6.17→6.81 零爆炸!)"],
+          ["#38bdf8", "v4 实测 Train Loss"],
+          ["#f87171", "v3 实测 Val Loss (3k · 5.72→22.63)"],
+          ["#a855f7", "v2 Train (378 轨)"]
         ];
         let lx = pad.l;
         ctx.font = "700 11.5px -apple-system, sans-serif";

@@ -1,0 +1,15 @@
+{
+  "run_id": "sl_allrace_v4_12k_reg",
+  "phase": "phase1-sl",
+  "status": "completed",
+  "step": 30000,
+  "total_steps": 30000,
+  "best_val_loss": 6.1655,
+  "best_val_step": 9950,
+  "final_loss": 3.9376,
+  "final_val_loss": 6.8135,
+  "final_acc_action_type": 0.8083,
+  "steps_per_sec": 6095.0,
+  "gpu_peak_vram_gb": 54.69,
+  "completed_at": "2026-12-22 06:17"
+}
