@@ -38,11 +38,19 @@ class SC2AbilityMeta:
     is_building: bool = False
 
 
+TOWNHALL_UNIT_NAMES = {
+    "Hatchery", "Lair", "Hive",
+    "CommandCenter", "OrbitalCommand", "PlanetaryFortress", "CommandCenterFlying", "OrbitalCommandFlying",
+    "Nexus",
+}
+
+
 class SC2AbilityCatalog:
-    """Static ability metadata loaded once from SC2 `controller.data_raw()`."""
+    """Static ability & unit-type metadata loaded once from SC2 `controller.data_raw()`."""
 
     def __init__(self) -> None:
         self.by_id: dict[int, SC2AbilityMeta] = {}
+        self.unit_names: dict[int, str] = {}
 
     @classmethod
     def from_response_data(cls, data_resp: Any) -> "SC2AbilityCatalog":
@@ -64,6 +72,11 @@ class SC2AbilityCatalog:
                 name=name,
                 is_building=is_building,
             )
+        for u in getattr(data_resp, "units", []):
+            uid = int(getattr(u, "unit_id", 0))
+            uname = str(getattr(u, "name", "") or "")
+            if uid > 0 and uname:
+                cat.unit_names[uid] = uname
         return cat
 
     def get(self, ability_id: int) -> SC2AbilityMeta:
@@ -71,6 +84,9 @@ class SC2AbilityCatalog:
         if meta is not None:
             return meta
         return SC2AbilityMeta(ability_id=int(ability_id), target_type=TARGET_POINT_OR_UNIT)
+
+    def unit_name(self, unit_type_id: int) -> str:
+        return self.unit_names.get(int(unit_type_id), f"Unit_{int(unit_type_id)}")
 
 
 @dataclass
@@ -92,7 +108,10 @@ class LiveFrameContext:
     army_count: int = 0
     workers: int = 0
     killed_value: float = 0.0
+    lost_value: float = 0.0
     collected_value: float = 0.0
+    townhall_count: int = 0
+    own_unit_counts: dict[str, int] = field(default_factory=dict)
 
 
 class RawSC2Extractor:
@@ -340,11 +359,19 @@ class RawSC2Extractor:
         idx_is_own: list[bool] = []
         idx_xy_world: list[tuple[float, float]] = []
         idx_alliance: list[int] = []
+        own_unit_counts: dict[str, int] = {}
+        townhall_count = 0
         for u in raw_units:
             idx_to_tag.append(int(u.tag))
-            idx_is_own.append(int(u.alliance) == 1)
+            is_own = int(u.alliance) == 1
+            idx_is_own.append(is_own)
             idx_xy_world.append((float(u.pos.x), float(u.pos.y)))
             idx_alliance.append(int(u.alliance))
+            if is_own and catalog is not None:
+                uname = catalog.unit_name(int(u.unit_type))
+                own_unit_counts[uname] = own_unit_counts.get(uname, 0) + 1
+                if uname in TOWNHALL_UNIT_NAMES:
+                    townhall_count += 1
 
         # Build exact dynamic legal action mask & reverse lookup from SC2 available abilities query
         action_mask = np.zeros(self.cfg.num_action_types, dtype=bool)
@@ -377,10 +404,12 @@ class RawSC2Extractor:
         }
 
         killed_val = 0.0
+        lost_val = 0.0
         collected_val = 0.0
         if obs.HasField("score"):
             sd = obs.score.score_details
             killed_val = float(sd.killed_value_units) + float(sd.killed_value_structures)
+            lost_val = float(getattr(sd, "lost_value_units", 0.0)) + float(getattr(sd, "lost_value_structures", 0.0))
             collected_val = float(sd.collected_minerals) + float(sd.collected_vespene)
 
         ctx = LiveFrameContext(
@@ -399,7 +428,10 @@ class RawSC2Extractor:
             army_count=int(pc.army_count),
             workers=int(pc.food_workers),
             killed_value=killed_val,
+            lost_value=lost_val,
             collected_value=collected_val,
+            townhall_count=townhall_count,
+            own_unit_counts=own_unit_counts,
         )
 
         raw_obs = RawObservation(

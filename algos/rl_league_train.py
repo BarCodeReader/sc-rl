@@ -45,6 +45,226 @@ from envs.protocol import Race, RawObservation, collate_observations
 from envs.sc2_worker_pool import SC2WorkerPool, WorkerConfig
 
 RACE_NAMES = {0: "zerg", 1: "terran", 2: "protoss"}
+RACE_CAPS = {0: "Zerg", 1: "Terran", 2: "Protoss"}
+AI_TIER_NAMES = {
+    1: "VeryEasy",
+    2: "Easy",
+    3: "Medium",
+    4: "MediumHard",
+    5: "Hard",
+    6: "Harder",
+    7: "VeryHard",
+    8: "CheatVision",
+}
+
+
+def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def _write_json_atomic(path: Path, payload: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+class AILadderTracker:
+    """Tracks objective SC2 Built-in AI clearance ladder and auto-promotes difficulty at >=75% WR."""
+
+    def __init__(self, start_tier: int, out_path: Path, promote_window: int = 20, promote_wr: float = 0.75) -> None:
+        self.current_tier = max(1, min(8, int(start_tier)))
+        self.out_path = out_path
+        self.promote_window = promote_window
+        self.promote_wr = promote_wr
+        self.tiers: dict[str, dict[str, Any]] = {
+            str(t): {
+                "tier": t,
+                "name": AI_TIER_NAMES[t],
+                "games": 0,
+                "wins": 0,
+                "cleared": t < self.current_tier,
+                "cleared_at_update": 0 if t < self.current_tier else None,
+            }
+            for t in range(1, 9)
+        }
+        self.recent_results: collections.deque[int] = collections.deque(maxlen=promote_window)
+        self.save()
+
+    def record_bot_game(self, won: bool, update: int) -> int | None:
+        """Records one Built-in AI match. Returns new_tier if promoted, else None."""
+        tk = str(self.current_tier)
+        self.tiers[tk]["games"] += 1
+        if won:
+            self.tiers[tk]["wins"] += 1
+        self.recent_results.append(1 if won else 0)
+
+        promoted_to: int | None = None
+        if len(self.recent_results) >= self.promote_window:
+            wr = sum(self.recent_results) / float(len(self.recent_results))
+            if wr >= self.promote_wr and not self.tiers[tk]["cleared"]:
+                self.tiers[tk]["cleared"] = True
+                self.tiers[tk]["cleared_at_update"] = int(update)
+                if self.current_tier < 8:
+                    self.current_tier += 1
+                    self.recent_results.clear()
+                    promoted_to = self.current_tier
+        self.save()
+        return promoted_to
+
+    def to_dict(self) -> dict[str, Any]:
+        rolling_wr = (sum(self.recent_results) / float(len(self.recent_results))) if self.recent_results else None
+        return {
+            "current_tier": self.current_tier,
+            "current_tier_name": AI_TIER_NAMES.get(self.current_tier, f"Tier{self.current_tier}"),
+            "rolling_window": len(self.recent_results),
+            "rolling_wr": round(rolling_wr, 3) if rolling_wr is not None else None,
+            "promote_threshold": self.promote_wr,
+            "tiers": [self.tiers[str(t)] for t in range(1, 9)],
+        }
+
+    def save(self) -> None:
+        _write_json_atomic(self.out_path, self.to_dict())
+
+
+class HighlightCurator:
+    """Auto-curates playable 2D replays (`results/replays_2d/`) & native `.SC2Replay`s (`results/sc2_replays/`)."""
+
+    def __init__(self, run_id: str, results_dir: Path, max_2d: int = 24, max_sc2: int = 32) -> None:
+        self.run_id = run_id
+        self.dir_2d = results_dir / "replays_2d"
+        self.dir_sc2 = results_dir / "sc2_replays" / run_id
+        self.max_2d = max_2d
+        self.max_sc2 = max_sc2
+        self.seen_first_sl_win = False
+        self.last_milestone_bucket = -1
+        self.best_clash_value = 3500.0
+        self.entries_2d: list[dict[str, Any]] = []
+        self.entries_sc2: list[dict[str, Any]] = []
+        self._load_existing()
+
+    def _load_existing(self) -> None:
+        idx_2d = self.dir_2d / "index.json"
+        if idx_2d.exists():
+            try:
+                self.entries_2d = json.loads(idx_2d.read_text(encoding="utf-8")).get("replays", [])
+            except Exception:
+                pass
+        cat_sc2 = self.dir_sc2 / "replay_catalog.json"
+        if cat_sc2.exists():
+            try:
+                self.entries_sc2 = json.loads(cat_sc2.read_text(encoding="utf-8")).get("replays", [])
+            except Exception:
+                pass
+
+    def classify_highlight(
+        self,
+        update: int,
+        ep_stats: dict[str, Any],
+        opp_id: str,
+        promoted_tier: int | None,
+    ) -> str:
+        if promoted_tier is not None:
+            return f"ai_tier_clear_d{promoted_tier - 1}"
+        if ep_stats.get("won") and opp_id in ("sl_champion", "sl_anchor") and not self.seen_first_sl_win:
+            self.seen_first_sl_win = True
+            return "first_win_vs_sl"
+        if ep_stats.get("is_comeback"):
+            return "epic_comeback"
+        clash = float(ep_stats.get("total_clash_value", 0.0))
+        if clash >= self.best_clash_value * 1.15 and clash >= 4000.0:
+            self.best_clash_value = clash
+            return "heavy_clash"
+        bucket = update // 500
+        if bucket > self.last_milestone_bucket:
+            self.last_milestone_bucket = bucket
+            return f"milestone_u{update:05d}"
+        return ""
+
+    def maybe_save(
+        self,
+        tag: str,
+        update: int,
+        game_idx: int,
+        self_race: int,
+        opp_race: int,
+        opp_id: str,
+        map_name: str,
+        main_elo: float,
+        ep_stats: dict[str, Any],
+        frames_2d: list[dict[str, Any]] | None,
+        sc2_replay_bytes: bytes | None,
+    ) -> tuple[str, str]:
+        if not tag:
+            return "", ""
+        r1 = RACE_CAPS.get(self_race, "Zerg")
+        r2 = RACE_CAPS.get(opp_race, "Terran")
+        matchup = f"{r1[0]}v{r2[0]}"
+        outcome = str(ep_stats.get("outcome", "done"))
+        saved_2d, saved_sc2 = "", ""
+
+        if frames_2d and len(self.entries_2d) < self.max_2d:
+            self.dir_2d.mkdir(parents=True, exist_ok=True)
+            fname = f"{self.run_id}_{tag}_g{game_idx:04d}_{matchup}_{outcome}.json"
+            payload = {
+                "id": f"{tag}_g{game_idx:04d}",
+                "run_id": self.run_id,
+                "tag": tag,
+                "update": update,
+                "game_idx": game_idx,
+                "matchup": matchup,
+                "p1_race": r1,
+                "p2_race": r2,
+                "p1_label": f"Main @ u{update} (Elo {main_elo:.0f})",
+                "p2_label": opp_id,
+                "map": map_name,
+                "outcome": outcome,
+                "won": bool(ep_stats.get("won")),
+                "duration_sec": ep_stats.get("duration_sec", 0.0),
+                "killed_value": ep_stats.get("killed_value", 0.0),
+                "min_win_prob": ep_stats.get("min_win_prob", 0.5),
+                "is_comeback": bool(ep_stats.get("is_comeback")),
+                "frames": frames_2d,
+            }
+            dst = self.dir_2d / fname
+            dst.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+            saved_2d = fname
+            self.entries_2d.append({k: v for k, v in payload.items() if k != "frames"} | {"file": fname, "num_frames": len(frames_2d)})
+            _write_json_atomic(self.dir_2d / "index.json", {"updated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "replays": self.entries_2d})
+
+        if sc2_replay_bytes and len(self.entries_sc2) < self.max_sc2:
+            self.dir_sc2.mkdir(parents=True, exist_ok=True)
+            rname = f"{tag}_u{update:06d}_g{game_idx:04d}_{matchup}_{outcome}.SC2Replay"
+            (self.dir_sc2 / rname).write_bytes(sc2_replay_bytes)
+            saved_sc2 = rname
+            self.entries_sc2.append(
+                {
+                    "file": rname,
+                    "tag": tag,
+                    "update": update,
+                    "game_idx": game_idx,
+                    "matchup": matchup,
+                    "p1_race": r1,
+                    "p2_race": r2,
+                    "opponent_id": opp_id,
+                    "map": map_name,
+                    "outcome": outcome,
+                    "won": bool(ep_stats.get("won")),
+                    "main_elo": round(main_elo, 1),
+                    "duration_sec": ep_stats.get("duration_sec", 0.0),
+                    "killed_value": ep_stats.get("killed_value", 0.0),
+                    "total_clash_value": ep_stats.get("total_clash_value", 0.0),
+                    "min_win_prob": ep_stats.get("min_win_prob", 0.5),
+                    "is_comeback": bool(ep_stats.get("is_comeback")),
+                }
+            )
+            _write_json_atomic(
+                self.dir_sc2 / "replay_catalog.json",
+                {"run_id": self.run_id, "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"), "replays": self.entries_sc2},
+            )
+        return saved_2d, saved_sc2
 
 
 def _clean_state_dict(state: dict[str, Any]) -> dict[str, Any]:
@@ -537,11 +757,67 @@ def main() -> None:
         weights /= weights.sum()
         return neural_opps[int(rng.choice(len(neural_opps), p=weights))].opponent_id
 
+    run_dir = args.results_dir / args.run_id
+    episodes_jsonl = run_dir / "episodes.jsonl"
+    league_hist_jsonl = run_dir / "league_history.jsonl"
+    moe_phase_jsonl = run_dir / "moe_phase_stats.jsonl"
+    ai_ladder = AILadderTracker(start_tier=args.bot_difficulty, out_path=run_dir / "ai_ladder.json")
+    curator = HighlightCurator(run_id=args.run_id, results_dir=args.results_dir)
+
+    def _export_league_snapshot(upd: int, games_done: int) -> None:
+        _export_league_graph(league, args.results_dir / "league_graph.json")
+        opp_rows = []
+        for o in league.opponents.values():
+            wr = float(o.wins) / float(max(1, o.games)) if o.games > 0 else 0.5
+            opp_rows.append(
+                {
+                    "id": o.opponent_id,
+                    "kind": o.kind,
+                    "elo": round(o.elo, 1),
+                    "games": o.games,
+                    "wins": o.wins,
+                    "wr": round(wr, 3),
+                    "pfsp_w": round((1.0 - wr) ** 2, 3),
+                }
+            )
+        _append_jsonl(
+            league_hist_jsonl,
+            {
+                "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "update": upd,
+                "main_elo": round(league.main_elo, 1),
+                "games_done": games_done,
+                "ai_tier": ai_ladder.current_tier,
+                "ai_tier_name": AI_TIER_NAMES.get(ai_ladder.current_tier, ""),
+                "race_winrate_matrix": league.summary()["race_winrate_matrix"],
+                "opponents": opp_rows,
+            },
+        )
+
+    # Restore saved PFSP League & AI ladder state when resuming
+    league_state_path = args.checkpoints_dir / "league_state.json"
+    restored_games_done = 0
+    if args.resume is not None and league_state_path.exists():
+        try:
+            ls = json.loads(league_state_path.read_text(encoding="utf-8"))
+            league.main_elo = float(ls.get("main_elo", league.main_elo))
+            restored_games_done = int(ls.get("total_games_done", 0))
+            if isinstance(ls.get("race_matrix_wins"), list):
+                league.race_matrix_wins = np.asarray(ls["race_matrix_wins"], dtype=np.int64)
+            if isinstance(ls.get("race_matrix_games"), list):
+                league.race_matrix_games = np.asarray(ls["race_matrix_games"], dtype=np.int64)
+            if isinstance(ls.get("ai_tier"), int):
+                ai_ladder.current_tier = max(1, min(8, ls["ai_tier"]))
+                pool.set_bot_difficulty(ai_ladder.current_tier)
+            print(f"[rl_selfplay] Restored League state: Elo={league.main_elo:.1f}, games={restored_games_done}, AI_tier={ai_ladder.current_tier}")
+        except Exception:
+            pass
+
     completed_cleanly = False
     try:
         obs1_list, obs2_list = pool.reset()
         env_opp_keys = [
-            (_pick_selfplay_opponent() if pool.worker_modes[i] == "selfplay" else f"sc2_ai_d{args.bot_difficulty}")
+            (_pick_selfplay_opponent() if pool.worker_modes[i] == "selfplay" else f"sc2_ai_d{ai_ladder.current_tier}")
             for i in range(args.num_envs)
         ]
         kv_cache: TemporalKVCache | None = None
@@ -553,10 +829,10 @@ def main() -> None:
         cmd_total_win = 0
         sp_games_win, sp_wins_win = 0, 0
         bot_games_win, bot_wins_win = 0, 0
-        total_games_done = 0
+        total_games_done = restored_games_done
         crash_resets_win = 0
         army_sum_win, killed_sum_win = 0.0, 0.0
-        _export_league_graph(league, args.results_dir / "league_graph.json")
+        _export_league_snapshot(start_update, total_games_done)
 
         for update in range(start_update + 1, args.max_updates + 1):
             if update == args.router_warmup_freeze + 1:
@@ -570,7 +846,7 @@ def main() -> None:
             if update % max(1, args.selfplay_sync_interval) == 0:
                 opp_bank.sync_self_latest(model)
 
-            # 1. Collect rollout chunk of length T with real 1v1 Self-Play + Bot stepping & per-env KV reset
+            # 1. Collect rollout chunk of length T with real 1v1 Self-Play + Bot stepping & live Critic/MoE telemetry
             model.eval()
             step_inputs, act_list, beh_lps, rew_list, done_list = [], [], [], [], []
             with torch.no_grad():
@@ -580,10 +856,25 @@ def main() -> None:
                         res = model.act(step_in, kv_cache=kv_cache)
                     kv_cache = res.kv_cache.detach_() if res.kv_cache is not None else None
 
+                    # Extract live Critic win-prob ((V+1)/2) & L2 MoE top-2 experts for 2D Esports replay bar!
+                    vals_np = res.values.detach().float().view(-1).cpu().numpy()
+                    win_probs = np.clip((vals_np + 1.0) * 0.5, 0.0, 1.0)
+                    moe_top2_batch: list[list[list[float]]] = [[] for _ in range(args.num_envs)]
+                    if res.moe_metrics.router_probs is not None:
+                        rp_t = res.moe_metrics.router_probs.detach().float().view(args.num_envs, -1)
+                        topv, topi = torch.topk(rp_t, k=min(2, rp_t.shape[-1]), dim=-1)
+                        topv_l, topi_l = topv.cpu().tolist(), topi.cpu().tolist()
+                        for ei in range(args.num_envs):
+                            moe_top2_batch[ei] = [[int(topi_l[ei][k]), round(float(topv_l[ei][k]), 2)] for k in range(len(topi_l[ei]))]
+                    step_metas = [
+                        {"win_prob": float(win_probs[ei]), "moe_top2": moe_top2_batch[ei]}
+                        for ei in range(args.num_envs)
+                    ]
+
                     acts_p1 = _action_sample_to_dicts(res.policy.actions)
                     acts_p2, opp_caches = opp_bank.act_for_selfplay_envs(obs2_list, env_opp_keys, opp_caches)
 
-                    next_obs1, next_obs2, rewards, dones, infos = pool.step(acts_p1, acts_p2)
+                    next_obs1, next_obs2, rewards, dones, infos = pool.step(acts_p1, acts_p2, step_metas=step_metas)
 
                     step_inputs.append(collate_observations(obs1_list, device="cpu"))
                     act_list.append(res.policy.actions)
@@ -609,22 +900,86 @@ def main() -> None:
                                 total_games_done += 1
                                 won = bool(rewards[env_i] > 0.25)
                                 opp_id = env_opp_keys[env_i]
+                                sr_i = int(obs1_list[env_i].self_race)
+                                or_i = int(obs1_list[env_i].opp_race)
                                 if opp_id in league.opponents:
-                                    league.record_match(
-                                        int(obs1_list[env_i].self_race),
-                                        opp_id,
-                                        main_won=won,
-                                        opp_race=int(obs1_list[env_i].opp_race),
-                                    )
+                                    league.record_match(sr_i, opp_id, main_won=won, opp_race=or_i)
+
+                                promoted_tier: int | None = None
                                 if inf.get("match_mode") == "bot":
                                     bot_games_win += 1
                                     bot_wins_win += int(won)
+                                    promoted_tier = ai_ladder.record_bot_game(won=won, update=update)
+                                    if promoted_tier is not None:
+                                        new_bot_id = f"sc2_ai_d{promoted_tier}"
+                                        pool.set_bot_difficulty(promoted_tier)
+                                        if new_bot_id not in league.opponents:
+                                            league.register(
+                                                LeagueOpponent(
+                                                    opponent_id=new_bot_id,
+                                                    kind="external_bot",
+                                                    race=-1,
+                                                    elo=1250.0 + 75.0 * promoted_tier,
+                                                )
+                                            )
+                                        for bi in range(args.num_envs):
+                                            if pool.worker_modes[bi] == "bot":
+                                                env_opp_keys[bi] = new_bot_id
+                                        msg = f"AI Ladder Promoted! Cleared {AI_TIER_NAMES[promoted_tier - 1]} (>=75% WR) -> Now facing {AI_TIER_NAMES[promoted_tier]} (Tier {promoted_tier})"
+                                        print(f"[rl_selfplay] 🏆 {msg}", flush=True)
+                                        telemetry.log_event("ai_ladder_promoted", msg, {"update": update, "new_tier": promoted_tier})
                                 else:
                                     sp_games_win += 1
                                     sp_wins_win += int(won)
+
+                                ep_stats = inf.get("episode_stats")
+                                if isinstance(ep_stats, dict):
+                                    hl_tag = curator.classify_highlight(update, ep_stats, opp_id, promoted_tier)
+                                    f_2d, f_sc2 = curator.maybe_save(
+                                        tag=hl_tag,
+                                        update=update,
+                                        game_idx=total_games_done,
+                                        self_race=sr_i,
+                                        opp_race=or_i,
+                                        opp_id=opp_id,
+                                        map_name=str(inf.get("map", "")),
+                                        main_elo=league.main_elo,
+                                        ep_stats=ep_stats,
+                                        frames_2d=inf.get("frames_2d"),
+                                        sc2_replay_bytes=inf.get("sc2_replay_bytes"),
+                                    )
+                                    if hl_tag == "epic_comeback":
+                                        telemetry.log_event(
+                                            "epic_comeback",
+                                            f"Epic Comeback Victory! Min WinProb={ep_stats.get('min_win_prob', 0)*100:.0f}% vs {opp_id}",
+                                            {"update": update, "game_idx": total_games_done, "replay_2d": f_2d, "sc2_replay": f_sc2},
+                                        )
+                                    _append_jsonl(
+                                        episodes_jsonl,
+                                        {
+                                            "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+                                            "update": update,
+                                            "game_idx": total_games_done,
+                                            "match_mode": inf.get("match_mode", "selfplay"),
+                                            "opponent_id": opp_id,
+                                            "bot_difficulty": inf.get("bot_difficulty"),
+                                            "self_race": RACE_NAMES.get(sr_i, "zerg"),
+                                            "opp_race": RACE_NAMES.get(or_i, "terran"),
+                                            "matchup": f"{RACE_CAPS.get(sr_i, 'Z')[0]}v{RACE_CAPS.get(or_i, 'T')[0]}",
+                                            "map": inf.get("map", ""),
+                                            "main_elo": round(league.main_elo, 1),
+                                            "highlight_tag": hl_tag,
+                                            "replay_2d_file": f_2d,
+                                            "sc2_replay_file": f_sc2,
+                                            **ep_stats,
+                                        },
+                                    )
+
                             # Sample next opponent BEFORE the next match begins!
                             if pool.worker_modes[env_i] == "selfplay":
                                 env_opp_keys[env_i] = _pick_selfplay_opponent()
+                            else:
+                                env_opp_keys[env_i] = f"sc2_ai_d{ai_ladder.current_tier}"
 
                     if done_indices and kv_cache is not None:
                         kv_cache.reset_envs_(done_indices)
@@ -726,6 +1081,36 @@ def main() -> None:
 
                 usage_list = [round(float(v), 3) for v in out.moe_metrics.expert_usage.cpu().tolist()]
                 moe_h_norm, moe_max = compute_moe_health(usage_list)
+                # Track L2 MoE 8-expert specialization by battlefield context (early/mid/late/ahead/behind)
+                if r_probs is not None and (update % max(1, args.log_interval * 5) == 0 or update == start_update + 1 or update == args.max_updates):
+                    gsec_flat = (seq.scalar[:, :, 10].reshape(-1).float() * 1200.0)
+                    ctx_masks = {
+                        "early": gsec_flat < 240.0,
+                        "mid": (gsec_flat >= 240.0) & (gsec_flat < 540.0),
+                        "late": gsec_flat >= 540.0,
+                        "ahead": val_flat > 0.25,
+                        "behind": val_flat < -0.25,
+                    }
+                    phase_moe: dict[str, Any] = {}
+                    for pk, pm in ctx_masks.items():
+                        pcnt = int(pm.sum().item())
+                        if pcnt > 0:
+                            phase_moe[pk] = {
+                                "count": pcnt,
+                                "usage": [round(float(v), 4) for v in r_probs[pm].mean(dim=0).cpu().tolist()],
+                            }
+                    _append_jsonl(
+                        moe_phase_jsonl,
+                        {
+                            "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+                            "update": update,
+                            "router_frozen": bool(update <= args.router_warmup_freeze),
+                            "global_usage": usage_list,
+                            "moe_entropy_norm": moe_h_norm,
+                            "by_context": phase_moe,
+                        },
+                    )
+
                 policy_stats_rl = {
                     "entropy_mean": round(float(entropy.item()), 4),
                     "vtrace_rho_mean": round(rho_mean, 4),
@@ -741,6 +1126,8 @@ def main() -> None:
                     "games_done": total_games_done,
                     "selfplay_wr": round(sp_wr, 3) if sp_wr is not None else None,
                     "bot_wr": round(bot_wr, 3) if bot_wr is not None else None,
+                    "ai_tier": ai_ladder.current_tier,
+                    "ai_tier_name": AI_TIER_NAMES.get(ai_ladder.current_tier, ""),
                     "crash_resets": crash_resets_win,
                 }
                 metrics = {
@@ -803,8 +1190,19 @@ def main() -> None:
                     f"Registered {snap_path.name} (Elo={league.main_elo:.1f}, games={total_games_done})",
                     {"update": update, "elo": round(league.main_elo, 1), "games": total_games_done},
                 )
-                telemetry.log_eval(step=update, eval_name="league_snapshot_eval", metrics={"league": league.summary()})
-                _export_league_graph(league, args.results_dir / "league_graph.json")
+                telemetry.log_eval(step=update, eval_name="league_snapshot_eval", metrics={"league": league.summary(), "ai_ladder": ai_ladder.to_dict()})
+                _export_league_snapshot(update, total_games_done)
+                _write_json_atomic(
+                    league_state_path,
+                    {
+                        "update": update,
+                        "main_elo": league.main_elo,
+                        "total_games_done": total_games_done,
+                        "ai_tier": ai_ladder.current_tier,
+                        "race_matrix_wins": league.race_matrix_wins.tolist(),
+                        "race_matrix_games": league.race_matrix_games.tolist(),
+                    },
+                )
 
         telemetry.log(
             {"step": args.max_updates, "total_steps": args.max_updates, "league": league.summary()},

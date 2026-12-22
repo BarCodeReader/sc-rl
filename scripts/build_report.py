@@ -509,6 +509,173 @@ def _load_blind_test() -> dict[str, Any]:
     }
 
 
+def _load_selfplay_showcase() -> dict[str, Any]:
+    """Loads Phase 2 RL Self-Play evolution, AI ladder, emergent stats, MoE phase routing, 2D replays & .SC2Replay catalog."""
+    rl_dirs: list[Path] = []
+    if RESULTS_DIR.exists():
+        for d in sorted(RESULTS_DIR.iterdir(), key=lambda p: p.stat().st_mtime if p.is_dir() else 0, reverse=True):
+            if not d.is_dir():
+                continue
+            if (d / "ai_ladder.json").exists() or (d / "episodes.jsonl").exists() or (d / "league_history.jsonl").exists():
+                rl_dirs.append(d)
+
+    # Load curated playable 2D replays (with frames for interactive Section 07A player)
+    replays_2d: list[dict[str, Any]] = []
+    idx_2d = RESULTS_DIR / "replays_2d" / "index.json"
+    if idx_2d.exists():
+        try:
+            meta_list = json.loads(idx_2d.read_text(encoding="utf-8")).get("replays", [])
+            for item in meta_list[-8:]:
+                fp = RESULTS_DIR / "replays_2d" / str(item.get("file", ""))
+                if fp.exists():
+                    replays_2d.append(json.loads(fp.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+
+    if not rl_dirs:
+        return {
+            "is_placeholder": True,
+            "run_id": None,
+            "ai_ladder": {
+                "current_tier": 4,
+                "current_tier_name": "MediumHard",
+                "rolling_window": 0,
+                "rolling_wr": None,
+                "promote_threshold": 0.75,
+                "tiers": [
+                    {"tier": 1, "name": "VeryEasy", "games": 0, "wins": 0, "cleared": True, "cleared_at_update": 0},
+                    {"tier": 2, "name": "Easy", "games": 0, "wins": 0, "cleared": True, "cleared_at_update": 0},
+                    {"tier": 3, "name": "Medium", "games": 0, "wins": 0, "cleared": True, "cleared_at_update": 0},
+                    {"tier": 4, "name": "MediumHard", "games": 0, "wins": 0, "cleared": False, "cleared_at_update": None},
+                    {"tier": 5, "name": "Hard", "games": 0, "wins": 0, "cleared": False, "cleared_at_update": None},
+                    {"tier": 6, "name": "Harder", "games": 0, "wins": 0, "cleared": False, "cleared_at_update": None},
+                    {"tier": 7, "name": "VeryHard", "games": 0, "wins": 0, "cleared": False, "cleared_at_update": None},
+                    {"tier": 8, "name": "CheatVision", "games": 0, "wins": 0, "cleared": False, "cleared_at_update": None},
+                ],
+            },
+            "league_history": [],
+            "emergent_stats": {"total_games": 0, "comebacks": 0, "stages": [], "unit_comp_by_race": {}, "top_abilities": []},
+            "moe_phase_stats": [],
+            "replays_2d": replays_2d,
+            "sc2_replay_catalog": [],
+        }
+
+    run_dir = rl_dirs[0]
+    run_id = run_dir.name
+
+    ai_ladder = None
+    if (run_dir / "ai_ladder.json").exists():
+        try:
+            ai_ladder = json.loads((run_dir / "ai_ladder.json").read_text(encoding="utf-8"))
+        except Exception:
+            ai_ladder = None
+
+    league_history: list[dict[str, Any]] = []
+    if (run_dir / "league_history.jsonl").exists():
+        for line in (run_dir / "league_history.jsonl").read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    league_history.append(json.loads(line))
+                except Exception:
+                    pass
+    if len(league_history) > 60:
+        step = max(1, len(league_history) // 60)
+        league_history = league_history[::step] + [league_history[-1]]
+
+    moe_phase_stats: list[dict[str, Any]] = []
+    if (run_dir / "moe_phase_stats.jsonl").exists():
+        for line in (run_dir / "moe_phase_stats.jsonl").read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    moe_phase_stats.append(json.loads(line))
+                except Exception:
+                    pass
+    if len(moe_phase_stats) > 40:
+        moe_phase_stats = [moe_phase_stats[0]] + moe_phase_stats[-39:]
+
+    episodes: list[dict[str, Any]] = []
+    if (run_dir / "episodes.jsonl").exists():
+        for line in (run_dir / "episodes.jsonl").read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                try:
+                    episodes.append(json.loads(line))
+                except Exception:
+                    pass
+
+    # Bucket episodes into up to 8 progression stages for emergent macro/micro & unit-comp drift charts
+    stages: list[dict[str, Any]] = []
+    unit_comp_by_race: dict[str, dict[str, int]] = {"zerg": {}, "terran": {}, "protoss": {}}
+    ab_totals: dict[str, int] = {}
+    comebacks = 0
+    if episodes:
+        n_ep = len(episodes)
+        n_buckets = min(8, max(1, n_ep // 5)) if n_ep >= 10 else 1
+        bsize = max(1, (n_ep + n_buckets - 1) // n_buckets)
+        for bi in range(0, n_ep, bsize):
+            chunk = episodes[bi : bi + bsize]
+            sp_c = [e for e in chunk if e.get("match_mode") == "selfplay"]
+            bt_c = [e for e in chunk if e.get("match_mode") == "bot"]
+            exp_secs = [float(e["first_expand_sec"]) for e in chunk if e.get("first_expand_sec") is not None]
+            stages.append(
+                {
+                    "label": f"u{chunk[0].get('update', 0)}–u{chunk[-1].get('update', 0)}",
+                    "games": len(chunk),
+                    "elo_end": chunk[-1].get("main_elo", 1500.0),
+                    "sp_wr": round(sum(1 for e in sp_c if e.get("won")) / len(sp_c), 3) if sp_c else None,
+                    "bot_wr": round(sum(1 for e in bt_c if e.get("won")) / len(bt_c), 3) if bt_c else None,
+                    "epm": round(sum(float(e.get("epm", 0.0)) for e in chunk) / len(chunk), 1),
+                    "cmd_rate": round(sum(float(e.get("cmd_rate", 0.0)) for e in chunk) / len(chunk), 3),
+                    "peak_workers": round(sum(float(e.get("peak_workers", 0.0)) for e in chunk) / len(chunk), 1),
+                    "peak_army": round(sum(float(e.get("peak_army", 0.0)) for e in chunk) / len(chunk), 1),
+                    "avg_minerals": round(sum(float(e.get("avg_minerals", 0.0)) for e in chunk) / len(chunk), 0),
+                    "first_expand_sec": round(sum(exp_secs) / len(exp_secs), 1) if exp_secs else None,
+                    "kill_loss_ratio": round(sum(float(e.get("kill_loss_ratio", 0.0)) for e in chunk) / len(chunk), 2),
+                    "duration_sec": round(sum(float(e.get("duration_sec", 0.0)) for e in chunk) / len(chunk), 1),
+                }
+            )
+        for e in episodes:
+            if e.get("is_comeback"):
+                comebacks += 1
+            rk = str(e.get("self_race", "zerg"))
+            if rk in unit_comp_by_race and isinstance(e.get("unit_comp"), dict):
+                for un, cnt in e["unit_comp"].items():
+                    unit_comp_by_race[rk][un] = unit_comp_by_race[rk].get(un, 0) + int(cnt)
+            for pair in e.get("top_abilities") or []:
+                if isinstance(pair, list) and len(pair) == 2:
+                    ab_totals[str(pair[0])] = ab_totals.get(str(pair[0]), 0) + int(pair[1])
+
+    unit_comp_top = {
+        rk: sorted(d.items(), key=lambda kv: -kv[1])[:8]
+        for rk, d in unit_comp_by_race.items()
+    }
+    top_ab_list = sorted(ab_totals.items(), key=lambda kv: -kv[1])[:10]
+
+    sc2_catalog: list[dict[str, Any]] = []
+    cat_path = RESULTS_DIR / "sc2_replays" / run_id / "replay_catalog.json"
+    if cat_path.exists():
+        try:
+            sc2_catalog = json.loads(cat_path.read_text(encoding="utf-8")).get("replays", [])
+        except Exception:
+            pass
+
+    return {
+        "is_placeholder": False,
+        "run_id": run_id,
+        "ai_ladder": ai_ladder,
+        "league_history": league_history,
+        "emergent_stats": {
+            "total_games": len(episodes),
+            "comebacks": comebacks,
+            "stages": stages,
+            "unit_comp_by_race": unit_comp_top,
+            "top_abilities": top_ab_list,
+        },
+        "moe_phase_stats": moe_phase_stats,
+        "replays_2d": replays_2d,
+        "sc2_replay_catalog": sc2_catalog,
+    }
+
+
 def build_report() -> None:
     real_runs = _load_real_runs()
     video_slots = _load_video_slots()
@@ -517,6 +684,7 @@ def build_report() -> None:
     arena_leaderboard = _load_arena_leaderboard()
     dataset_profile = _load_dataset_profile()
     blind_test = _load_blind_test()
+    selfplay_showcase = _load_selfplay_showcase()
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
@@ -544,6 +712,7 @@ def build_report() -> None:
         },
         "dataset_profile": dataset_profile,
         "blind_test": blind_test,
+        "selfplay_showcase": selfplay_showcase,
         "real_runs": real_runs,
         "video_slots": video_slots,
         "league_graph": league_graph,

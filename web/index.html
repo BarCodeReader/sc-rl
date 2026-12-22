@@ -4071,26 +4071,44 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
 
       <!-- 6A: Dual-POV Self-Play 2D Replay Theater -->
       <div class="panel" style="margin-bottom:18px">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
           <div>
-            <span style="font-weight:800;font-size:15px">🛰️ Self-Play 双视角 2D 战术回放剧场</span>
-            <span class="placeholder-tag" style="margin-left:8px">DEMO REPLAY · 待挂载 results/replays_2d/*.json</span>
+            <span style="font-weight:800;font-size:16px">🛰️ Self-Play 双视角 2D 战术回放剧场（含电竞实时胜率条）</span>
+            <span class="placeholder-tag" id="spDataTag" style="margin-left:8px">DEMO REPLAY · 待挂载 results/replays_2d/*.json</span>
           </div>
-          <div class="tab-bar" id="spMatchTabs" style="margin-bottom:0">
-            <button class="tab-btn active" data-spm="zvt">ZvT · 狗毒爆飞龙 vs 机枪坦克</button>
-            <button class="tab-btn" data-spm="pvz">PvZ · 闪现电兵 vs 蟑螂火蟑螂</button>
-            <button class="tab-btn" data-spm="cheese">Main vs Exploiter · 极限快攻反杀</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <button class="tab-btn active" id="spPovGod" style="padding:4px 10px;font-size:11.5px">👁 上帝双视角</button>
+            <button class="tab-btn" id="spPovP1" style="padding:4px 10px;font-size:11.5px">🔵 P1 战争迷雾</button>
+          </div>
+        </div>
+
+        <div class="tab-bar" id="spMatchTabs" style="margin-bottom:10px">
+          <button class="tab-btn active" data-spm="zvt">ZvT · 狗毒爆飞龙 vs 机枪坦克</button>
+          <button class="tab-btn" data-spm="pvz">PvZ · 闪现电兵 vs 蟑螂火蟑螂</button>
+          <button class="tab-btn" data-spm="cheese">Main vs Exploiter · 极限快攻反杀</button>
+        </div>
+
+        <!-- Live Esports Critic Win-Probability Bar -->
+        <div id="spWinProbWrap" style="margin-bottom:10px;padding:8px 12px;border-radius:10px;background:rgba(7,12,24,0.85);border:1px solid rgba(56,189,248,0.28)">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;font-family:ui-monospace,monospace;margin-bottom:5px">
+            <span id="spWpLeft" style="color:#7dd3fc;font-weight:800">🔵 Main 实时胜率 (Critic V): 50.0%</span>
+            <span id="spMoeLive" style="color:#c084fc;font-weight:700">MoE 激活: E0 + E2</span>
+            <span id="spWpRight" style="color:#fca5a5;font-weight:800">🔴 Opponent: 50.0%</span>
+          </div>
+          <div style="height:10px;border-radius:999px;background:rgba(239,68,68,0.55);overflow:hidden;position:relative">
+            <div id="spWpFill" style="height:100%;width:50%;background:linear-gradient(90deg,#0284c7,#38bdf8,#22c55e);transition:width 0.18s ease"></div>
+            <div style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(255,255,255,0.55)"></div>
           </div>
         </div>
 
         <div class="replay-hud" id="spHud"></div>
-        <canvas id="selfplayCanvas" width="1240" height="400"></canvas>
+        <canvas id="selfplayCanvas" width="1240" height="560"></canvas>
 
         <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px">
           <button class="btn btn-primary" id="spPlayBtn" style="padding:7px 14px;font-size:12.5px">▶ 播放回放</button>
           <button class="btn" id="spSpeedBtn" style="padding:7px 12px;font-size:12.5px">倍速: 1×</button>
           <input type="range" id="spTimeline" min="0" max="100" value="18" style="flex:1;min-width:180px" />
-          <span id="spClock" style="font-family:ui-monospace,monospace;font-size:12.5px;color:#7dd3fc;min-width:95px;text-align:right">02:10 / 12:00</span>
+          <span id="spClock" style="font-family:ui-monospace,monospace;font-size:12.5px;color:#7dd3fc;min-width:110px;text-align:right">02:10 / 12:00</span>
         </div>
         <div id="spCommentary" style="margin-top:8px;font-size:12.5px;color:#cbd5e1;padding:8px 12px;border-radius:8px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.2)"></div>
       </div>
@@ -4102,11 +4120,45 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
             <span style="font-weight:800;font-size:15px">🕸️ PFSP League 联盟博弈演化图（点击任意节点查看 Elo、PFSP 权重与克制关系）</span>
             <span class="placeholder-tag" id="leagueTag" style="margin-left:8px">PLACEHOLDER · 待接入 results/league_graph.json</span>
           </div>
-          <div style="font-size:11.5px;color:var(--text-dim)">🔵 Main 主将演进 &nbsp;|&nbsp; 🔴 Exploiter 漏洞猎手 &nbsp;|&nbsp; 🟡 AI Arena 外部开源强 Bot</div>
+          <div style="font-size:11.5px;color:var(--text-dim)">🔵 Main 主将演进 &nbsp;|&nbsp; 🔴 Exploiter 漏洞猎手 &nbsp;|&nbsp; 🟡 AI Arena / 内置 AI 标尺</div>
         </div>
         <div class="league-grid">
           <canvas id="leagueCanvas" width="780" height="410" style="cursor:pointer"></canvas>
           <div class="arch-stage" style="margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between" id="leagueNodeDetail"></div>
+        </div>
+      </div>
+
+      <!-- 6C: Phase 2 Self-Play Evolution Observatory (AI Ladder + Emergent Strategy + MoE Awakening + .SC2Replay Catalog) -->
+      <div class="panel" style="margin-bottom:18px" id="spObservatoryPanel">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+          <div>
+            <span style="font-weight:800;font-size:16px">🧬 Phase 2 Self-Play 进化观测台：AI 阶梯闯关 · 涌现打法指纹 · MoE 路由觉醒 · 3D 精华片库</span>
+            <span class="placeholder-tag" id="spObsBadge" style="margin-left:8px">SCHEMA READY · 等待 Phase 2 实训写入</span>
+          </div>
+        </div>
+
+        <!-- 1. Auto-Ascending SC2 Built-in AI Clearance Ladder -->
+        <div style="margin-bottom:18px">
+          <div style="font-weight:800;font-size:13.5px;color:#7dd3fc;margin-bottom:8px">🪜 客观实力标尺：SC2 内置 AI 自动升阶通关阶梯（滚动 20 局胜率 ≥ 75% 自动晋级）</div>
+          <div id="spAiLadderGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px"></div>
+        </div>
+
+        <!-- 2. Emergent Macro/Micro Evolution & Unit Composition Drift -->
+        <div style="margin-bottom:18px">
+          <div style="font-weight:800;font-size:13.5px;color:#86efac;margin-bottom:8px">🧠 涌现战术与运营演化（从 episodes.jsonl 自动聚合 · 兵种配方 &amp; EPM / 战损比 / 开矿节奏）</div>
+          <div id="spEmergentBox"></div>
+        </div>
+
+        <!-- 3. MoE 8-Expert Battle-Context Awakening Heatmap -->
+        <div style="margin-bottom:18px">
+          <div style="font-weight:800;font-size:13.5px;color:#d8b4fe;margin-bottom:8px">🔀 L2 MoE 8 专家「战局情境分工」热力图（前期 / 中期 / 后期 / 顺风 / 逆风）</div>
+          <div id="spMoeHeatmapBox" style="overflow-x:auto"></div>
+        </div>
+
+        <!-- 4. Curated Native .SC2Replay Catalog for 1080p 3D Desktop Rendering -->
+        <div>
+          <div style="font-weight:800;font-size:13.5px;color:#fde68a;margin-bottom:8px">🎥 自动挑局精选原生 <code>.SC2Replay</code> 片库（供桌面 SC2 客户端一键录 1080p 3D 真实画面 MP4）</div>
+          <div id="spReplayCatalogBox"></div>
         </div>
       </div>
 
@@ -4255,7 +4307,7 @@ bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
   </main>
   </div>
 
-  <script src="report_data.js?v=20261222_reels_24f"></script>
+  <script src="report_data.js?v=20261222_phase2_obs"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};
@@ -7888,7 +7940,7 @@ actions:
       renderMatrix("sl_end");
 
       // =========================
-      // 6A. DUAL-POV SELF-PLAY 2D REPLAY THEATER
+      // 6A. DUAL-POV SELF-PLAY 2D REPLAY THEATER (LIVE + DEMO FALLBACK)
       // =========================
       const spCanvas = document.getElementById("selfplayCanvas");
       const spCtx = spCanvas.getContext("2d");
@@ -7896,6 +7948,23 @@ actions:
       const spClock = document.getElementById("spClock");
       const spHud = document.getElementById("spHud");
       const spCommentary = document.getElementById("spCommentary");
+      const spDataTag = document.getElementById("spDataTag");
+      const spWpLeft = document.getElementById("spWpLeft");
+      const spWpRight = document.getElementById("spWpRight");
+      const spWpFill = document.getElementById("spWpFill");
+      const spMoeLive = document.getElementById("spMoeLive");
+      const spPovGodBtn = document.getElementById("spPovGod");
+      const spPovP1Btn = document.getElementById("spPovP1");
+
+      const SP_SHOWCASE = DATA.selfplay_showcase || { is_placeholder: true, replays_2d: [], sc2_replay_catalog: [] };
+      const LIVE_REPLAYS_2D = Array.isArray(SP_SHOWCASE.replays_2d) ? SP_SHOWCASE.replays_2d.filter(r => r && Array.isArray(r.frames) && r.frames.length > 0) : [];
+      let spPovMode = "god"; // "god" | "p1"
+      let spLiveIdx = 0;
+
+      if (spPovGodBtn && spPovP1Btn) {
+        spPovGodBtn.onclick = () => { spPovMode = "god"; spPovGodBtn.classList.add("active"); spPovP1Btn.classList.remove("active"); drawSelfPlay(); };
+        spPovP1Btn.onclick = () => { spPovMode = "p1"; spPovP1Btn.classList.add("active"); spPovGodBtn.classList.remove("active"); drawSelfPlay(); };
+      }
 
       const SP_SCENARIOS = {
         zvt: {
@@ -7935,13 +8004,115 @@ actions:
       let spSpeed = 1;
       let spInterval = null;
 
+      if (LIVE_REPLAYS_2D.length > 0) {
+        if (spDataTag) {
+          spDataTag.className = "placeholder-tag real";
+          spDataTag.textContent = `LIVE SELF-PLAY 2D · ${LIVE_REPLAYS_2D.length} 场实训高光录像`;
+        }
+        const spTabsEl = document.getElementById("spMatchTabs");
+        if (spTabsEl) {
+          spTabsEl.innerHTML = LIVE_REPLAYS_2D.map((r, i) => {
+            const cb = r.is_comeback ? " 🔥翻盘" : "";
+            const resTag = r.won ? "✓胜" : "✗负";
+            return `<button class="tab-btn ${i === 0 ? "active" : ""}" data-live-idx="${i}">[${r.tag || "match"}] ${r.matchup} vs ${r.p2_label || "Opp"} (${resTag}${cb})</button>`;
+          }).join("");
+          spTabsEl.querySelectorAll(".tab-btn").forEach(b => {
+            b.onclick = () => {
+              spTabsEl.querySelectorAll(".tab-btn").forEach(x => x.classList.remove("active"));
+              b.classList.add("active");
+              spLiveIdx = Number(b.dataset.liveIdx) || 0;
+              const frs = LIVE_REPLAYS_2D[spLiveIdx].frames;
+              spTimeline.max = String(Math.max(1, frs.length - 1));
+              spTimeline.value = "0";
+              drawSelfPlay();
+            };
+          });
+          spTimeline.max = String(Math.max(1, LIVE_REPLAYS_2D[0].frames.length - 1));
+          spTimeline.value = "0";
+        }
+      }
+
+      function drawLiveSelfPlayReplay() {
+        const rep = LIVE_REPLAYS_2D[spLiveIdx];
+        const frs = rep.frames;
+        const fi = Math.min(frs.length - 1, Math.max(0, Math.round(Number(spTimeline.value))));
+        const f = frs[fi];
+        const lastClk = frs[frs.length - 1].clock || "--:--";
+        spClock.textContent = `${f.clock || "--:--"} / ${lastClk} (${fi + 1}/${frs.length})`;
+
+        const wp = typeof f.win_prob === "number" ? Math.max(0.01, Math.min(0.99, f.win_prob)) : 0.5;
+        if (spWpLeft) spWpLeft.textContent = `🔵 ${rep.p1_label || "Main"} (${rep.p1_race}) 胜率: ${(wp * 100).toFixed(1)}%`;
+        if (spWpRight) spWpRight.textContent = `🔴 ${rep.p2_label || "Opponent"} (${rep.p2_race}): ${((1 - wp) * 100).toFixed(1)}%`;
+        if (spWpFill) spWpFill.style.width = `${(wp * 100).toFixed(1)}%`;
+        const moeTxt = (f.moe_top2 || []).map(([e, w]) => `E${e}(${Math.round(w * 100)}%)`).join(" + ") || "Routing...";
+        if (spMoeLive) spMoeLive.textContent = `MoE 激活: ${moeTxt}`;
+
+        const p1 = f.p1 || {}, p2 = f.p2 || {};
+        spHud.innerHTML = `
+          <div><b style="color:#38bdf8">● P1 ${rep.p1_race}</b> · 💎${p1.minerals ?? 0} 🧪${p1.vespene ?? 0} · 👥<b>${p1.food_used ?? 0}/${p1.food_cap ?? 0}</b> · ⚔️兵${p1.army ?? 0} · 击杀 <b>${p1.killed ?? 0}</b></div>
+          <div style="font-weight:900;color:#fde68a">${rep.map || "SC2 Ladder"}</div>
+          <div style="text-align:right"><b style="color:#f87171">● P2 ${rep.p2_race}</b> · ${f.p2 ? `💎${p2.minerals ?? 0} 👥<b>${p2.food_used ?? 0}/${p2.food_cap ?? 0}</b> · ⚔️兵${p2.army ?? 0} · 击杀 <b>${p2.killed ?? 0}</b>` : "SC2 Built-in AI"}</div>
+        `;
+        spCommentary.innerHTML = `⚡ <b>当前帧真实 SC2 指令</b>：P1 执行 <code>${p1.ability || "NO-OP"}</code> (#${p1.action_id ?? 0}) ${f.p2 ? `| P2 执行 <code>${p2.ability || "NO-OP"}</code> (#${p2.action_id ?? 0})` : ""} | 视角：<b>${spPovMode === "god" ? "上帝双视角全图" : "P1 战争迷雾视角"}</b>`;
+
+        const W = spCanvas.width, H = spCanvas.height;
+        spCtx.clearRect(0, 0, W, H);
+        spCtx.fillStyle = "#040812";
+        spCtx.fillRect(0, 0, W, H);
+        const pad = 26;
+        const side = Math.min(W - pad * 2, H - pad * 2);
+        const ox = (W - side) / 2, oy = (H - side) / 2;
+        const toPx = (nx, ny) => [ox + nx * side, oy + ny * side];
+
+        spCtx.fillStyle = "rgba(15,23,42,0.78)";
+        spCtx.fillRect(ox, oy, side, side);
+        spCtx.strokeStyle = "rgba(56,189,248,0.12)";
+        for (let g = 0; g <= 16; g++) {
+          const d = (side * g) / 16;
+          spCtx.beginPath(); spCtx.moveTo(ox + d, oy); spCtx.lineTo(ox + d, oy + side); spCtx.stroke();
+          spCtx.beginPath(); spCtx.moveTo(ox, oy + d); spCtx.lineTo(ox + side, oy + d); spCtx.stroke();
+        }
+        spCtx.strokeStyle = "rgba(56,189,248,0.45)";
+        spCtx.lineWidth = 2;
+        spCtx.strokeRect(ox, oy, side, side);
+
+        const enemies = spPovMode === "god" ? (f.enemy || []) : (f.enemy_vis_p1 || f.enemy || []);
+        enemies.forEach(([x, y, hp, fly]) => {
+          const [px, py] = toPx(x, y);
+          spCtx.fillStyle = fly ? "#fb7185" : "#ef4444";
+          spCtx.beginPath();
+          spCtx.moveTo(px, py - 6); spCtx.lineTo(px + 6, py); spCtx.lineTo(px, py + 6); spCtx.lineTo(px - 6, py);
+          spCtx.closePath(); spCtx.fill();
+        });
+        (f.own || []).forEach(([x, y, hp, fly]) => {
+          const [px, py] = toPx(x, y);
+          spCtx.fillStyle = fly ? "#38bdf8" : "#22c55e";
+          spCtx.beginPath(); spCtx.arc(px, py, 5.5, 0, Math.PI * 2); spCtx.fill();
+          spCtx.strokeStyle = hp > 0.6 ? "rgba(134,239,172,0.85)" : "#fbbf24";
+          spCtx.lineWidth = 1.4; spCtx.stroke();
+        });
+      }
+
       function drawSelfPlay() {
+        if (LIVE_REPLAYS_2D.length > 0) {
+          drawLiveSelfPlayReplay();
+          return;
+        }
         const pct = Number(spTimeline.value) / 100;
         const sc = SP_SCENARIOS[spKey];
         const sec = Math.round(pct * 720);
         const mm = String(Math.floor(sec / 60)).padStart(2, "0");
         const ss = String(sec % 60).padStart(2, "0");
         spClock.textContent = `${mm}:${ss} / 12:00`;
+
+        const demoWp = spKey === "cheese"
+          ? (pct < 0.35 ? 0.5 - pct * 0.65 : Math.min(0.96, 0.27 + (pct - 0.35) * 1.15))
+          : Math.min(0.97, Math.max(0.32, 0.5 + Math.sin(pct * 4) * 0.12 + pct * 0.38));
+        if (spWpLeft) spWpLeft.textContent = `🔵 ${sc.blue.name} 胜率 (Critic V): ${(demoWp * 100).toFixed(1)}%`;
+        if (spWpRight) spWpRight.textContent = `🔴 ${sc.red.name}: ${((1 - demoWp) * 100).toFixed(1)}%`;
+        if (spWpFill) spWpFill.style.width = `${(demoWp * 100).toFixed(1)}%`;
+        const bExpertPreview = pct < 0.2 ? "E0(54%) + E1(31%)" : pct < 0.45 ? (spKey === "cheese" ? "E3(68%) + E5(22%)" : "E1(49%) + E2(36%)") : "E5(52%) + E7(34%)";
+        if (spMoeLive) spMoeLive.textContent = `MoE 激活: ${bExpertPreview}`;
 
         const bSup = Math.min(200, Math.round(14 + pct * 186));
         const rSup = Math.min(196, Math.round(14 + pct * (spKey === "cheese" ? 118 : 174) - (pct > 0.72 ? (pct - 0.72) * 190 : 0)));
@@ -8039,11 +8210,13 @@ actions:
         document.getElementById("spPlayBtn").textContent = spPlaying ? "⏸ 暂停回放" : "▶ 播放回放";
         if (spPlaying) {
           spInterval = setInterval(() => {
-            let v = Number(spTimeline.value) + 0.6 * spSpeed;
-            if (v > 100) v = 0;
-            spTimeline.value = v;
+            const mx = Number(spTimeline.max) || 100;
+            const step = LIVE_REPLAYS_2D.length > 0 ? Math.max(1, Math.round(spSpeed)) : (0.6 * spSpeed);
+            let v = Number(spTimeline.value) + step;
+            if (v > mx) v = 0;
+            spTimeline.value = String(v);
             drawSelfPlay();
-          }, 80);
+          }, LIVE_REPLAYS_2D.length > 0 ? 180 : 80);
         } else if (spInterval) {
           clearInterval(spInterval);
           spInterval = null;
@@ -8053,16 +8226,120 @@ actions:
         spSpeed = spSpeed === 1 ? 2 : spSpeed === 2 ? 4 : 1;
         document.getElementById("spSpeedBtn").textContent = `倍速: ${spSpeed}×`;
       };
-      document.querySelectorAll("#spMatchTabs .tab-btn").forEach(b => {
-        b.onclick = () => {
-          document.querySelectorAll("#spMatchTabs .tab-btn").forEach(x => x.classList.remove("active"));
-          b.classList.add("active");
-          spKey = b.dataset.spm;
-          spTimeline.value = 25;
-          drawSelfPlay();
-        };
-      });
+      if (LIVE_REPLAYS_2D.length === 0) {
+        document.querySelectorAll("#spMatchTabs .tab-btn").forEach(b => {
+          b.onclick = () => {
+            document.querySelectorAll("#spMatchTabs .tab-btn").forEach(x => x.classList.remove("active"));
+            b.classList.add("active");
+            spKey = b.dataset.spm;
+            spTimeline.value = 25;
+            drawSelfPlay();
+          };
+        });
+      }
       drawSelfPlay();
+
+      // =========================
+      // 6C. PHASE 2 SELF-PLAY EVOLUTION OBSERVATORY (AI LADDER + EMERGENT + MOE + .SC2REPLAY CATALOG)
+      // =========================
+      (function initSelfPlayObservatory() {
+        const obsBadge = document.getElementById("spObsBadge");
+        const ladderGrid = document.getElementById("spAiLadderGrid");
+        const emergentBox = document.getElementById("spEmergentBox");
+        const moeBox = document.getElementById("spMoeHeatmapBox");
+        const catBox = document.getElementById("spReplayCatalogBox");
+        if (!ladderGrid || !emergentBox || !moeBox || !catBox) return;
+
+        const isLiveSp = !SP_SHOWCASE.is_placeholder;
+        if (obsBadge) {
+          obsBadge.className = "placeholder-tag" + (isLiveSp ? " real" : "");
+          obsBadge.textContent = isLiveSp
+            ? `LIVE PHASE 2 · ${SP_SHOWCASE.run_id} (${(SP_SHOWCASE.emergent_stats && SP_SHOWCASE.emergent_stats.total_games) || 0} 局已归档)`
+            : "SCHEMA READY · 启动 Self-Play 后自动灌入真实演化数据";
+        }
+
+        // 1. AI Ladder
+        const lad = SP_SHOWCASE.ai_ladder || { current_tier: 4, tiers: [] };
+        ladderGrid.innerHTML = (lad.tiers || []).map(t => {
+          const isCur = t.tier === lad.current_tier;
+          const wr = t.games > 0 ? ((t.wins / t.games) * 100).toFixed(0) + "%" : "—";
+          const bd = t.cleared ? "rgba(34,197,94,0.55)" : (isCur ? "rgba(56,189,248,0.75)" : "rgba(148,163,184,0.22)");
+          const bg = t.cleared ? "rgba(34,197,94,0.1)" : (isCur ? "rgba(56,189,248,0.14)" : "rgba(15,23,42,0.55)");
+          const stTxt = t.cleared ? (t.cleared_at_update ? `✓ 已通关 @u${t.cleared_at_update}` : "✓ 起始已越过") : (isCur ? `🔥 攻关中 (${wr})` : "🔒 待解锁");
+          return `<div style="padding:10px;border-radius:10px;border:1px solid ${bd};background:${bg};font-size:11.5px">
+            <div style="font-weight:800;color:#f8fafc">T${t.tier} · ${t.name}</div>
+            <div style="color:${t.cleared ? "#86efac" : (isCur ? "#7dd3fc" : "var(--text-dim)")};margin-top:4px;font-weight:700">${stTxt}</div>
+            <div style="color:var(--text-dim);font-size:10.5px;margin-top:2px;font-family:ui-monospace,monospace">${t.wins}/${t.games} 胜</div>
+          </div>`;
+        }).join("");
+
+        // 2. Emergent Strategy Table + Unit Composition
+        const em = SP_SHOWCASE.emergent_stats || { total_games: 0, stages: [], unit_comp_by_race: {}, top_abilities: [] };
+        if (!em.stages || em.stages.length === 0) {
+          emergentBox.innerHTML = `<div class="dd-callout" style="margin:0;font-size:12.5px">启动 Phase 2 Self-Play 后，每局结束自动写入 <code>results/&lt;run_id&gt;/episodes.jsonl</code>——这里将按训练阶段自动画出 <b>Elo / Self-Play 胜率 / EPM / 峰值兵力 / 开二矿时间 / 战损比</b> 演化表以及三族<b>主力兵种配方漂移</b>！</div>`;
+        } else {
+          const rows = em.stages.map(s => `<tr>
+            <td><code>${s.label}</code> (${s.games}局)</td>
+            <td><b>${s.elo_end}</b></td>
+            <td>${s.sp_wr != null ? (s.sp_wr * 100).toFixed(1) + "%" : "—"}</td>
+            <td>${s.bot_wr != null ? (s.bot_wr * 100).toFixed(1) + "%" : "—"}</td>
+            <td>${s.epm} (${(s.cmd_rate * 100).toFixed(0)}%)</td>
+            <td>${s.peak_workers} 农 / ${s.peak_army} 兵</td>
+            <td>${s.first_expand_sec != null ? s.first_expand_sec + "s" : "—"}</td>
+            <td><b>${s.kill_loss_ratio}×</b></td>
+          </tr>`).join("");
+          const raceCompHtml = ["zerg", "terran", "protoss"].map(rk => {
+            const arr = (em.unit_comp_by_race && em.unit_comp_by_race[rk]) || [];
+            if (!arr.length) return "";
+            const pills = arr.slice(0, 6).map(([u, c]) => `<span class="tok-chip">${u}: <b>${c}</b></span>`).join(" ");
+            return `<div style="margin-top:6px;font-size:12px"><b style="text-transform:uppercase;color:#7dd3fc">${rk}</b>: ${pills}</div>`;
+          }).join("");
+          emergentBox.innerHTML = `
+            <div style="overflow-x:auto">
+              <table class="dd-table" style="margin-top:0">
+                <thead><tr><th>训练阶段</th><th>Elo</th><th>Self-Play 胜率</th><th>内置 AI 胜率</th><th>EPM (有效指令%)</th><th>经济/兵力峰值</th><th>首开二矿</th><th>战损比</th></tr></thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>
+            ${raceCompHtml ? `<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid rgba(56,189,248,0.2)"><b>🧬 涌现主力兵种配方（累计峰值统计）</b>${raceCompHtml}</div>` : ""}
+          `;
+        }
+
+        // 3. MoE 8-Expert Battle-Context Heatmap
+        const moeArr = SP_SHOWCASE.moe_phase_stats || [];
+        if (!moeArr.length) {
+          moeBox.innerHTML = `<div class="dd-callout" style="margin:0;font-size:12.5px">Router 在前 250 步冻结以待 Critic 收敛，解冻后自动记录 <code>moe_phase_stats.jsonl</code>——此处将展示 <b>8 个 L2 专家在前期 / 中期 / 后期 / 顺风 / 逆风</b> 五种战局下的实时分工热力矩阵。</div>`;
+        } else {
+          const latest = moeArr[moeArr.length - 1];
+          const ctxLabels = [["early", "前期 0–4m"], ["mid", "中期 4–9m"], ["late", "后期 9m+"], ["ahead", "顺风领先 (V>0.25)"], ["behind", "逆风防守 (V<-0.25)"]];
+          const hdr = `<tr><th>战局情境 (@u${latest.update} · ${latest.router_frozen ? "Router 冻结预热中" : "Router 已解冻演化"})</th>` + [0,1,2,3,4,5,6,7].map(i => `<th>E${i}</th>`).join("") + `</tr>`;
+          const body = ctxLabels.map(([k, lbl]) => {
+            const obj = (latest.by_context || {})[k];
+            if (!obj || !obj.usage) return "";
+            const tds = obj.usage.map(v => {
+              const alpha = Math.min(0.85, Math.max(0.08, v * 3.8));
+              return `<td style="text-align:center;font-family:ui-monospace,monospace;background:rgba(168,85,247,${alpha.toFixed(2)});color:#f8fafc;font-weight:${v > 0.16 ? 800 : 500}">${(v * 100).toFixed(1)}%</td>`;
+            }).join("");
+            return `<tr><td><b>${lbl}</b> <span style="color:var(--text-dim);font-size:11px">(${obj.count}帧)</span></td>${tds}</tr>`;
+          }).join("");
+          moeBox.innerHTML = `<table class="dd-table" style="margin-top:0"><thead>${hdr}</thead><tbody>${body}</tbody></table>`;
+        }
+
+        // 4. Curated Native .SC2Replay Catalog
+        const cat = SP_SHOWCASE.sc2_replay_catalog || [];
+        if (!cat.length) {
+          catBox.innerHTML = `<div class="dd-callout" style="margin:0;font-size:12.5px">训练时自动挑局保存原生 <code>.SC2Replay</code>（覆盖<b>里程碑对比 / 首次击败 SL / AI 升阶 / 惊天大翻盘 / 百单位大团战</b>）至 <code>results/sc2_replays/&lt;run_id&gt;/</code>。拉回桌面 Mac/Windows 运行 <code>python3 scripts/render_3d_replay.py --replay xxx.SC2Replay</code> 即可自动调起真实 3D 星际引擎录成 1080p MP4 并上墙！</div>`;
+        } else {
+          const rows = cat.slice(-10).reverse().map(r => `<tr>
+            <td><span class="placeholder-tag real">${r.tag}</span></td>
+            <td><code>${r.file}</code></td>
+            <td><b>${r.matchup}</b> vs ${r.opponent_id}</td>
+            <td>${r.won ? "<span style='color:#4ade80;font-weight:800'>✓ 胜</span>" : "<span style='color:#fca5a5'>✗ 负</span>"} · Elo ${r.main_elo}</td>
+            <td>击杀 ${Math.round(r.total_clash_value || 0)} · 最低胜率 ${Math.round((r.min_win_prob || 0.5) * 100)}%</td>
+          </tr>`).join("");
+          catBox.innerHTML = `<div style="overflow-x:auto"><table class="dd-table" style="margin-top:0"><thead><tr><th>精选标签</th><th>原生录像文件</th><th>对阵</th><th>结果 &amp; Elo</th><th>精彩度指标</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        }
+      })();
 
       // =========================
       // 6B. INTERACTIVE PFSP LEAGUE NETWORK GRAPH

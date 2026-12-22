@@ -272,26 +272,51 @@ def _snapshot_2d_frame(
     obs_p1: RawObservation,
     ctx_p1: LiveFrameContext,
     act_p1: dict[str, Any] | None,
+    p1_ability_name: str = "",
+    obs_p2: RawObservation | None = None,
     ctx_p2: LiveFrameContext | None = None,
     act_p2: dict[str, Any] | None = None,
+    p2_ability_name: str = "",
+    win_prob: float | None = None,
+    moe_top2: list[list[float]] | None = None,
 ) -> dict[str, Any]:
-    """Captures a lightweight 2D tactical replay frame compatible with web/index.html Section 07."""
-    own_pts, enemy_pts = [], []
+    """Captures a rich Dual-POV 2D tactical replay frame (God-View + P1/P2 fog + Critic Win-Prob + MoE)."""
+    p1_own, p1_vis_enemy = [], []
     n_valid = len(ctx_p1.idx_to_tag)
     for i in range(n_valid):
         x = round(float(obs_p1.entity_xy[i, 0]), 3)
         y = round(float(obs_p1.entity_xy[i, 1]), 3)
         hp = round(float(obs_p1.entities[i, 4]), 2)
         fly = int(obs_p1.entities[i, 9] > 0.5)
-        if ctx_p1.idx_alliance[i] == 1 and len(own_pts) < 60:
-            own_pts.append([x, y, hp, fly])
-        elif ctx_p1.idx_alliance[i] == 4 and len(enemy_pts) < 60:
-            enemy_pts.append([x, y, hp, fly])
+        if ctx_p1.idx_alliance[i] == 1 and len(p1_own) < 60:
+            p1_own.append([x, y, hp, fly])
+        elif ctx_p1.idx_alliance[i] == 4 and len(p1_vis_enemy) < 60:
+            p1_vis_enemy.append([x, y, hp, fly])
+
+    # God-View P2 full army (when Self-Play P2 obs is available; fallback to P1 visible enemies)
+    p2_full: list[list[float]] = []
+    if obs_p2 is not None and ctx_p2 is not None:
+        for i in range(len(ctx_p2.idx_to_tag)):
+            if ctx_p2.idx_alliance[i] == 1 and len(p2_full) < 60:
+                p2_full.append(
+                    [
+                        round(float(obs_p2.entity_xy[i, 0]), 3),
+                        round(float(obs_p2.entity_xy[i, 1]), 3),
+                        round(float(obs_p2.entities[i, 4]), 2),
+                        int(obs_p2.entities[i, 9] > 0.5),
+                    ]
+                )
+    else:
+        p2_full = p1_vis_enemy
+
     sec = round(ctx_p1.game_loop / 22.4, 1)
     mm, ss = divmod(int(sec), 60)
     return {
         "t": ctx_p1.game_loop,
+        "sec": sec,
         "clock": f"{mm:02d}:{ss:02d}",
+        "win_prob": round(float(win_prob), 3) if win_prob is not None else 0.5,
+        "moe_top2": moe_top2 or [],
         "p1": {
             "minerals": ctx_p1.minerals,
             "vespene": ctx_p1.vespene,
@@ -301,6 +326,7 @@ def _snapshot_2d_frame(
             "army": ctx_p1.army_count,
             "killed": round(ctx_p1.killed_value, 0),
             "action_id": int((act_p1 or {}).get("action_type", 0)),
+            "ability": p1_ability_name,
         },
         "p2": (
             {
@@ -312,13 +338,125 @@ def _snapshot_2d_frame(
                 "army": ctx_p2.army_count,
                 "killed": round(ctx_p2.killed_value, 0),
                 "action_id": int((act_p2 or {}).get("action_type", 0)),
+                "ability": p2_ability_name,
             }
             if ctx_p2 is not None
             else None
         ),
-        "own": own_pts,
-        "enemy": enemy_pts,
+        "own": p1_own,
+        "enemy": p2_full,
+        "enemy_vis_p1": p1_vis_enemy,
     }
+
+
+class _EpisodeTracker:
+    """Lightweight per-episode emergent strategy & highlight tracker."""
+
+    def __init__(self, record_2d: bool = False) -> None:
+        self.record_2d = record_2d
+        self.reset(record_2d)
+
+    def reset(self, record_2d: bool = False) -> None:
+        self.record_2d = record_2d
+        self.steps = 0
+        self.cmd_issued = 0
+        self.peak_workers = 0
+        self.peak_army = 0
+        self.minerals_sum = 0.0
+        self.max_townhalls = 1
+        self.first_expand_sec: float | None = None
+        self.peak_units: dict[str, int] = {}
+        self.ability_counts: dict[str, int] = {}
+        self.min_win_prob = 1.0
+        self.max_win_prob = 0.0
+        self.frames_2d: list[dict[str, Any]] = []
+
+    def update(
+        self,
+        ctx1: LiveFrameContext,
+        exec_info1: dict[str, Any],
+        obs1: RawObservation | None = None,
+        act1: dict[str, Any] | None = None,
+        obs2: RawObservation | None = None,
+        ctx2: LiveFrameContext | None = None,
+        act2: dict[str, Any] | None = None,
+        exec_info2: dict[str, Any] | None = None,
+        step_meta: dict[str, Any] | None = None,
+    ) -> None:
+        self.steps += 1
+        self.minerals_sum += float(ctx1.minerals)
+        if ctx1.workers > self.peak_workers:
+            self.peak_workers = ctx1.workers
+        if ctx1.army_count > self.peak_army:
+            self.peak_army = ctx1.army_count
+        if ctx1.townhall_count > self.max_townhalls:
+            self.max_townhalls = ctx1.townhall_count
+            if self.first_expand_sec is None and ctx1.townhall_count >= 2:
+                self.first_expand_sec = round(ctx1.game_loop / 22.4, 1)
+        for uname, cnt in ctx1.own_unit_counts.items():
+            if cnt > self.peak_units.get(uname, 0):
+                self.peak_units[uname] = cnt
+
+        if exec_info1.get("issued"):
+            self.cmd_issued += 1
+            aname = str(exec_info1.get("ability_name") or f"ab_{exec_info1.get('ability_id', 0)}")
+            self.ability_counts[aname] = self.ability_counts.get(aname, 0) + 1
+
+        wp = step_meta.get("win_prob") if isinstance(step_meta, dict) else None
+        if wp is not None:
+            wpf = float(np.clip(wp, 0.0, 1.0))
+            if self.steps >= 15:  # Ignore first few frames before Critic warms up
+                self.min_win_prob = min(self.min_win_prob, wpf)
+                self.max_win_prob = max(self.max_win_prob, wpf)
+
+        if self.record_2d and obs1 is not None and (self.steps % 4 == 0 or len(self.frames_2d) < 2) and len(self.frames_2d) < 260:
+            self.frames_2d.append(
+                _snapshot_2d_frame(
+                    obs_p1=obs1,
+                    ctx_p1=ctx1,
+                    act_p1=act1,
+                    p1_ability_name=str(exec_info1.get("ability_name", "")),
+                    obs_p2=obs2,
+                    ctx_p2=ctx2,
+                    act_p2=act2,
+                    p2_ability_name=str((exec_info2 or {}).get("ability_name", "")),
+                    win_prob=wp,
+                    moe_top2=(step_meta or {}).get("moe_top2"),
+                )
+            )
+
+    def summarize(self, ctx1: LiveFrameContext, outcome: str, won: bool, opp_killed: float = 0.0) -> dict[str, Any]:
+        dur_sec = round(ctx1.game_loop / 22.4, 1)
+        dur_min = max(1.0 / 60.0, dur_sec / 60.0)
+        top_ab = sorted(self.ability_counts.items(), key=lambda kv: -kv[1])[:8]
+        # Keep top 12 unit types for compact emergent composition tracking
+        top_units = dict(sorted(self.peak_units.items(), key=lambda kv: -kv[1])[:12])
+        min_wp = round(self.min_win_prob, 3) if self.min_win_prob <= 1.0 else 0.5
+        max_wp = round(self.max_win_prob, 3) if self.max_win_prob >= 0.0 else 0.5
+        is_comeback = bool(won and min_wp <= 0.32 and self.steps >= 80)
+        return {
+            "steps": self.steps,
+            "duration_sec": dur_sec,
+            "outcome": outcome,
+            "won": bool(won),
+            "cmd_rate": round(self.cmd_issued / max(1, self.steps), 4),
+            "epm": round(self.cmd_issued / dur_min, 1),
+            "peak_workers": self.peak_workers,
+            "peak_army": self.peak_army,
+            "avg_minerals": round(self.minerals_sum / max(1, self.steps), 1),
+            "expansions": self.max_townhalls,
+            "first_expand_sec": self.first_expand_sec,
+            "killed_value": round(ctx1.killed_value, 1),
+            "lost_value": round(ctx1.lost_value, 1),
+            "opp_killed_value": round(opp_killed, 1),
+            "kill_loss_ratio": round(ctx1.killed_value / max(100.0, ctx1.lost_value), 3),
+            "total_clash_value": round(ctx1.killed_value + max(ctx1.lost_value, opp_killed), 1),
+            "unit_comp": top_units,
+            "top_abilities": [[k, v] for k, v in top_ab],
+            "min_win_prob": min_wp,
+            "max_win_prob": max_wp,
+            "is_comeback": is_comeback,
+        }
 
 
 class _MockSC2Instance:
@@ -346,10 +484,14 @@ class _MockSC2Instance:
         obs2 = make_synthetic_observation(self.cfg, self.opp_race, self.self_race, self.rng) if self.is_selfplay else None
         return obs1, obs2
 
+    def set_bot_difficulty(self, diff: int) -> None:
+        self.wcfg.bot_difficulty = int(diff)
+
     def step(
         self,
         act_p1: dict[str, Any] | int,
         act_p2: dict[str, Any] | int | None = None,
+        step_meta: dict[str, Any] | None = None,
     ) -> tuple[RawObservation, RawObservation | None, float, bool, dict[str, Any]]:
         _ = act_p2
         a1 = int(act_p1.get("action_type", 0)) if isinstance(act_p1, dict) else int(act_p1)
@@ -360,13 +502,42 @@ class _MockSC2Instance:
             self.ep_count += 1
         obs1 = make_synthetic_observation(self.cfg, self.self_race, self.opp_race, self.rng)
         obs2 = make_synthetic_observation(self.cfg, self.opp_race, self.self_race, self.rng) if self.is_selfplay else None
+        ep_stats = None
+        if done:
+            r_units = {0: {"Zergling": 18, "Roach": 8, "Drone": 42}, 1: {"Marine": 22, "SiegeTank": 4, "SCV": 40}, 2: {"Stalker": 14, "Zealot": 8, "Probe": 40}}
+            ep_stats = {
+                "steps": self.step_idx,
+                "duration_sec": round(self.step_idx * 8 / 22.4, 1),
+                "outcome": "victory" if reward > 0 else "defeat",
+                "won": reward > 0,
+                "cmd_rate": 0.68,
+                "epm": 115.0,
+                "peak_workers": 42,
+                "peak_army": 24,
+                "avg_minerals": 320.0,
+                "expansions": 2,
+                "first_expand_sec": 125.0,
+                "killed_value": 2400.0 if reward > 0 else 1100.0,
+                "lost_value": 1200.0 if reward > 0 else 2500.0,
+                "opp_killed_value": 1200.0 if reward > 0 else 2500.0,
+                "kill_loss_ratio": 2.0 if reward > 0 else 0.44,
+                "total_clash_value": 3600.0,
+                "unit_comp": r_units.get(int(self.self_race), {}),
+                "top_abilities": [["Attack", 22], ["Move", 18], ["Train", 12]],
+                "min_win_prob": round(float((step_meta or {}).get("win_prob", 0.5)), 3),
+                "max_win_prob": 0.72,
+                "is_comeback": False,
+            }
         info = {
             "step": self.step_idx,
             "race": int(self.self_race),
             "opp_race": int(self.opp_race),
+            "map": "MockMap64",
             "cmd_issued": a1 > 0,
             "outcome": ("victory" if reward > 0 else "defeat") if done else "",
             "match_mode": self.wcfg.match_mode,
+            "bot_difficulty": self.wcfg.bot_difficulty,
+            "episode_stats": ep_stats,
         }
         return obs1, obs2, reward, done, info
 
@@ -408,6 +579,10 @@ class _PySC2BotInstance:
         self._prev_killed = 0.0
         self._prev_collected = 0.0
         self._last_map_name = ""
+        self._tracker = _EpisodeTracker(record_2d=(worker_id == 0))
+
+    def set_bot_difficulty(self, diff: int) -> None:
+        self.wcfg.bot_difficulty = int(diff)
 
     def reset(self, self_race: Race | None = None, opp_race: Race | None = None) -> tuple[RawObservation, RawObservation | None]:
         from s2clientprotocol import sc2api_pb2 as sc_pb
@@ -450,6 +625,7 @@ class _PySC2BotInstance:
         self._shaping_accum = 0.0
         self._prev_killed = 0.0
         self._prev_collected = 0.0
+        self._tracker.reset(record_2d=(self.worker_id <= 1))
 
         obs_resp = self._ctrl.observe()
         avail = _query_available_abilities(self._ctrl, obs_resp, self.cfg.entity_max_count)
@@ -461,6 +637,7 @@ class _PySC2BotInstance:
         self,
         act_p1: dict[str, Any] | int,
         act_p2: dict[str, Any] | int | None = None,
+        step_meta: dict[str, Any] | None = None,
     ) -> tuple[RawObservation, RawObservation | None, float, bool, dict[str, Any]]:
         _ = act_p2
         assert self.extractor is not None and self.last_ctx is not None
@@ -478,6 +655,7 @@ class _PySC2BotInstance:
         executed_aid = int(act_dict.get("action_type", 0)) if exec_info.get("issued") else 0
         obs1, ctx1 = self.extractor.extract_live(obs_resp, avail, self._catalog, executed_last_action=executed_aid)
         self.last_ctx = ctx1
+        self._tracker.update(ctx1, exec_info, obs1=obs1, act1=act_dict, step_meta=step_meta)
 
         engine_done = bool(obs_resp.player_result)
         timeout_done = self.step_idx >= self.wcfg.max_episode_steps
@@ -496,10 +674,21 @@ class _PySC2BotInstance:
         self._prev_killed = ctx1.killed_value
         self._prev_collected = ctx1.collected_value
 
+        ep_stats = None
+        frames_2d = None
+        sc2_replay_bytes = None
         if done:
             self.ep_count += 1
             term_r, outcome = _compute_terminal_reward(obs_resp, player_id=1)
             reward += term_r
+            ep_stats = self._tracker.summarize(ctx1, outcome=outcome, won=(term_r > 0.25))
+            if self._tracker.record_2d and self._tracker.frames_2d:
+                frames_2d = list(self._tracker.frames_2d)
+            if term_r > 0.25 or ep_stats.get("is_comeback") or (self.worker_id <= 1 and self.ep_count % 5 == 0):
+                try:
+                    sc2_replay_bytes = self._ctrl.save_replay()
+                except Exception:
+                    sc2_replay_bytes = None
 
         info = {
             "step": self.step_idx,
@@ -510,10 +699,14 @@ class _PySC2BotInstance:
             "ability_id": int(exec_info.get("ability_id", 0)),
             "outcome": outcome,
             "match_mode": "bot",
+            "bot_difficulty": self.wcfg.bot_difficulty,
             "minerals": ctx1.minerals,
             "army": ctx1.army_count,
             "workers": ctx1.workers,
             "killed": ctx1.killed_value,
+            "episode_stats": ep_stats,
+            "frames_2d": frames_2d,
+            "sc2_replay_bytes": sc2_replay_bytes,
         }
         return obs1, None, float(reward), done, info
 
@@ -576,8 +769,10 @@ class _PySC2SelfPlayInstance:
         self._prev_k1 = 0.0
         self._prev_k2 = 0.0
         self._last_map_name = ""
-        self._recording_2d = False
-        self._frames_2d: list[dict[str, Any]] = []
+        self._tracker = _EpisodeTracker(record_2d=(worker_id <= 2))
+
+    def set_bot_difficulty(self, diff: int) -> None:
+        self.wcfg.bot_difficulty = int(diff)
 
     def reset(self, self_race: Race | None = None, opp_race: Race | None = None) -> tuple[RawObservation, RawObservation]:
         from s2clientprotocol import sc2api_pb2 as sc_pb
@@ -631,12 +826,8 @@ class _PySC2SelfPlayInstance:
         self._shaping_accum = 0.0
         self._prev_k1 = 0.0
         self._prev_k2 = 0.0
-        self._recording_2d = (
-            self.worker_id == 0
-            and bool(self.wcfg.save_2d_replay_dir)
-            and (self.ep_count % max(1, self.wcfg.record_2d_every) == 0)
-        )
-        self._frames_2d = []
+        # Always buffer 2D frames on workers 0..2 so epic comebacks / heavy clashes / milestones are never missed!
+        self._tracker.reset(record_2d=(self.worker_id <= 2))
 
         def _obs_pair(ctrl: Any, ext: RawSC2Extractor) -> tuple[RawObservation, LiveFrameContext]:
             resp = ctrl.observe()
@@ -653,6 +844,7 @@ class _PySC2SelfPlayInstance:
         self,
         act_p1: dict[str, Any] | int,
         act_p2: dict[str, Any] | int | None = None,
+        step_meta: dict[str, Any] | None = None,
     ) -> tuple[RawObservation, RawObservation, float, bool, dict[str, Any]]:
         assert self.ext1 is not None and self.ext2 is not None and self.ctx1 is not None and self.ctx2 is not None
         d1 = act_p1 if isinstance(act_p1, dict) else {"action_type": int(act_p1)}
@@ -681,8 +873,17 @@ class _PySC2SelfPlayInstance:
         self.ctx1, self.ctx2 = ctx1, ctx2
         self.step_idx += 1
 
-        if self._recording_2d and (self.step_idx % 4 == 0 or len(self._frames_2d) < 2) and len(self._frames_2d) < 300:
-            self._frames_2d.append(_snapshot_2d_frame(obs1, ctx1, d1, ctx2, d2))
+        self._tracker.update(
+            ctx1,
+            ex1,
+            obs1=obs1,
+            act1=d1,
+            obs2=obs2,
+            ctx2=ctx2,
+            act2=d2,
+            exec_info2=ex2,
+            step_meta=step_meta,
+        )
 
         engine_done = bool(resp1.player_result) or bool(resp2.player_result)
         timeout_done = self.step_idx >= self.wcfg.max_episode_steps
@@ -701,42 +902,22 @@ class _PySC2SelfPlayInstance:
         self._prev_k1 = ctx1.killed_value
         self._prev_k2 = ctx2.killed_value
 
-        replay_2d_path = ""
+        ep_stats = None
+        frames_2d = None
+        sc2_replay_bytes = None
         if done:
             self.ep_count += 1
             term_r, outcome = _compute_terminal_reward(resp1, player_id=1, ctx_p1=ctx1, ctx_p2=ctx2)
             reward += term_r
-            if self._recording_2d and self._frames_2d and self.wcfg.save_2d_replay_dir:
+            ep_stats = self._tracker.summarize(ctx1, outcome=outcome, won=(term_r > 0.25), opp_killed=ctx2.killed_value)
+            if self._tracker.record_2d and self._tracker.frames_2d:
+                frames_2d = list(self._tracker.frames_2d)
+            # Capture native .SC2Replay bytes for highlight curation in parent trainer (small ~60KB)
+            if self._tracker.record_2d or ep_stats.get("is_comeback") or ep_stats.get("total_clash_value", 0.0) >= 6000.0:
                 try:
-                    out_dir = Path(self.wcfg.save_2d_replay_dir)
-                    out_dir.mkdir(parents=True, exist_ok=True)
-                    r1_n = RACE_NAME_MAP.get(int(self.self_race), "Zerg")
-                    r2_n = RACE_NAME_MAP.get(int(self.opp_race), "Terran")
-                    fname = f"selfplay_ep{self.ep_count:04d}_{r1_n[0]}v{r2_n[0]}_{outcome}.json"
-                    payload = {
-                        "matchup": f"{r1_n[0]}v{r2_n[0]}",
-                        "p1_race": r1_n,
-                        "p2_race": r2_n,
-                        "map": self._last_map_name,
-                        "outcome": outcome,
-                        "reward": round(float(term_r), 3),
-                        "steps": self.step_idx,
-                        "frames": self._frames_2d,
-                    }
-                    dst = out_dir / fname
-                    dst.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-                    replay_2d_path = str(dst)
+                    sc2_replay_bytes = self._ctrl1.save_replay()
                 except Exception:
-                    pass
-            if self.wcfg.save_replay_dir and self.worker_id == 0 and (self.ep_count % max(1, self.wcfg.record_2d_every) == 0):
-                try:
-                    rp_dir = Path(self.wcfg.save_replay_dir)
-                    rp_dir.mkdir(parents=True, exist_ok=True)
-                    rp_bytes = self._ctrl1.save_replay()
-                    if rp_bytes:
-                        (rp_dir / f"selfplay_ep{self.ep_count:04d}_{outcome}.SC2Replay").write_bytes(rp_bytes)
-                except Exception:
-                    pass
+                    sc2_replay_bytes = None
 
         info = {
             "step": self.step_idx,
@@ -753,7 +934,9 @@ class _PySC2SelfPlayInstance:
             "workers": ctx1.workers,
             "killed": ctx1.killed_value,
             "opp_killed": ctx2.killed_value,
-            "replay_2d_path": replay_2d_path,
+            "episode_stats": ep_stats,
+            "frames_2d": frames_2d,
+            "sc2_replay_bytes": sc2_replay_bytes,
         }
         return obs1, obs2, float(reward), done, info
 
@@ -817,13 +1000,19 @@ def _worker_loop(
                     r1, r2 = payload
                 obs1, obs2 = env.reset(self_race=r1, opp_race=r2)
                 conn.send(("ok", (obs1, obs2)))
+            elif cmd == "set_bot_difficulty":
+                wcfg.bot_difficulty = int(payload)
+                env.set_bot_difficulty(int(payload))
+                conn.send(("ok", int(payload)))
             elif cmd == "step":
-                if isinstance(payload, tuple) and len(payload) == 2:
-                    a1, a2 = payload
+                if isinstance(payload, tuple) and len(payload) == 3:
+                    a1, a2, smeta = payload
+                elif isinstance(payload, tuple) and len(payload) == 2:
+                    a1, a2, smeta = payload[0], payload[1], None
                 else:
-                    a1, a2 = payload, None
+                    a1, a2, smeta = payload, None, None
                 try:
-                    obs1, obs2, reward, done, info = env.step(a1, a2)
+                    obs1, obs2, reward, done, info = env.step(a1, a2, step_meta=smeta)
                 except Exception as step_exc:
                     # Auto-recover from transient SC2 process crash without killing the whole training run!
                     restarts += 1
@@ -938,15 +1127,27 @@ class SC2WorkerPool:
             obs2_list.append(o2)
         return obs1_list, obs2_list
 
+    def set_bot_difficulty(self, new_difficulty: int) -> None:
+        """Dynamically promotes all Built-in AI anchor workers to a higher SC2 difficulty tier."""
+        for i, conn in enumerate(self._parent_conns):
+            if self.worker_modes[i] == "bot":
+                conn.send(("set_bot_difficulty", int(new_difficulty)))
+                status, data = conn.recv()
+                if status != "ok":
+                    raise RuntimeError(f"Worker set_bot_difficulty failed: {data}")
+
     def step(
         self,
         actions_p1: list[dict[str, Any] | int],
         actions_p2: list[dict[str, Any] | int | None] | None = None,
+        step_metas: list[dict[str, Any] | None] | None = None,
     ) -> tuple[list[RawObservation], list[RawObservation | None], np.ndarray, np.ndarray, list[dict[str, Any]]]:
         if actions_p2 is None:
             actions_p2 = [None] * len(actions_p1)
-        for conn, a1, a2 in zip(self._parent_conns, actions_p1, actions_p2):
-            conn.send(("step", (a1, a2)))
+        if step_metas is None:
+            step_metas = [None] * len(actions_p1)
+        for conn, a1, a2, sm in zip(self._parent_conns, actions_p1, actions_p2, step_metas):
+            conn.send(("step", (a1, a2, sm)))
         obs1_list: list[RawObservation] = []
         obs2_list: list[RawObservation | None] = []
         rewards, dones, infos = [], [], []
