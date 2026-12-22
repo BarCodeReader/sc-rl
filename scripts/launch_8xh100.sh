@@ -2,7 +2,7 @@
 # ==============================================================================
 # sc-rl Unified Operations & Experiment Launcher (Single Source of Truth)
 # ==============================================================================
-# Launcher Version : v5.0 (2026-12-22)
+# Launcher Version : v5.1 (2026-12-22)
 # Tracking Ledger  : results/launch_history.jsonl (every sync/sl/rl/record/stop logged!)
 # Persistent Config: .env.local (gitignored, auto-loaded):
 #     export SC_RL_STORAGE="/mnt/bn/bytenas-yunyike/sc-rl-main/data"
@@ -18,10 +18,14 @@
 #                   last_action_dropout=0.5 + NO-OP arg gating), zero-loss RL speedup
 #                   (fp16 IPC + dual-GPU concurrent inference + unpinned cores),
 #                   unified `sync` / `record` / `watch-record` / `history` & targeted `stop`.
+#   v5.1 (Dec 22) : Model-free live execution fixes (+-4 tile batched building placement snap,
+#                   gas geyser target snap, 1-worker build dispatch, SC2 ActionResult tracking),
+#                   atomic checkpoints + 500-step resume LR re-warmup, SL_RESUME=auto guard,
+#                   and pgrep double-zero fix.
 # ==============================================================================
 set -euo pipefail
 
-LAUNCHER_VERSION="v5.0-20261222"
+LAUNCHER_VERSION="v5.1-20261222"
 REPO_SLUG="${SC_RL_REPO:-BarCodeReader/sc-rl}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
@@ -79,6 +83,12 @@ SYNC_FILES=(
   "scripts/watch_progress.py"
   "scripts/render_3d_replay.py"
 )
+
+_pgrep_count() {
+  local c
+  c="$(pgrep -fc "$1" 2>/dev/null || true)"
+  echo "${c:-0}"
+}
 
 _current_commit() {
   if [ -d "${ROOT_DIR}/.git" ]; then
@@ -286,10 +296,12 @@ PY
     ENV_PREFIX=""
     for K in \
       BATCH_SIZE MAX_STEPS LR MIN_LR WARMUP_STEPS DROPOUT WEIGHT_DECAY \
-      CAUSAL_ALIGN ZERO_IS_SELECTED LAST_ACTION_DROPOUT EVAL_INTERVAL EARLY_STOP_PATIENCE SL_RESUME \
+      CAUSAL_ALIGN ZERO_IS_SELECTED LAST_ACTION_DROPOUT EVAL_INTERVAL EARLY_STOP_PATIENCE \
+      SL_RESUME SL_CKPT_DIR SHARD_DIR \
       NUM_ENVS BOT_ENVS BOT_DIFFICULTY MAX_UPDATES MAX_EP_STEPS KL_COEF CRITIC_LR CRITIC_WARMUP \
-      ACTOR_LR_WARMUP ROUTER_WARMUP_FREEZE RL_RESUME RL_MAPS \
-      REC_GAMES REC_DIFFICULTY REC_MAX_STEPS REC_DEVICE WATCH_EVERY_STEPS STOP_AT_STEP REC_DETERMINISTIC; do
+      ACTOR_LR_WARMUP ROUTER_WARMUP_FREEZE RL_RESUME RL_CKPT_DIR SL_ANCHOR_CKPT RL_MAPS \
+      LOG_INTERVAL SNAPSHOT_INTERVAL \
+      REC_GAMES REC_RACE REC_DIFFICULTY REC_MAX_STEPS REC_DEVICE WATCH_EVERY_STEPS STOP_AT_STEP REC_DETERMINISTIC; do
       if [ -n "${!K+x}" ]; then
         ENV_PREFIX="${ENV_PREFIX}${K}=$(printf '%q' "${!K}") "
       fi
@@ -322,11 +334,11 @@ PY
     fi
     echo ""
     echo "--- Active Processes & Recorded Replays ---"
-    echo "SC2_x64 workers  : $(pgrep -fc SC2_x64 2>/dev/null || echo 0)"
-    echo "prepare_dataset  : $(pgrep -fc prepare_dataset.py 2>/dev/null || echo 0)"
-    echo "sl_train         : $(pgrep -fc 'algos/sl_train\.py' 2>/dev/null || echo 0)"
-    echo "rl_league_train  : $(pgrep -fc 'algos/rl_league_train\.py' 2>/dev/null || echo 0)"
-    echo "eval_sl_live rec : $(pgrep -fc 'scripts/eval_sl_live\.py' 2>/dev/null || echo 0)"
+    echo "SC2_x64 workers  : $(_pgrep_count SC2_x64)"
+    echo "prepare_dataset  : $(_pgrep_count prepare_dataset.py)"
+    echo "sl_train         : $(_pgrep_count 'algos/sl_train\.py')"
+    echo "rl_league_train  : $(_pgrep_count 'algos/rl_league_train\.py')"
+    echo "eval_sl_live rec : $(_pgrep_count 'scripts/eval_sl_live\.py')"
     SC2_REP_CNT=$( (find "${ROOT_DIR}/results/sc2_replays" -name "*.SC2Replay" 2>/dev/null || true) | wc -l | tr -d ' ')
     REP2D_CNT=$( (find "${ROOT_DIR}/results/replays_2d" -name "*.json" ! -name "index.json" 2>/dev/null || true) | wc -l | tr -d ' ')
     echo "Archived Replays : ${SC2_REP_CNT} native .SC2Replay | ${REP2D_CNT} playable 2D JSON"
@@ -367,7 +379,7 @@ PY
     esac
     sleep 1
     _track_launch "stop" "${TARGET}" "stopped target=${TARGET}"
-    echo "Remaining processes: $(pgrep -fc 'prepare_dataset.py|sl_train.py|rl_league_train.py|eval_sl_live.py|SC2_x64' 2>/dev/null || echo 0)"
+    echo "Remaining processes: $(_pgrep_count 'prepare_dataset.py|sl_train.py|rl_league_train.py|eval_sl_live.py|SC2_x64')"
     ;;
 
   auto)
@@ -453,15 +465,30 @@ PY
       CAUSAL_ARGS+=(--zero-is-selected)
     fi
     SL_RESUME_ARGS=()
-    if [ -n "${SL_RESUME:-}" ] && [ -f "${SL_RESUME}" ]; then
-      SL_RESUME_ARGS=(--resume "${SL_RESUME}")
+    RESOLVED_SL_RESUME="${SL_RESUME:-}"
+    if [ "${RESOLVED_SL_RESUME}" = "auto" ] || [ "${RESOLVED_SL_RESUME}" = "1" ]; then
+      if [ -f "${SL_CKPT_DIR}/latest.pt" ]; then
+        RESOLVED_SL_RESUME="${SL_CKPT_DIR}/latest.pt"
+      elif [ -f "${SL_CKPT_DIR}/best.pt" ]; then
+        RESOLVED_SL_RESUME="${SL_CKPT_DIR}/best.pt"
+      else
+        echo "Error: SL_RESUME=${SL_RESUME} requested, but neither latest.pt nor best.pt exists in ${SL_CKPT_DIR}!" >&2
+        exit 1
+      fi
     fi
-    _track_launch "sl" "${RUN_ID}" "ckpt_dir=${SL_CKPT_DIR} max_steps=${MAX_STEPS:-30000} resume=${SL_RESUME:-none} causal=${CAUSAL_ALIGN:-1}"
+    if [ -n "${RESOLVED_SL_RESUME}" ]; then
+      if [ ! -f "${RESOLVED_SL_RESUME}" ]; then
+        echo "Error: SL_RESUME path does not exist: ${RESOLVED_SL_RESUME} (refusing to start from step 0!)" >&2
+        exit 1
+      fi
+      SL_RESUME_ARGS=(--resume "${RESOLVED_SL_RESUME}")
+    fi
+    _track_launch "sl" "${RUN_ID}" "ckpt_dir=${SL_CKPT_DIR} max_steps=${MAX_STEPS:-30000} resume=${RESOLVED_SL_RESUME:-none} causal=${CAUSAL_ALIGN:-1}"
     echo "=== [sl] Launching ${NGPUS}xH100 DDP All-Race Causal SL (${RUN_ID} -> ${SL_CKPT_DIR}) ==="
     echo "  Commit          : $(_current_commit) | Launcher ${LAUNCHER_VERSION}"
     echo "  Sim2Real Causal : CAUSAL_ALIGN=${CAUSAL_ALIGN:-1} ZERO_IS_SELECTED=${ZERO_IS_SELECTED:-1} LAST_ACTION_DROPOUT=${LAST_ACTION_DROPOUT:-0.5}"
-    if [ -n "${SL_RESUME:-}" ]; then
-      echo "  Resume From     : ${SL_RESUME} -> MAX_STEPS=${MAX_STEPS:-30000}"
+    if [ -n "${RESOLVED_SL_RESUME}" ]; then
+      echo "  Resume From     : ${RESOLVED_SL_RESUME} -> MAX_STEPS=${MAX_STEPS:-30000}"
     fi
     torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
       --config configs/base.yaml \
@@ -506,6 +533,9 @@ PY
     fi
     if [ -n "${REC_DEVICE:-}" ]; then
       REC_EXTRA+=(--device "${REC_DEVICE}")
+    fi
+    if [ -n "${REC_RACE:-}" ]; then
+      REC_EXTRA+=(--race "${REC_RACE}")
     fi
     if [ -f "/dev/shm/sc_rl_blind_test_shards/index.json" ] && [ "${MODE}" = "record" ]; then
       REC_EXTRA+=(--parity-shard-dir "/dev/shm/sc_rl_blind_test_shards")

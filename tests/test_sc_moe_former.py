@@ -19,7 +19,16 @@ from envs.protocol import (
     make_synthetic_observation,
     validate_all_race_action_masks,
 )
-from envs.sc2_worker_pool import SC2WorkerPool, WorkerConfig
+from envs.raw_extractor import (
+    TARGET_POINT,
+    TARGET_UNIT,
+    LiveFrameContext,
+    SC2AbilityCatalog,
+    SC2AbilityMeta,
+    translate_action_to_sc2_command,
+)
+from envs.sc2_worker_pool import SC2WorkerPool, WorkerConfig, _snap_building_placement
+from algos.sl_train import _cosine_lr
 
 
 def _small_test_cfg() -> SCMoEFormerConfig:
@@ -196,6 +205,108 @@ class TestSCMoEFormer(unittest.TestCase):
         finally:
             restarts = pool.close()
         self.assertGreaterEqual(restarts, 1)
+
+    def test_v51_live_exec_geyser_snap_single_worker_and_placement_spiral(self) -> None:
+        """Verifies model-free v5.1 fixes: gas geyser snap, 1-worker build dispatch, and +-4 tile placement snap."""
+        cfg = _small_test_cfg()
+        cat = SC2AbilityCatalog()
+        cat.by_id[882] = SC2AbilityMeta(ability_id=882, target_type=TARGET_UNIT, name="Build_Assimilator", is_building=True)
+        cat.by_id[883] = SC2AbilityMeta(ability_id=883, target_type=TARGET_POINT, name="Build_Gateway", is_building=True)
+
+        # Units: idx 0=Probe(10,10), idx 1=Probe(50,50), idx 2=Probe(100,100), idx 3=VespeneGeyser(52,52)
+        ctx = LiveFrameContext(
+            map_w=200.0,
+            map_h=200.0,
+            idx_to_tag=[101, 102, 103, 901],
+            idx_is_own=[True, True, True, False],
+            idx_xy_world=[(10.0, 10.0), (50.0, 50.0), (100.0, 100.0), (52.0, 52.0)],
+            idx_alliance=[1, 1, 1, 3],
+            idx_is_geyser=[False, False, False, True],
+            action_id_to_candidates={
+                410: [(882, {101, 102, 103})],
+                411: [(883, {101, 102, 103})],
+            },
+        )
+
+        # 1) Gas building: pointer mistakenly defaults to idx 0 (own Probe) -> must snap to geyser 901 & pick closest Probe 102!
+        cmd_gas, ex_gas = translate_action_to_sc2_command(
+            {"action_type": 410, "selected_units": [0, 1, 2], "target_unit": 0, "target_xy_coarse": 0, "target_xy_fine": 0},
+            ctx,
+            cat,
+            cfg,
+        )
+        self.assertIsNotNone(cmd_gas)
+        assert cmd_gas is not None
+        self.assertEqual(cmd_gas["target_kind"], "unit")
+        self.assertEqual(cmd_gas["target_unit_tag"], 901)
+        self.assertEqual(cmd_gas["unit_tags"], [102])
+        self.assertTrue(ex_gas["geyser_snapped"])
+        self.assertTrue(ex_gas["is_building"])
+
+        # 2) Point building: fallback selects all 3 probes -> must dispatch ONLY 1 closest probe to target!
+        cmd_bg, ex_bg = translate_action_to_sc2_command(
+            {"action_type": 411, "selected_units": [], "target_xy_coarse": 5, "target_xy_fine": 0},
+            ctx,
+            cat,
+            cfg,
+        )
+        self.assertIsNotNone(cmd_bg)
+        assert cmd_bg is not None
+        self.assertEqual(len(cmd_bg["unit_tags"]), 1)
+        self.assertTrue(ex_bg["is_building"])
+
+        # 3) Batched +-4 tile building placement snap: original (tx, ty) invalid, (round(tx)+2, round(ty)) valid!
+        class _FakePoint2D:
+            def __init__(self, x: float, y: float) -> None:
+                self.x, self.y = x, y
+
+        class _FakePlacement:
+            def __init__(self, ability_id: int, target_pos: _FakePoint2D) -> None:
+                self.ability_id, self.target_pos = ability_id, target_pos
+
+        class _FakeReq:
+            def __init__(self, placements: list[_FakePlacement]) -> None:
+                self.placements = placements
+
+        class _FakeMod:
+            Point2D = _FakePoint2D
+            RequestQuery = _FakeReq
+            RequestQueryBuildingPlacement = _FakePlacement
+
+        target_valid_x = float(round(cmd_bg["target_x"] + 2.0))
+        target_valid_y = float(round(cmd_bg["target_y"]))
+
+        class _FakeCtrl:
+            def query(self, req: _FakeReq) -> object:
+                class _Res:
+                    def __init__(self, code: int) -> None:
+                        self.result = code
+
+                class _Resp:
+                    placements = [
+                        _Res(1 if (abs(p.target_pos.x - target_valid_x) < 0.1 and abs(p.target_pos.y - target_valid_y) < 0.1) else 2)
+                        for p in req.placements
+                    ]
+
+                return _Resp()
+
+        snapped_cmd, snapped_ex = _snap_building_placement(
+            _FakeCtrl(), cmd_bg, ex_bg, 200.0, 200.0, query_proto_mod=_FakeMod, common_proto_mod=_FakeMod
+        )
+        assert snapped_cmd is not None
+        self.assertTrue(snapped_ex["placement_snapped"])
+        self.assertAlmostEqual(snapped_cmd["target_x"], target_valid_x, places=2)
+        self.assertAlmostEqual(snapped_cmd["target_y"], target_valid_y, places=2)
+
+    def test_cosine_lr_resume_rewarmup_smooth(self) -> None:
+        """Resuming 30k -> 60k must ramp smoothly from min_lr over 500 steps without an instantaneous LR spike."""
+        lr_at_30k = _cosine_lr(30000, warmup_steps=1000, total_steps=60000, base_lr=3e-4, min_lr=3e-5, resume_step=30000)
+        lr_at_30250 = _cosine_lr(30250, warmup_steps=1000, total_steps=60000, base_lr=3e-4, min_lr=3e-5, resume_step=30000)
+        lr_at_30500 = _cosine_lr(30500, warmup_steps=1000, total_steps=60000, base_lr=3e-4, min_lr=3e-5, resume_step=30000)
+        lr_target = _cosine_lr(30500, warmup_steps=1000, total_steps=60000, base_lr=3e-4, min_lr=3e-5, resume_step=0)
+        self.assertLess(lr_at_30k, 3.1e-5)
+        self.assertGreater(lr_at_30250, lr_at_30k)
+        self.assertAlmostEqual(lr_at_30500, lr_target, places=10)
 
 
 if __name__ == "__main__":

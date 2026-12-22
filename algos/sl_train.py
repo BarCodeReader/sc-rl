@@ -289,11 +289,32 @@ def _run_validation(
     }
 
 
-def _cosine_lr(step: int, warmup_steps: int, total_steps: int, base_lr: float, min_lr: float) -> float:
+def _save_torch_atomic(payload: dict[str, Any], target_path: Path) -> None:
+    """Writes checkpoint to a temp sibling and atomically replaces target so sidecar readers never see half-writes."""
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
+    torch.save(payload, tmp_path)
+    os.replace(tmp_path, target_path)
+
+
+def _cosine_lr(
+    step: int,
+    warmup_steps: int,
+    total_steps: int,
+    base_lr: float,
+    min_lr: float,
+    resume_step: int = 0,
+    resume_warmup: int = 500,
+) -> float:
     if step < warmup_steps:
         return base_lr * float(step + 1) / float(max(1, warmup_steps))
     progress = min(1.0, float(step - warmup_steps) / float(max(1, total_steps - warmup_steps)))
-    return min_lr + 0.5 * (base_lr - min_lr) * (1.0 + math.cos(math.pi * progress))
+    target_lr = min_lr + 0.5 * (base_lr - min_lr) * (1.0 + math.cos(math.pi * progress))
+    # Smooth re-warmup when resuming past a previous cosine tail (e.g. 30k -> 60k) to prevent AdamW LR jump spikes.
+    if resume_step > 0 and resume_warmup > 0 and step >= resume_step and (step - resume_step) < resume_warmup:
+        alpha = float(step - resume_step + 1) / float(resume_warmup)
+        return min_lr + alpha * (target_lr - min_lr)
+    return target_lr
 
 
 def main() -> None:
@@ -439,14 +460,19 @@ def main() -> None:
     early_stopped = False
     if args.resume is not None and args.resume.exists():
         ckpt = torch.load(args.resume, map_location=device, weights_only=False)
-        raw_model.load_state_dict(ckpt["model"])
-        optimizer.load_state_dict(ckpt["optimizer"])
+        sd = {(k[10:] if k.startswith("_orig_mod.") else k): v for k, v in ckpt["model"].items()}
+        raw_model.load_state_dict(sd)
+        if "optimizer" in ckpt:
+            optimizer.load_state_dict(ckpt["optimizer"])
         start_step = int(ckpt.get("step", 0))
         best_loss = float(ckpt.get("best_loss", float("inf")))
         if ckpt.get("best_val_loss") is not None:
             best_val_loss = float(ckpt["best_val_loss"])
         if is_rank0:
-            print(f"[sl_train] Resumed from {args.resume} at step {start_step} (best_val_loss={best_val_loss:.4f})")
+            print(
+                f"[sl_train] Resumed from {args.resume} at step {start_step} "
+                f"(best_val_loss={best_val_loss:.4f}, 500-step smooth LR re-warmup enabled)"
+            )
 
     telemetry = TrainingTelemetry(
         out_dir=args.results_dir,
@@ -535,7 +561,14 @@ def main() -> None:
                 if seq.masks.use_target_xy is None:
                     seq.masks.use_target_xy = has_cmd
 
-                lr_now = _cosine_lr(step, args.warmup_steps, args.max_steps, args.lr, args.min_lr)
+                lr_now = _cosine_lr(
+                    step,
+                    args.warmup_steps,
+                    args.max_steps,
+                    args.lr,
+                    args.min_lr,
+                    resume_step=start_step,
+                )
                 for idx_g, g in enumerate(optimizer.param_groups):
                     g["lr"] = lr_now * (args.router_lr_scale if idx_g == 2 else 1.0)
 
@@ -625,7 +658,7 @@ def main() -> None:
                                 "model": raw_model.state_dict(),
                                 "optimizer": optimizer.state_dict(),
                             }
-                            torch.save(ckpt_best, args.checkpoints_dir / "best.pt")
+                            _save_torch_atomic(ckpt_best, args.checkpoints_dir / "best.pt")
                             telemetry.log_event(
                                 "best_val_checkpoint",
                                 f"New best Val Loss at step {step}: {best_val_loss:.4f}",
@@ -660,11 +693,11 @@ def main() -> None:
                         "model": raw_model.state_dict(),
                         "optimizer": optimizer.state_dict(),
                     }
-                    torch.save(ckpt_data, args.checkpoints_dir / "latest.pt")
+                    _save_torch_atomic(ckpt_data, args.checkpoints_dir / "latest.pt")
                     telemetry.log_event("checkpoint_saved", f"Saved latest.pt at step {step}", {"step": step, "loss": round(float(loss.item()), 4)})
                     if not use_val and float(loss.item()) < best_loss:
                         best_loss = float(loss.item())
-                        torch.save(ckpt_data, args.checkpoints_dir / "best.pt")
+                        _save_torch_atomic(ckpt_data, args.checkpoints_dir / "best.pt")
                         telemetry.log_event("best_checkpoint", f"New best.pt at step {step} (loss={best_loss:.4f})", {"step": step, "best_loss": round(best_loss, 4)})
                         telemetry.log_eval(
                             step=step,

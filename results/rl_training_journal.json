@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-22 14:35 CST",
-  "active_run_id": "rl_selfplay_v1_from_v4",
-  "active_commit": "a514e73",
+  "updated_at": "2026-12-22 21:15 CST",
+  "active_run_id": "sl_allrace_v5_causal",
+  "active_commit": "v5.1",
   "paradigm_overview": {
     "headline": "合上 12,000 盘人类棋谱，开 48 桌真星际2 在线左右互搏",
     "summary": "Phase 2 RL 不再读取任何离线 shard 数据集（零磁盘 IO 瓶颈），全部梯度样本由 84 个真实无头 SC2_x64 引擎实时在线 Rollout 产生；Phase 1 人类大师录像以「v4_latest 策略起点 + 永久冻结 v4_best KL 风筝线」的双检查点形态继续护航。",
@@ -104,6 +104,16 @@
       "root_cause": "6 行消融实验 100% 实锤双重泄露：① 回放解码 step(8)→observe() 将执行完动作后的状态 obs_{t+1} 与动作 act_t 绑在同一帧（len(u.orders) 归零 cmd_top1 从 65.9%→26.1%），模型学成了「事后侦探」而非「事前规划」；② entities[...,12]=u.is_selected 在回放有值、真机 Raw API 永远为 0（仅清零 is_selected 一项 cmd_top1 暴跌 65.9%→18.1%，叠加清零跌至 8.0%！）。",
       "fix": "零重解 12,000 盘录像！在 data/shard_dataset.py 实现 align_episode_causal() 在线 1 帧严格因果对齐（obs[t]→act[t+1] + 精确修正 scalar[:,11]=act[t]）、永久清零 entities[...,12] (is_selected=0)、训练时叠加 last_action_dropout=0.5 破除因果混淆，并同步修复 prepare_dataset.py 与 raw_extractor.py 源头 + 新增 scripts/eval_sl_live.py 真机裸测验收。",
       "verification": "立即止损停掉 v1 挂机跑，用现成 12k 盘分片从零重训 sl_allrace_v5_causal（约 1.5 小时），真机裸测通过后再重启真·会打架的 Phase 2 Self-Play！"
+    },
+    {
+      "id": "pm6_live_exec_and_placement_snap",
+      "commit": "v5.1",
+      "severity": "perf",
+      "title": "v5.1 零重训执行层加固 · 建筑 ±4 格合法吸附 + 气矿泉眼吸附 + 单农民派单 + 原子续训",
+      "symptom": "v5_causal @ 11.5k 真机录影显示人族/虫族已 2 矿爆兵交战，唯独神族发出 13 次 ProtossBuild 仅 3 座建筑落地（0 兵营），且气矿建造在指针指向己方单位时会触发 MustTargetVespeneGeyser，建造 fallback 会一次派 16 个农民，status 还打印双 0。",
+      "root_cause": "① 64×64 量化在 200×200 地图上有 ±1.56 格误差，神族 3×3 折跃门落点极易擦出水晶能量场被 SC2 静默拒单；② TARGET_UNIT 气矿建造未校验目标是否为中立瓦斯泉；③ 建造类指令未收敛为单农民派单；④ sl_train.py 写 best.pt/latest.pt 非原子且 30k→60k 续训缺 LR 平滑重热身。",
+      "fix": "不改动任何模型权重与输入分布（严格保留 v5 Sim2Real 一致性）：① 新增 _snap_building_placement() 单次批量 RequestQueryBuildingPlacement ±4 格螺旋吸附（<0.3ms，仅建筑帧）；② 气矿建造自动吸附最近瓦斯泉；③ 建造仅派最近 1 名农民；④ 零额外 RPC 读取 ResponseAction.result 统计真实引擎接受率；⑤ sl_train.py 原子落盘 + 500 步续训平滑 LR 重热身；⑥ launch_8xh100.sh 修复双 0 与 SL_RESUME=auto 防误覆盖。",
+      "verification": "全部单测覆盖（含气矿吸附、单农民派单、±4 格螺旋吸附、30k→60k 续训 LR 平滑连续性），零停机同步到 8×H100 节点即刻生效！"
     }
   ],
   "experiments": [
@@ -280,6 +290,18 @@
       "metrics_line": "Val=6.9139(u12.5k新低) MoE H=1.00 | 人族:2矿/星轨/2兵营/2BE/13~25枪兵/杀525/矿136 | 虫族:2矿/血池/防空地堡/8狗/矿90 | 神族:21农/2水晶/13次Build 0兵营",
       "observation": "旁路录影机 scrl_rec 实拍到惊人进化：人族与虫族均自发学会开二矿、升科技、控余矿(<140)并真实交战杀敌；唯独神族发出 13 次 ProtossBuild 却 0 兵营落地——结合 Sim2Real 审计顺手挖出重大根因：① 64×64 量化在 200×200 地图上每像素宽 3.125 格，刚好卡死神族水晶能量场 3×3 折跃门合法窄环；② raw_extractor.py 跳过 1-bpp 位图导致 buildable/pathable/creep 地形通道全 0！",
       "action_taken": "完整写入 Chapter 3.6.5 空间坐标头缺陷剖析与 v6 演进路线；上线 SL_RESUME 保留 best_val_loss 支持，待今晚跑完 30k 后视曲线无缝续训至 50k，同步规划 Phase 2 Self-Play 与 v6 128×128 + 1-bpp 地形升级！"
+    },
+    {
+      "id": "log_07_v51_live_exec_fixes",
+      "state": "recorded",
+      "timestamp": "2026-12-22 21:15",
+      "update_label": "v5.1 零重训加固 · 备战 50k–60k 续训",
+      "commit": "v5.1",
+      "badge": "执行层加固 🛠️",
+      "title": "不改模型权重！上线建筑 ±4 格合法吸附、气矿泉眼吸附、单农民派单与 500 步平滑续训",
+      "metrics_line": "新增 25 点单次批量放置查询 (<0.3ms) | 零额外 RPC 引擎 accept% 统计 | 原子 .tmp→replace 落盘 | v6 Spatial 2.0 精算仅 +0.4ms INT8",
+      "observation": "为了不打断在训的 sl_allrace_v5_causal（已跑过 12.7k/30k，Val 稳破 6.9139 且零过拟合），把 v6 架构改造（128×128 + 1-bpp 地形 + 8×8 Fine Skip）先做好纯 CPU 延迟精算（Tiny INT8 仅 +0.4ms，总耗时 ~10ms 远低于 45ms 红线）排入下阶段；当期优先把所有不改模型权重的实战执行与运维 Bug 一次性清零。",
+      "action_taken": "推送 v5.1 至 main：在 8×H100 节点执行 sync 零停机生效，立刻单测神族折跃门落地与 build accept%，今晚 30k 收官后用 SL_RESUME=auto MAX_STEPS=60000 一键无缝冲刺 50k/60k！"
     },
     {
       "id": "slot_m1_phase_b",

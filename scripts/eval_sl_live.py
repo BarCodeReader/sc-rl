@@ -254,6 +254,8 @@ def _evaluate_once(
         max_episode_steps=args.max_steps,
     )
     env = _PySC2BotInstance(cfg, wcfg, worker_id=0)
+    race_filter = str(getattr(args, "race", "all") or "all").lower()
+    race_lookup = {"zerg": Race.ZERG, "terran": Race.TERRAN, "protoss": Race.PROTOSS}
     races = [Race.ZERG, Race.TERRAN, Race.PROTOSS]
     opp_label = f"Built-in AI ({AI_DIFF_NAMES.get(args.difficulty, f'd{args.difficulty}')})"
     wins = 0
@@ -261,8 +263,12 @@ def _evaluate_once(
 
     try:
         for gi in range(args.games):
-            r_self = races[gi % 3]
-            r_opp = races[(gi + 1) % 3]
+            if race_filter in race_lookup:
+                r_self = race_lookup[race_filter]
+                r_opp = races[(int(r_self) + gi + 1) % 3]
+            else:
+                r_self = races[gi % 3]
+                r_opp = races[(gi + 1) % 3]
             obs, _ = env.reset(self_race=r_self, opp_race=r_opp)
             # Always capture 2D replay frames for live web playback
             env._tracker.record_2d = True
@@ -332,9 +338,15 @@ def _evaluate_once(
                         frames_2d,
                     )
 
+            acc_r = ep.get("cmd_accept_rate")
+            acc_str = f" accept={acc_r*100:.0f}%" if acc_r is not None else ""
+            b_att = int(ep.get("build_attempts", 0) or 0)
+            b_ok = int(ep.get("build_accepted", 0) or 0)
+            b_snap = int(ep.get("build_snapped", 0) or 0)
+            b_str = f" build={b_ok}/{b_att}(snap={b_snap})" if b_att > 0 else ""
             print(
                 f"  Game {gi + 1}/{args.games} [{r_self.name} vs {r_opp.name} d={args.difficulty}] "
-                f"outcome={ep.get('outcome')} ({dt:.1f}s) | cmd_rate={ep.get('cmd_rate', 0)*100:.1f}% "
+                f"outcome={ep.get('outcome')} ({dt:.1f}s) | cmd_rate={ep.get('cmd_rate', 0)*100:.1f}%{acc_str}{b_str} "
                 f"epm={ep.get('epm', 0):.0f} | workers={ep.get('peak_workers')} army={ep.get('peak_army')} "
                 f"bases={ep.get('expansions')} min={ep.get('avg_minerals', 0):.0f} killed={ep.get('killed_value', 0):.0f}",
                 flush=True,
@@ -359,6 +371,7 @@ def main() -> None:
     parser.add_argument("--sc2-path", type=str, default=str(ROOT / "data" / "sc2" / "StarCraftII"))
     parser.add_argument("--device", type=str, default="", help="Torch device (default: cuda:7 on 8xGPU else cuda:0/cpu)")
     parser.add_argument("--games", type=int, default=3, help="Number of live games per milestone (cycles Z/T/P)")
+    parser.add_argument("--race", choices=["all", "zerg", "terran", "protoss"], default="all", help="Play all 3 races or focus on 1 race")
     parser.add_argument("--difficulty", type=int, default=2, help="SC2 AI difficulty (1=VeryEasy..7=VeryHard)")
     parser.add_argument("--max-steps", type=int, default=1200, help="Max agent steps per game (~7.1 min @ step_mul=8)")
     parser.add_argument("--deterministic", action="store_true", help="Use argmax instead of stochastic sampling")
@@ -403,21 +416,28 @@ def main() -> None:
         flush=True,
     )
     last_recorded_step = -10**9
+    last_seen_mtime_ns = -1
     while True:
         if args.checkpoint.exists():
             try:
-                ckpt_meta = _load_ckpt_safe(args.checkpoint)
-                cur_step = int(ckpt_meta.get("step", 0))
-                del ckpt_meta
-            except Exception as exc:
-                print(f"[eval_sl_live] Transient checkpoint read warning: {exc}", flush=True)
-                cur_step = -1
-            if cur_step >= 0 and (last_recorded_step < 0 or cur_step - last_recorded_step >= args.watch_every_steps or cur_step >= args.stop_at_step):
-                recorded = _evaluate_once(model, cfg, device, args.checkpoint, run_tag, args)
-                last_recorded_step = recorded
-                if recorded >= args.stop_at_step:
-                    print(f"[eval_sl_live] Reached target step {recorded:,} >= {args.stop_at_step:,}. Exiting cleanly!", flush=True)
-                    break
+                cur_mtime_ns = args.checkpoint.stat().st_mtime_ns
+            except OSError:
+                cur_mtime_ns = -1
+            if cur_mtime_ns != last_seen_mtime_ns:
+                try:
+                    ckpt_meta = _load_ckpt_safe(args.checkpoint)
+                    cur_step = int(ckpt_meta.get("step", 0))
+                    del ckpt_meta
+                    last_seen_mtime_ns = cur_mtime_ns
+                except Exception as exc:
+                    print(f"[eval_sl_live] Transient checkpoint read warning: {exc}", flush=True)
+                    cur_step = -1
+                if cur_step >= 0 and (last_recorded_step < 0 or cur_step - last_recorded_step >= args.watch_every_steps or cur_step >= args.stop_at_step):
+                    recorded = _evaluate_once(model, cfg, device, args.checkpoint, run_tag, args)
+                    last_recorded_step = recorded
+                    if recorded >= args.stop_at_step:
+                        print(f"[eval_sl_live] Reached target step {recorded:,} >= {args.stop_at_step:,}. Exiting cleanly!", flush=True)
+                        break
         time.sleep(max(10.0, float(args.poll_sec)))
 
 
