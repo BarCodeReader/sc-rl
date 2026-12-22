@@ -4513,23 +4513,26 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
 
       <div class="dual-grid" style="margin-top:0">
         <div class="panel">
-          <div style="font-weight:800;font-size:14.5px;margin-bottom:12px">⚡ 在 Lumios 8×H100 节点一键拉取并启动</div>
-          <div class="code-box" id="quickstartCode"><button class="copy-btn" data-copy="quickstartCode">复制</button># 1. 拉取仓库并接入飞书实时监控群 Webhook
-git clone https://github.com/BarCodeReader/sc-rl.git && cd sc-rl
-export LARK_WEBHOOK_URL="https://open.feishu.cn/open-apis/bot/v2/hook/xxxx"
-python scripts/lark_watch.py test-webhook
+          <div style="font-weight:800;font-size:14.5px;margin-bottom:12px">⚡ 统一运维总控脚本（<code>scripts/launch_8xh100.sh v5.0</code> · 全命令自动 Tracking）</div>
+          <div class="code-box" id="quickstartCode"><button class="copy-btn" data-copy="quickstartCode">复制</button># 0. 一键拉取最新代码（自动解析 GitHub main SHA 绕过 CDN + 记入 .synced_commit）
+bash scripts/launch_8xh100.sh sync
 
-# 2. 2 分钟 8×H100 DDP 全链路冒烟验证（自动发飞书卡片）
-bash scripts/launch_8xh100.sh smoke
+# 1. Phase 1 · 8×H100 严格因果 SL（v5_causal 默认开启 1帧对齐 + 清零 is_selected + last_act_drop=0.5）
+bash scripts/launch_8xh100.sh tmux sl sl_allrace_v5_causal
 
-# 3. 统一一键数据准备（默认暴雪官方 3.16.1 无 Mod 大包 + .s2ma CDN 自动缓存 + 128核解码 + ByteNAS备份）
-DECODE_WORKERS=128 bash scripts/prepare_all_data.sh
+# 2. 旁路自动录影机（独立 cuda:7 + tmux scrl_rec，每 +5k 步自动录 Z/T/P .SC2Replay + 2D JSON）
+bash scripts/launch_8xh100.sh tmux watch-record sl_allrace_v5_causal
 
-# 4. 正式开训：Phase 1 8卡全种族 SL（内置 90/10 Episode 验证集 + Val Loss 驱动 best.pt + DDP 自动早停）
-BATCH_SIZE=16 MAX_STEPS=30000 bash scripts/launch_8xh100.sh sl sl_allrace_v3_blizz316
+# 3. 单次真机 4.10 裸测验收 + 3.16.1 vs 4.10 逐通道 Sim2Real 审计
+bash scripts/launch_8xh100.sh record sl_allrace_v5_causal
 
-# 5. Phase 2 全三族 PFSP League 自博弈（从最佳 Val Loss 权重热启动）
-bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
+# 4. Phase 2 · 48 路真 1v1 Self-Play + 自动升阶 AI 梯子（fp16 IPC + 双卡并发推理）
+bash scripts/launch_8xh100.sh tmux rl rl_selfplay_v2_from_v5
+
+# 5. 全景监控 / 发射台历史审计 / 精准启停（all | sl | rl | rec | data）
+bash scripts/launch_8xh100.sh status
+bash scripts/launch_8xh100.sh history 15
+bash scripts/launch_8xh100.sh stop rec</div>
         </div>
 
         <div class="panel">

@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# sc-rl Unified Launcher (8xH100 + 188 CPU + 1600GB RAM + Persistent ByteNAS)
+# sc-rl Unified Operations & Experiment Launcher (Single Source of Truth)
 # ==============================================================================
-# Optional persistent config (survives container restarts on ByteNAS):
-#   Create `.env.local` in repo root (gitignored):
+# Launcher Version : v5.0 (2026-12-22)
+# Tracking Ledger  : results/launch_history.jsonl (every sync/sl/rl/record/stop logged!)
+# Persistent Config: .env.local (gitignored, auto-loaded):
 #     export SC_RL_STORAGE="/mnt/bn/bytenas-yunyike/sc-rl-main/data"
 #     export LARK_WEBHOOK_URL="https://open.larkoffice.com/open-apis/bot/v2/hook/xxxx"
 #
-# Commands:
-#   bash scripts/launch_8xh100.sh tmux auto [run_id]   # ★ Recommended: run data -> SL unattended in tmux
-#   bash scripts/launch_8xh100.sh auto [run_id]        # Run data prep (or NAS fast-restore) -> Phase 1 SL
-#   bash scripts/launch_8xh100.sh data                 # Prepare / restore dataset on persistent NAS + /dev/shm
-#   bash scripts/launch_8xh100.sh sl [run_id]          # Phase 1: 8xH100 DDP All-Race SL (full run, Val-best best.pt)
-#   bash scripts/launch_8xh100.sh rl [run_id] [ckpt]   # Phase 2: All-Race PFSP League RL (from SL best.pt)
-#   bash scripts/launch_8xh100.sh smoke                # 2-min 8xH100 + Lark end-to-end smoke check
-#   bash scripts/launch_8xh100.sh status               # Check shards, processes, GPU usage & latest run
-#   bash scripts/launch_8xh100.sh stop                 # Cleanly stop running decode / train / SC2 processes
-#   bash scripts/launch_8xh100.sh report               # Rebuild web/report_data.js from results/
-#   bash scripts/launch_8xh100.sh progress [sec]       # Live progress bar & ETA for unzip / decode / train
-#   bash scripts/launch_8xh100.sh dataset              # Inspect current dataset composition, SC2 versions & sync HTML
-#   bash scripts/launch_8xh100.sh inspect              # Fast MPQ audit of replays vs installed SC2 builds
+# Revision History (Launcher & Training Evolution):
+#   v1.0 (Dec 13) : Initial 8xH100 DDP SL + mock RL launcher + Lark telemetry.
+#   v2.0 (Dec 18) : Blizzard 3.16.1 zero-Mod pack + .s2ma CDN cache + 15x LZ4 chunk RAM.
+#   v3.0 (Dec 20) : 90/10 held-out Val split + Val-best checkpoint + blindtest + dataset audit.
+#   v4.0 (Dec 22) : Real Headless SC2 4.10 1v1 LAN Self-Play + Auto-Ascending AI Ladder +
+#                   AlphaStar 3-phase Critic->Actor->Router warmup + disjoint LAN ports.
+#   v5.0 (Dec 22) : Sim2Real Causal SL (1-frame obs[t]->act[t+1] + zero is_selected +
+#                   last_action_dropout=0.5 + NO-OP arg gating), zero-loss RL speedup
+#                   (fp16 IPC + dual-GPU concurrent inference + unpinned cores),
+#                   unified `sync` / `record` / `watch-record` / `history` & targeted `stop`.
 # ==============================================================================
 set -euo pipefail
 
+LAUNCHER_VERSION="v5.0-20261222"
+REPO_SLUG="${SC_RL_REPO:-BarCodeReader/sc-rl}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
@@ -34,7 +34,7 @@ fi
 
 MODE="${1:-help}"
 RUN_ID="${2:-sc_rl_${MODE}_$(date +%Y%m%d_%H%M)}"
-SL_CKPT="${3:-}"
+ARG3="${3:-}"
 
 export SC_RL_STORAGE="${SC_RL_STORAGE:-${ROOT_DIR}/data}"
 export SC2PATH="${SC2PATH:-${SC_RL_STORAGE}/sc2/StarCraftII}"
@@ -54,11 +54,109 @@ if [ ! -d "/dev/shm" ] || [ ! -w "/dev/shm" ]; then
   SHARD_DIR="${SC_RL_STORAGE}/shards"
 fi
 
+SYNC_FILES=(
+  "configs/base.yaml"
+  "common/telemetry.py"
+  "common/models/__init__.py"
+  "common/models/config.py"
+  "common/models/blocks.py"
+  "common/models/action_heads.py"
+  "common/models/sc_moe_former.py"
+  "data/shard_dataset.py"
+  "envs/protocol.py"
+  "envs/raw_extractor.py"
+  "envs/sc2_worker_pool.py"
+  "algos/sl_train.py"
+  "algos/rl_losses.py"
+  "algos/rl_league_train.py"
+  "scripts/launch_8xh100.sh"
+  "scripts/prepare_all_data.sh"
+  "scripts/prepare_dataset.py"
+  "scripts/eval_sl_live.py"
+  "scripts/blind_test_sl.py"
+  "scripts/build_report.py"
+  "scripts/inspect_dataset.py"
+  "scripts/watch_progress.py"
+  "scripts/render_3d_replay.py"
+)
+
+_current_commit() {
+  if [ -d "${ROOT_DIR}/.git" ]; then
+    git rev-parse --short HEAD 2>/dev/null || echo "unknown"
+  elif [ -f "${ROOT_DIR}/.synced_commit" ]; then
+    tr -d ' \n\r' < "${ROOT_DIR}/.synced_commit"
+  else
+    echo "untracked"
+  fi
+}
+
+_track_launch() {
+  local tr_mode="$1"
+  local tr_run="$2"
+  local tr_note="${3:-}"
+  mkdir -p "${ROOT_DIR}/results"
+  local hist_file="${ROOT_DIR}/results/launch_history.jsonl"
+  local cur_sha
+  cur_sha="$(_current_commit)"
+  python3 - "${hist_file}" "${tr_mode}" "${tr_run}" "${cur_sha}" "${LAUNCHER_VERSION}" "${tr_note}" <<'PY' 2>/dev/null || true
+import json, os, socket, sys, time
+hist_file, mode, run_id, sha, lver, note = sys.argv[1:7]
+env_keys = [
+    "BATCH_SIZE", "MAX_STEPS", "LR", "DROPOUT", "WEIGHT_DECAY",
+    "CAUSAL_ALIGN", "ZERO_IS_SELECTED", "LAST_ACTION_DROPOUT",
+    "NUM_ENVS", "BOT_ENVS", "BOT_DIFFICULTY", "MAX_UPDATES", "KL_COEF",
+    "CRITIC_WARMUP", "GAMES", "MAX_EP_STEPS", "WATCH_EVERY_STEPS", "STOP_AT_STEP",
+]
+overrides = {k: os.environ[k] for k in env_keys if k in os.environ}
+rec = {
+    "ts": time.strftime("%Y-%m-%d %H:%M:%S"),
+    "host": socket.gethostname(),
+    "launcher": lver,
+    "commit": sha,
+    "mode": mode,
+    "run_id": run_id,
+    "pid": os.getpid(),
+    "overrides": overrides,
+    "note": note,
+}
+with open(hist_file, "a", encoding="utf-8") as f:
+    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+PY
+}
+
+_resolve_sl_ckpt() {
+  local explicit="$1"
+  local run_hint="${2:-}"
+  if [ -n "${explicit}" ] && [ -f "${explicit}" ]; then
+    echo "${explicit}"
+    return 0
+  fi
+  for CAND in \
+    "checkpoints/sl/${run_hint}/best.pt" \
+    "checkpoints/sl/${run_hint}/latest.pt" \
+    "checkpoints/sl/sl_allrace_v5_causal/best.pt" \
+    "checkpoints/sl/sl_allrace_v5_causal/latest.pt" \
+    "checkpoints/sl/sl_allrace_v4_12k_reg/latest.pt" \
+    "checkpoints/sl/sl_allrace_v4_12k_reg/best.pt" \
+    "checkpoints/sl/sl_allrace_v3_blizz316/best.pt" \
+    "checkpoints/sl/best.pt"; do
+    if [ -n "${CAND}" ] && [ -f "${CAND}" ]; then
+      echo "${CAND}"
+      return 0
+    fi
+  done
+  echo ""
+}
+
 _restore_shards_if_needed() {
   if [ -f "${SHARD_DIR}/index.json" ]; then
     return 0
   fi
-  for CAND_BK in "${BACKUP_DIR:-}" "${SC_RL_STORAGE}/shards_backup_316_12k" "${SC_RL_STORAGE}/shards_backup_316" "${SC_RL_STORAGE}/shards_backup"; do
+  for CAND_BK in \
+    "${BACKUP_DIR:-}" \
+    "${SC_RL_STORAGE}/shards_backup_316_12k" \
+    "${SC_RL_STORAGE}/shards_backup_316" \
+    "${SC_RL_STORAGE}/shards_backup"; do
     if [ -n "${CAND_BK}" ] && [ -f "${CAND_BK}/index.json" ] && [ "${SHARD_DIR}" != "${CAND_BK}" ]; then
       echo "=== [fast-restore] Syncing decoded shards from NAS (${CAND_BK}) -> ${SHARD_DIR} ==="
       mkdir -p "${SHARD_DIR}"
@@ -73,29 +171,38 @@ _restore_shards_if_needed() {
 }
 
 _print_help() {
-  cat <<'EOF'
-sc-rl Unified 8xH100 Launcher
-=============================
-Persistent Root : SC_RL_STORAGE (default: <repo>/data on ByteNAS)
-Optional Config : .env.local (auto-loaded; put LARK_WEBHOOK_URL / SC_RL_STORAGE here once)
+  cat <<EOF
+sc-rl Unified 8xH100 Launcher (${LAUNCHER_VERSION} | commit $(_current_commit))
+================================================================================
+Persistent Root : ${SC_RL_STORAGE}
+Tracking Ledger : results/launch_history.jsonl
 
-Usage:
-  bash scripts/launch_8xh100.sh tmux auto [run_id]    ★ Unattended data -> Phase 1 SL in tmux session "scrl"
-  bash scripts/launch_8xh100.sh auto [run_id]         Run data prep (or NAS fast-restore) -> Phase 1 SL
-  bash scripts/launch_8xh100.sh data                  Prepare / decode / restore shards (NAS persistent)
-  bash scripts/launch_8xh100.sh sl [run_id]           Phase 1: 8xH100 DDP All-Race SL (full run, Val-best best.pt)
-  bash scripts/launch_8xh100.sh rl [run_id] [ckpt]    Phase 2: PFSP League RL (warmstart from SL best.pt)
-  bash scripts/launch_8xh100.sh smoke                 2-min 8xH100 + Lark end-to-end smoke check
-  bash scripts/launch_8xh100.sh status                Inspect shards, GPUs, running jobs & latest run
-  bash scripts/launch_8xh100.sh stop                  Cleanly stop decode / train / SC2 worker processes
-  bash scripts/launch_8xh100.sh progress [sec]        Live progress bar & ETA (optional refresh interval in sec)
-  bash scripts/launch_8xh100.sh blindtest [args...]   Zero-leakage same-exam blind test (v3 vs v4 on unseen games)
-  bash scripts/launch_8xh100.sh dataset               Inspect dataset versions, composition & export to HTML
-  bash scripts/launch_8xh100.sh report                Refresh web/report_data.js from results/
+Core Workflow Commands:
+  sync [sha|main]                 ★ Pull latest (or pinned SHA) code from GitHub (bypasses CDN!)
+  tmux <mode> [run_id] [ckpt]     ★ Run sl / rl / watch-record / auto in dedicated tmux + log
+  sl [run_id]                     Phase 1: 8xH100 DDP Causal SL (v5_causal defaults, 0 Sim2Real leak)
+  record [run_id] [ckpt]          One-shot live SC2 4.10 3-race eval -> saves .SC2Replay + 2D JSON
+  watch-record [run_id] [ckpt]    Sidecar milestone recorder (cuda:7, every +5k steps -> .SC2Replay + 2D)
+  rl [run_id] [ckpt]              Phase 2: 48-env Real 1v1 Self-Play + Auto-Ascending AI Ladder
+  status                          Full node status (commit, GPUs, tmux, replays, latest launches)
+  history [n]                     Show last N tracked launches/syncs from results/launch_history.jsonl
+  stop [all|sl|rl|rec|data]       Cleanly stop all or targeted processes (default: all)
 
-Common overrides:
-  MAX_REPLAYS=3000 DECODE_WORKERS=128 EPISODES_PER_SHARD=16 FORCE_REDECODE=1
-  BATCH_SIZE=16 MAX_STEPS=30000 EVAL_INTERVAL=500 EARLY_STOP_PATIENCE=0
+Data & Analysis Commands:
+  auto [run_id]                   Data prep (or NAS fast-restore) -> Phase 1 SL
+  data / download / inspect / prepare
+  smoke                           2-min 8xH100 + Lark end-to-end smoke check
+  progress [sec]                  Live progress bar & ETA
+  blindtest [args...]             Zero-leakage same-exam SL blind test
+  dataset                         Inspect dataset versions & sync HTML
+  report                          Rebuild web/report_data.js from results/
+
+Quick Examples:
+  bash scripts/launch_8xh100.sh sync
+  bash scripts/launch_8xh100.sh tmux sl sl_allrace_v5_causal
+  bash scripts/launch_8xh100.sh tmux watch-record sl_allrace_v5_causal
+  bash scripts/launch_8xh100.sh tmux rl rl_selfplay_v2_from_v5
+  bash scripts/launch_8xh100.sh status && bash scripts/launch_8xh100.sh history 10
 EOF
 }
 
@@ -104,11 +211,65 @@ case "${MODE}" in
     _print_help
     ;;
 
+  sync)
+    REF="${2:-main}"
+    RESOLVED_SHA="${REF}"
+    if [ "${REF}" = "main" ] || [ "${REF}" = "latest" ]; then
+      echo "=== [sync] Resolving latest commit SHA for ${REPO_SLUG}@main via GitHub API ==="
+      RESOLVED_SHA="$(python3 - "${REPO_SLUG}" <<'PY' 2>/dev/null || echo "main"
+import json, sys, urllib.request
+slug = sys.argv[1]
+req = urllib.request.Request(f"https://api.github.com/repos/{slug}/commits/main", headers={"User-Agent": "sc-rl-sync"})
+with urllib.request.urlopen(req, timeout=15) as r:
+    print(json.loads(r.read().decode("utf-8"))["sha"][:7])
+PY
+)"
+    fi
+    echo "=== [sync] Syncing ${#SYNC_FILES[@]} tracked files from ${REPO_SLUG}@${RESOLVED_SHA} ==="
+    for f in "${SYNC_FILES[@]}"; do
+      mkdir -p "$(dirname "${f}")"
+      curl -fsSL "https://raw.githubusercontent.com/${REPO_SLUG}/${RESOLVED_SHA}/${f}" -o "${f}.sync_tmp"
+      mv "${f}.sync_tmp" "${f}"
+    done
+    chmod +x scripts/launch_8xh100.sh scripts/prepare_all_data.sh scripts/eval_sl_live.py scripts/render_3d_replay.py 2>/dev/null || true
+    echo "${RESOLVED_SHA}" > "${ROOT_DIR}/.synced_commit"
+    _track_launch "sync" "${RESOLVED_SHA}" "synced ${#SYNC_FILES[@]} files from ${REPO_SLUG}@${RESOLVED_SHA}"
+    echo "✅ Synced cleanly to commit ${RESOLVED_SHA} (recorded in .synced_commit & results/launch_history.jsonl)"
+    ;;
+
+  history)
+    N_ROWS="${2:-15}"
+    HIST_FILE="${ROOT_DIR}/results/launch_history.jsonl"
+    if [ ! -f "${HIST_FILE}" ]; then
+      echo "No launch history yet (${HIST_FILE})."
+      exit 0
+    fi
+    python3 - "${HIST_FILE}" "${N_ROWS}" <<'PY'
+import json, sys
+path, n = sys.argv[1], int(sys.argv[2])
+lines = [l for l in open(path, encoding="utf-8") if l.strip()]
+print(f"=== sc-rl Launch & Revision History (last {min(n, len(lines))} of {len(lines)}) ===")
+print(f"{'Timestamp':19s} | {'Commit':8s} | {'Mode':12s} | {'Run ID':26s} | Details")
+print("-" * 105)
+for l in lines[-n:]:
+    d = json.loads(l)
+    ov = " ".join(f"{k}={v}" for k, v in (d.get("overrides") or {}).items())
+    detail = " | ".join(x for x in [d.get("note", ""), ov] if x)
+    print(f"{d.get('ts',''):19s} | {d.get('commit',''):8s} | {d.get('mode',''):12s} | {d.get('run_id',''):26s} | {detail}")
+PY
+    ;;
+
   tmux)
-    SUB_MODE="${2:-auto}"
-    SUB_RUN_ID="${3:-sl_allrace_v3_blizz316}"
+    SUB_MODE="${2:-sl}"
+    SUB_RUN_ID="${3:-sl_allrace_v5_causal}"
     SUB_EXTRA="${4:-}"
-    SESSION="${TMUX_SESSION:-scrl}"
+    case "${SUB_MODE}" in
+      sl)           DEFAULT_SESSION="scrl_sl" ;;
+      rl)           DEFAULT_SESSION="scrl_rl" ;;
+      record|watch-record) DEFAULT_SESSION="scrl_rec" ;;
+      *)            DEFAULT_SESSION="scrl" ;;
+    esac
+    SESSION="${TMUX_SESSION:-${DEFAULT_SESSION}}"
     if ! command -v tmux >/dev/null 2>&1; then
       echo "Error: tmux is not installed. Run directly: bash scripts/launch_8xh100.sh ${SUB_MODE} ${SUB_RUN_ID}" >&2
       exit 1
@@ -117,19 +278,32 @@ case "${MODE}" in
     LOG_FILE="${ROOT_DIR}/results/tmux_${SUB_MODE}_${SUB_RUN_ID}.log"
     if tmux has-session -t "${SESSION}" 2>/dev/null; then
       echo "tmux session '${SESSION}' already exists! Attach with: tmux attach -t ${SESSION}"
-      echo "Or stop it first: bash scripts/launch_8xh100.sh stop && tmux kill-session -t ${SESSION}"
+      echo "Or stop it first: bash scripts/launch_8xh100.sh stop ${SUB_MODE} && tmux kill-session -t ${SESSION}"
       exit 1
     fi
-    CMD="cd '${ROOT_DIR}' && bash scripts/launch_8xh100.sh '${SUB_MODE}' '${SUB_RUN_ID}' '${SUB_EXTRA}' 2>&1 | tee -a '${LOG_FILE}'"
+    # Forward explicit env overrides cleanly into tmux shell (even if tmux server already exists)
+    ENV_PREFIX=""
+    for K in \
+      BATCH_SIZE MAX_STEPS LR MIN_LR WARMUP_STEPS DROPOUT WEIGHT_DECAY \
+      CAUSAL_ALIGN ZERO_IS_SELECTED LAST_ACTION_DROPOUT EVAL_INTERVAL EARLY_STOP_PATIENCE \
+      NUM_ENVS BOT_ENVS BOT_DIFFICULTY MAX_UPDATES MAX_EP_STEPS KL_COEF CRITIC_LR CRITIC_WARMUP \
+      ACTOR_LR_WARMUP ROUTER_WARMUP_FREEZE RL_RESUME RL_MAPS \
+      REC_GAMES REC_DIFFICULTY REC_MAX_STEPS REC_DEVICE WATCH_EVERY_STEPS STOP_AT_STEP REC_DETERMINISTIC; do
+      if [ -n "${!K+x}" ]; then
+        ENV_PREFIX="${ENV_PREFIX}${K}=$(printf '%q' "${!K}") "
+      fi
+    done
+    CMD="cd '${ROOT_DIR}' && ${ENV_PREFIX}bash scripts/launch_8xh100.sh '${SUB_MODE}' '${SUB_RUN_ID}' '${SUB_EXTRA}' 2>&1 | tee -a '${LOG_FILE}'"
     tmux new-session -d -s "${SESSION}" "${CMD}"
-    echo "=== [tmux] Launched '${SUB_MODE}' (${SUB_RUN_ID}) in background tmux session '${SESSION}' ==="
+    _track_launch "tmux:${SUB_MODE}" "${SUB_RUN_ID}" "session=${SESSION} log=${LOG_FILE}"
+    echo "=== [tmux] Launched '${SUB_MODE}' (${SUB_RUN_ID}) in tmux session '${SESSION}' (commit $(_current_commit)) ==="
     echo "  Attach live : tmux attach -t ${SESSION}   (detach: Ctrl+B then D)"
     echo "  Tail log    : tail -f ${LOG_FILE}"
-    echo "  Quick status: bash scripts/launch_8xh100.sh status"
+    echo "  Node status : bash scripts/launch_8xh100.sh status"
     ;;
 
   status)
-    echo "=== sc-rl Node Status ==="
+    echo "=== sc-rl Node Status (${LAUNCHER_VERSION} | commit $(_current_commit)) ==="
     echo "Storage Root : ${SC_RL_STORAGE}"
     echo "SC2PATH      : ${SC2PATH}"
     echo "Shard Dir    : ${SHARD_DIR}"
@@ -139,30 +313,60 @@ case "${MODE}" in
     SHARD_CNT=$( (find "${SHARD_DIR}" -maxdepth 1 -name "shard_*.bin" 2>/dev/null || true) | wc -l | tr -d ' ')
     echo "Shards: ${SHARD_CNT} | Size: $(du -sh "${SHARD_DIR}" 2>/dev/null | awk '{print $1}' || echo 0)"
     if [ -f "${SHARD_DIR}/index.json" ]; then
-      python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(f"Index: episodes={d.get(\"total_episodes\")} steps={d.get(\"total_steps\")} size={d.get(\"total_size_mb\")}MB races={d.get(\"race_totals\")}")' "${SHARD_DIR}/index.json" 2>/dev/null || true
+      python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(f"Index: episodes={d.get(\"total_episodes\")} steps={d.get(\"total_steps\")} size={d.get(\"total_size_mb\")}MB causal={d.get(\"causal_aligned\", False)} races={d.get(\"race_totals\")}")' "${SHARD_DIR}/index.json" 2>/dev/null || true
     fi
     echo ""
-    echo "--- Active Processes ---"
+    echo "--- Active Processes & Recorded Replays ---"
     echo "SC2_x64 workers  : $(pgrep -fc SC2_x64 2>/dev/null || echo 0)"
     echo "prepare_dataset  : $(pgrep -fc prepare_dataset.py 2>/dev/null || echo 0)"
-    echo "sl_train / rl    : $(pgrep -fc 'algos/(sl_train|rl_league_train)\.py' 2>/dev/null || echo 0)"
+    echo "sl_train         : $(pgrep -fc 'algos/sl_train\.py' 2>/dev/null || echo 0)"
+    echo "rl_league_train  : $(pgrep -fc 'algos/rl_league_train\.py' 2>/dev/null || echo 0)"
+    echo "eval_sl_live rec : $(pgrep -fc 'scripts/eval_sl_live\.py' 2>/dev/null || echo 0)"
+    SC2_REP_CNT=$( (find "${ROOT_DIR}/results/sc2_replays" -name "*.SC2Replay" 2>/dev/null || true) | wc -l | tr -d ' ')
+    REP2D_CNT=$( (find "${ROOT_DIR}/results/replays_2d" -name "*.json" ! -name "index.json" 2>/dev/null || true) | wc -l | tr -d ' ')
+    echo "Archived Replays : ${SC2_REP_CNT} native .SC2Replay | ${REP2D_CNT} playable 2D JSON"
     tmux ls 2>/dev/null || echo "tmux sessions    : none"
     echo ""
     echo "--- GPUs ---"
     nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader 2>/dev/null || echo "No NVIDIA GPU detected"
+    if [ -f "${ROOT_DIR}/results/launch_history.jsonl" ]; then
+      echo ""
+      bash "${ROOT_DIR}/scripts/launch_8xh100.sh" history 5
+    fi
     ;;
 
   stop)
-    echo "=== [stop] Stopping sc-rl decode / train / SC2 processes ==="
-    pkill -f "prepare_all_data.sh|prepare_dataset.py|algos/sl_train.py|algos/rl_league_train.py|SC2_x64" 2>/dev/null || true
-    sleep 2
-    # Force-kill any orphaned headless SC2_x64 (Linux renames comm to Main_Thread)
-    pkill -9 -f "SC2_x64" 2>/dev/null || true
+    TARGET="${2:-all}"
+    echo "=== [stop] Stopping sc-rl target='${TARGET}' ==="
+    case "${TARGET}" in
+      sl)
+        pkill -f "algos/sl_train.py" 2>/dev/null || true
+        ;;
+      rl)
+        pkill -f "algos/rl_league_train.py|SC2_x64" 2>/dev/null || true
+        sleep 2
+        pkill -9 -f "SC2_x64" 2>/dev/null || true
+        ;;
+      rec|record|watch-record)
+        pkill -f "scripts/eval_sl_live.py" 2>/dev/null || true
+        (tmux kill-session -t scrl_rec 2>/dev/null || true)
+        ;;
+      data)
+        pkill -f "prepare_all_data.sh|prepare_dataset.py" 2>/dev/null || true
+        ;;
+      all|*)
+        pkill -f "prepare_all_data.sh|prepare_dataset.py|algos/sl_train.py|algos/rl_league_train.py|scripts/eval_sl_live.py|SC2_x64" 2>/dev/null || true
+        sleep 2
+        pkill -9 -f "SC2_x64" 2>/dev/null || true
+        ;;
+    esac
     sleep 1
-    echo "Remaining processes: $(pgrep -fc 'prepare_dataset.py|sl_train.py|rl_league_train.py|SC2_x64' 2>/dev/null || echo 0)"
+    _track_launch "stop" "${TARGET}" "stopped target=${TARGET}"
+    echo "Remaining processes: $(pgrep -fc 'prepare_dataset.py|sl_train.py|rl_league_train.py|eval_sl_live.py|SC2_x64' 2>/dev/null || echo 0)"
     ;;
 
   auto)
+    _track_launch "auto" "${RUN_ID}" "data + sl"
     echo "=== [auto] Step 1/2: Persistent NAS Data Prep / Fast Restore ==="
     bash scripts/prepare_all_data.sh
     echo "=== [auto] Step 2/2: Launching Phase 1 8xH100 DDP SL (${RUN_ID}) ==="
@@ -170,6 +374,7 @@ case "${MODE}" in
     ;;
 
   smoke)
+    _track_launch "smoke" "${RUN_ID}" "8xH100 smoke"
     echo "=== [smoke] Running ${NGPUS}xH100 + Lark End-to-End Smoke Test ==="
     python3 scripts/check_env.py
     python3 scripts/download_replays.py --synthetic --synthetic-episodes 48 --manifest "${SC_RL_STORAGE}/smoke_manifest.jsonl"
@@ -195,6 +400,7 @@ case "${MODE}" in
     ;;
 
   data)
+    _track_launch "data" "prepare_all_data" "SC_RL_STORAGE=${SC_RL_STORAGE}"
     bash scripts/prepare_all_data.sh
     ;;
 
@@ -241,7 +447,9 @@ case "${MODE}" in
     if [ "${ZERO_IS_SELECTED:-1}" = "1" ]; then
       CAUSAL_ARGS+=(--zero-is-selected)
     fi
-    echo "=== [sl] Launching ${NGPUS}xH100 DDP All-Race SL (${RUN_ID} -> ${SL_CKPT_DIR}) ==="
+    _track_launch "sl" "${RUN_ID}" "ckpt_dir=${SL_CKPT_DIR} causal=${CAUSAL_ALIGN:-1} zero_sel=${ZERO_IS_SELECTED:-1} drop=${DROPOUT:-0.1}"
+    echo "=== [sl] Launching ${NGPUS}xH100 DDP All-Race Causal SL (${RUN_ID} -> ${SL_CKPT_DIR}) ==="
+    echo "  Commit          : $(_current_commit) | Launcher ${LAUNCHER_VERSION}"
     echo "  Sim2Real Causal : CAUSAL_ALIGN=${CAUSAL_ALIGN:-1} ZERO_IS_SELECTED=${ZERO_IS_SELECTED:-1} LAST_ACTION_DROPOUT=${LAST_ACTION_DROPOUT:-0.5}"
     torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
       --config configs/base.yaml \
@@ -270,21 +478,45 @@ case "${MODE}" in
       "${CAUSAL_ARGS[@]}"
     ;;
 
+  record|watch-record)
+    REC_CKPT="$(_resolve_sl_ckpt "${ARG3}" "${RUN_ID}")"
+    if [ -z "${REC_CKPT}" ]; then
+      echo "Error: No SL checkpoint found for '${RUN_ID}'. Pass explicit path as 3rd arg." >&2
+      exit 1
+    fi
+    REC_EXTRA=()
+    if [ "${MODE}" = "watch-record" ]; then
+      REC_EXTRA+=(--watch-every-steps "${WATCH_EVERY_STEPS:-5000}" --stop-at-step "${STOP_AT_STEP:-30000}")
+    fi
+    if [ "${REC_DETERMINISTIC:-0}" = "1" ]; then
+      REC_EXTRA+=(--deterministic)
+    fi
+    if [ -n "${REC_DEVICE:-}" ]; then
+      REC_EXTRA+=(--device "${REC_DEVICE}")
+    fi
+    if [ -f "/dev/shm/sc_rl_blind_test_shards/index.json" ] && [ "${MODE}" = "record" ]; then
+      REC_EXTRA+=(--parity-shard-dir "/dev/shm/sc_rl_blind_test_shards")
+    fi
+    _track_launch "${MODE}" "${RUN_ID}" "ckpt=${REC_CKPT} games=${REC_GAMES:-3} diff=${REC_DIFFICULTY:-2} max_steps=${REC_MAX_STEPS:-1200}"
+    echo "=== [${MODE}] Live SC2 4.10 Evaluator & .SC2Replay / 2D Recorder (${RUN_ID}) ==="
+    echo "  Checkpoint : ${REC_CKPT}"
+    echo "  Replays -> : results/sc2_replays/${RUN_ID}/ & results/replays_2d/"
+    python3 -u scripts/eval_sl_live.py \
+      --config configs/base.yaml \
+      --checkpoint "${REC_CKPT}" \
+      --run-tag "${RUN_ID}" \
+      --sc2-path "${SC2PATH}" \
+      --games "${REC_GAMES:-3}" \
+      --difficulty "${REC_DIFFICULTY:-2}" \
+      --max-steps "${REC_MAX_STEPS:-1200}" \
+      "${REC_EXTRA[@]}"
+    ;;
+
   rl)
-    # Auto-select best causal SL checkpoint (v5_causal > v4_latest > v4_best > v3_best)
+    SL_CKPT="$(_resolve_sl_ckpt "${ARG3}" "")"
     if [ -z "${SL_CKPT}" ]; then
-      for CAND in \
-        "checkpoints/sl/sl_allrace_v5_causal/best.pt" \
-        "checkpoints/sl/sl_allrace_v5_causal/latest.pt" \
-        "checkpoints/sl/sl_allrace_v4_12k_reg/latest.pt" \
-        "checkpoints/sl/sl_allrace_v4_12k_reg/best.pt" \
-        "checkpoints/sl/sl_allrace_v3_blizz316/best.pt" \
-        "checkpoints/sl/best.pt"; do
-        if [ -f "${CAND}" ]; then
-          SL_CKPT="${CAND}"
-          break
-        fi
-      done
+      echo "Error: No SL checkpoint found to warmstart RL!" >&2
+      exit 1
     fi
     if [ -z "${SL_ANCHOR_CKPT:-}" ]; then
       if [ -f "checkpoints/sl/sl_allrace_v5_causal/best.pt" ]; then
@@ -316,7 +548,9 @@ case "${MODE}" in
     if [ -n "${RL_RESUME:-}" ] && [ -f "${RL_RESUME}" ]; then
       RESUME_ARGS=(--resume "${RL_RESUME}")
     fi
+    _track_launch "rl" "${RUN_ID}" "actor=${SL_CKPT} anchor=${SL_ANCHOR_CKPT} envs=${NUM_ENVS:-48} bot=${BOT_ENVS:-12}"
     echo "=== [rl] Launching Phase 2 All-Race Real Self-Play & PFSP League (${RUN_ID}) ==="
+    echo "  Commit          : $(_current_commit) | Launcher ${LAUNCHER_VERSION}"
     echo "  Actor Warmstart : ${SL_CKPT}"
     echo "  KL-to-SL Anchor : ${SL_ANCHOR_CKPT}"
     echo "  Checkpoints Dir : ${RL_CKPT_DIR}"
@@ -360,7 +594,8 @@ case "${MODE}" in
 
   blindtest)
     shift || true
-    echo "=== [blindtest] Running Zero-Leakage Same-Exam SL Blind Test (v3 vs v4) ==="
+    _track_launch "blindtest" "v3_vs_v4_vs_v5" "$*"
+    echo "=== [blindtest] Running Zero-Leakage Same-Exam SL Blind Test ==="
     python3 scripts/blind_test_sl.py \
       --skip-replays "${BLIND_SKIP_REPLAYS:-12000}" \
       --num-replays "${BLIND_NUM_REPLAYS:-600}" \
