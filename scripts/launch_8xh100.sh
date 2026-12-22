@@ -297,7 +297,8 @@ case "${MODE}" in
       --skip-replays "${BLIND_SKIP_REPLAYS:-12000}" \
       --num-replays "${BLIND_NUM_REPLAYS:-600}" \
       --decode-workers "${DECODE_WORKERS:-128}" \
-      --max-batches "${BLIND_MAX_BATCHES:-64}" \
+      --batch-size "${BLIND_BATCH_SIZE:-64}" \
+      --max-batches "${BLIND_MAX_BATCHES:-0}" \
       "$@"
     ;;
 

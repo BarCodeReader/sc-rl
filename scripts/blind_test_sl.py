@@ -353,6 +353,8 @@ def evaluate_checkpoint(
     def _capture_act_logits(_mod: Any, _inp: Any, output: torch.Tensor) -> None:
         captured_logits.append(output.detach())
 
+    t_eval = time.perf_counter()
+    total_target_batches = max_batches if max_batches > 0 else len(loader)
     hook_handle = model.action_decoder.action_type_head.register_forward_hook(_capture_act_logits)
     try:
         for b_idx, chunk in enumerate(loader):
@@ -361,26 +363,44 @@ def evaluate_checkpoint(
             seq, act = _move_chunk_to_device(chunk, device)
             bsz, seq_len = int(seq.scalar.shape[0]), int(seq.scalar.shape[1])
 
-            # 1) Unmasked pass (exact parity with in-training _run_validation)
+            # Single unmasked forward pass -> analytically yields BOTH exact Unmasked Val AND exact Masked BC Loss (2x faster!)
             seq.masks.use_selected_units = None
             seq.masks.use_target_unit = None
             seq.masks.use_target_xy = None
             captured_logits.clear()
             with torch.amp.autocast(device_type=amp_dev, dtype=torch.bfloat16, enabled=use_bf16):
-                out_unmasked = model(seq, given_actions=act, compute_values=False)
-            unmasked_nll = (-out_unmasked.policy.total_log_prob.float()).view(-1)
-
-            # 2) Masked pass (exact parity with training BC objective: NO-OP argument heads masked)
-            has_cmd = act.action_type != 0
-            seq.masks.use_selected_units = has_cmd & (act.selected_units[:, :, 0] != cfg.entity_max_count)
-            seq.masks.use_target_unit = has_cmd
-            seq.masks.use_target_xy = has_cmd
-            captured_logits.clear()
-            with torch.amp.autocast(device_type=amp_dev, dtype=torch.bfloat16, enabled=use_bf16):
                 out = model(seq, given_actions=act, compute_values=False)
 
-            masked_nll = (-out.policy.total_log_prob.float()).view(-1)
-            act_lp = out.policy.head_log_probs["action_type"].float().view(-1)
+            has_cmd = (act.action_type != 0).reshape(-1)
+            has_sel = has_cmd & (act.selected_units[:, :, 0].reshape(-1) != cfg.entity_max_count)
+            has_cmd_f = has_cmd.float()
+            has_sel_f = has_sel.float()
+
+            lp_act = out.policy.head_log_probs["action_type"].float().view(-1)
+            lp_del = out.policy.head_log_probs["delay"].float().view(-1)
+            lp_que = out.policy.head_log_probs["queued"].float().view(-1)
+            lp_sel = out.policy.head_log_probs["selected_units"].float().view(-1)
+            lp_tgt = out.policy.head_log_probs["target_unit"].float().view(-1)
+            lp_xy = out.policy.head_log_probs["target_xy"].float().view(-1)
+
+            unmasked_nll = (-out.policy.total_log_prob.float()).view(-1)
+            masked_heads = {
+                "action_type": lp_act,
+                "delay": lp_del,
+                "queued": lp_que,
+                "selected_units": lp_sel * has_sel_f,
+                "target_unit": lp_tgt * has_cmd_f,
+                "target_xy": lp_xy * has_cmd_f,
+            }
+            masked_nll = -(
+                masked_heads["action_type"]
+                + masked_heads["delay"]
+                + masked_heads["queued"]
+                + masked_heads["selected_units"]
+                + masked_heads["target_unit"]
+                + masked_heads["target_xy"]
+            )
+            act_lp = lp_act
             ent = out.policy.entropy.float().view(-1)
 
             # Exact Top-1 and Top-5 accuracy from hooked action_type logits + legal mask
@@ -412,8 +432,8 @@ def evaluate_checkpoint(
                 non_noop_top1_exact_sum += float(top1_hit[nn_mask].sum().item())
                 non_noop_nll_sum += float(masked_nll[nn_mask].sum().item())
 
-            for hk, hv in out.policy.head_log_probs.items():
-                head_nll_sum[hk] = head_nll_sum.get(hk, 0.0) + float((-hv.float()).sum().item())
+            for hk, hv in masked_heads.items():
+                head_nll_sum[hk] = head_nll_sum.get(hk, 0.0) + float((-hv).sum().item())
 
             races = seq.self_race.reshape(-1)
             for rid, rname in RACE_NAMES.items():
@@ -482,6 +502,15 @@ def evaluate_checkpoint(
             u = out.moe_metrics.expert_usage.float().detach().cpu()
             usage_accum = u if usage_accum is None else (usage_accum + u)
             batches_done += 1
+            if batches_done % 25 == 0 or batches_done == total_target_batches:
+                dt_now = max(1e-3, time.perf_counter() - t_eval)
+                fps = total_frames / dt_now
+                rem = max(0, total_target_batches - batches_done) * (dt_now / batches_done)
+                print(
+                    f"  [{label}] {batches_done:>3d}/{total_target_batches} batches "
+                    f"({total_frames:>7,d} frames) | {fps:,.0f} fps | ETA {rem:.0f}s",
+                    flush=True,
+                )
     finally:
         hook_handle.remove()
 
@@ -961,9 +990,10 @@ def main() -> None:
         default=None,
         help="Checkpoint list as label=path (e.g. v3_best=checkpoints/sl/best.pt v4_best=checkpoints/sl/sl_allrace_v4_12k_reg/best.pt)",
     )
-    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--num-workers", type=int, default=4)
     parser.add_argument("--unroll-length", type=int, default=64)
-    parser.add_argument("--max-batches", type=int, default=64, help="Max batches to evaluate (0=all; 64=~65k frames)")
+    parser.add_argument("--max-batches", type=int, default=0, help="Max batches to evaluate (0=all full exam)")
     parser.add_argument("--out-json", type=Path, default=ROOT / "results/blind_test_v3_vs_v4.json")
     parser.add_argument("--skip-build", action="store_true", help="Skip manifest/decode; evaluate existing --shard-dir")
     args = parser.parse_args()
@@ -1033,15 +1063,17 @@ def main() -> None:
         split="all",
         compress_chunks=(not fast_uncompressed),
     )
-    loader = DataLoader(
-        dataset,
-        batch_size=args.batch_size,
-        shuffle=False,
-        num_workers=0,
-        pin_memory=torch.cuda.is_available(),
-        drop_last=False,
-        collate_fn=_collate_cpu,
-    )
+    loader_kwargs: dict[str, Any] = {
+        "batch_size": args.batch_size,
+        "shuffle": False,
+        "num_workers": args.num_workers if torch.cuda.is_available() else 0,
+        "pin_memory": torch.cuda.is_available(),
+        "drop_last": False,
+        "collate_fn": _collate_cpu,
+    }
+    if loader_kwargs["num_workers"] > 0:
+        loader_kwargs["prefetch_factor"] = 2
+    loader = DataLoader(dataset, **loader_kwargs)
 
     device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
