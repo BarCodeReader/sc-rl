@@ -107,17 +107,40 @@ def _ensure_absl_flags_parsed() -> None:
         pass
 
 
-def _pick_lan_ports(base_port: int, worker_id: int) -> tuple[int, int, int, int, int, int, int]:
-    """Allocates 7 free localhost ports for 2-player SC2 LAN Self-Play (shared, server×2, client1×2, client2×2)."""
-    try:
-        import portpicker  # type: ignore[import-not-found]
+def _pick_lan_ports(base_port: int, worker_id: int, attempt: int = 0) -> tuple[int, int, int, int, int, int, int]:
+    """Allocates 7 strictly disjoint non-ephemeral localhost ports per worker_id for 2-player SC2 LAN Self-Play.
 
-        ports = [int(portpicker.pick_unused_port()) for _ in range(7)]
-        if len(set(ports)) == 7:
-            return tuple(ports)  # type: ignore[return-value]
-    except Exception:
-        pass
-    p = base_port + worker_id * 10
+    Avoids Linux ephemeral range (32768-60999) where 84+ SC2_x64 websocket listeners live,
+    eliminating cross-worker LAN port collisions ('Client unable to join a hosted game.').
+    """
+    import socket
+
+    # Strictly disjoint 10-port stride per worker in [18000, 31000)
+    stride = 10
+    start = max(16000, int(base_port)) + worker_id * stride + (attempt % 5) * 1600
+    for shift in range(0, 120, stride):
+        p0 = 16000 + ((start + shift - 16000) % 15000)
+        cand = [p0 + k for k in range(7)]
+        socks: list[socket.socket] = []
+        ok = True
+        for port in cand:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                s.bind(("127.0.0.1", port))
+                socks.append(s)
+            except OSError:
+                ok = False
+                s.close()
+                break
+        for s in socks:
+            try:
+                s.close()
+            except Exception:
+                pass
+        if ok:
+            return tuple(cand)  # type: ignore[return-value]
+    p = 18000 + (worker_id * 10 + attempt * 1000) % 12000
     return (p, p + 1, p + 2, p + 3, p + 4, p + 5, p + 6)
 
 
@@ -776,13 +799,13 @@ class _PySC2BotInstance:
 class _PySC2SelfPlayInstance:
     """TRUE 2-Player Headless SC2 LAN Self-Play (Player 1 Main Policy vs Player 2 PFSP Opponent Policy)."""
 
-    def __init__(self, cfg: SCMoEFormerConfig, wcfg: WorkerConfig, worker_id: int) -> None:
+    def __init__(self, cfg: SCMoEFormerConfig, wcfg: WorkerConfig, worker_id: int, port_attempt: int = 0) -> None:
         from pysc2 import run_configs
 
         self.cfg = cfg
         self.wcfg = wcfg
         self.worker_id = worker_id
-        self.rng = np.random.default_rng(wcfg.seed + worker_id * 9973)
+        self.rng = np.random.default_rng(wcfg.seed + worker_id * 9973 + port_attempt * 131)
         self.sc2_root, self.map_paths = discover_sc2_root_and_maps(wcfg.sc2_path, wcfg.map_names)
         if self.sc2_root is None or not self.map_paths:
             raise RuntimeError(
@@ -799,7 +822,7 @@ class _PySC2SelfPlayInstance:
             self._c1_base_port,
             self._c2_game_port,
             self._c2_base_port,
-        ) = _pick_lan_ports(wcfg.base_port, worker_id)
+        ) = _pick_lan_ports(wcfg.base_port, worker_id, attempt=port_attempt)
 
         self._pool = concurrent.futures.ThreadPoolExecutor(max_workers=2)
         f1 = self._pool.submit(self._run_cfg.start, want_rgb=False)
@@ -862,9 +885,10 @@ class _PySC2SelfPlayInstance:
             return j
 
         j1 = self._pool.submit(self._ctrl1.join_game, _make_join(self.self_race))
+        time.sleep(0.05)
         j2 = self._pool.submit(self._ctrl2.join_game, _make_join(self.opp_race))
-        j1.result()
-        j2.result()
+        j1.result(timeout=60.0)
+        j2.result(timeout=60.0)
 
         if not self._catalog_loaded:
             try:
@@ -1036,10 +1060,10 @@ def _worker_loop(
         except OSError:
             pass
 
-    def _spawn() -> _MockSC2Instance | _PySC2BotInstance | _PySC2SelfPlayInstance:
+    def _spawn(attempt: int = 0) -> _MockSC2Instance | _PySC2BotInstance | _PySC2SelfPlayInstance:
         if wcfg.backend == "pysc2":
             if wcfg.match_mode == "selfplay":
-                return _PySC2SelfPlayInstance(model_cfg, wcfg, worker_id)
+                return _PySC2SelfPlayInstance(model_cfg, wcfg, worker_id, port_attempt=attempt)
             return _PySC2BotInstance(model_cfg, wcfg, worker_id)
         return _MockSC2Instance(model_cfg, wcfg, worker_id)
 
@@ -1047,15 +1071,43 @@ def _worker_loop(
     episodes_since_restart = 0
     restarts = 0
 
+    def _safe_reset(
+        self_race: Race | None = None,
+        opp_race: Race | None = None,
+    ) -> tuple[RawObservation, RawObservation | None]:
+        nonlocal env, restarts, episodes_since_restart
+        last_exc: Exception | None = None
+        for attempt in range(4):
+            try:
+                if env is None:
+                    env = _spawn(attempt=restarts + attempt)
+                return env.reset(self_race=self_race, opp_race=opp_race)
+            except Exception as exc:
+                last_exc = exc
+                restarts += 1
+                episodes_since_restart = 0
+                if env is not None:
+                    try:
+                        env.close()
+                    except Exception:
+                        pass
+                    env = None
+                time.sleep(0.5 + 0.5 * attempt)
+        assert last_exc is not None
+        raise last_exc
+
     try:
-        env = _spawn()
+        # Mild stagger across 48 concurrent SC2 launches so 84 binaries don't stampede LAN join simultaneously
+        if wcfg.backend == "pysc2" and worker_id > 0:
+            time.sleep(min(4.0, (worker_id % 16) * 0.15))
+        env = _spawn(attempt=0)
         while True:
             cmd, payload = conn.recv()
             if cmd == "reset":
                 r1, r2 = (None, None)
                 if isinstance(payload, tuple) and len(payload) == 2:
                     r1, r2 = payload
-                obs1, obs2 = env.reset(self_race=r1, opp_race=r2)
+                obs1, obs2 = _safe_reset(self_race=r1, opp_race=r2)
                 conn.send(("ok", (obs1, obs2)))
             elif cmd == "set_bot_difficulty":
                 wcfg.bot_difficulty = int(payload)
@@ -1078,8 +1130,8 @@ def _worker_loop(
                         env.close()
                     except Exception:
                         pass
-                    env = _spawn()
-                    obs1, obs2 = env.reset()
+                    env = None
+                    obs1, obs2 = _safe_reset()
                     info = {
                         "crashed": True,
                         "crash_err": f"{type(step_exc).__name__}: {step_exc}",
@@ -1097,10 +1149,10 @@ def _worker_loop(
                     rss_gb = _get_rss_gb()
                     if episodes_since_restart >= wcfg.restart_episodes or rss_gb > wcfg.max_rss_gb:
                         env.close()
-                        env = _spawn()
+                        env = None
                         episodes_since_restart = 0
                         restarts += 1
-                    obs1, obs2 = env.reset()
+                    obs1, obs2 = _safe_reset()
                 info["restarts"] = restarts
                 conn.send(("ok", (obs1, obs2, reward, done, info)))
             elif cmd == "close":
