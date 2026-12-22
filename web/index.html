@@ -251,8 +251,8 @@
     .kb-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16); }
     .kb-lab-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 22px;
+      grid-template-columns: 1fr;
+      gap: 24px;
       margin-bottom: 34px;
     }
     @media (max-width: 920px) { .kb-lab-grid { grid-template-columns: 1fr; } }
@@ -567,11 +567,11 @@
     .tab-btn.terran.active { background: rgba(56, 189, 248, 0.25); border-color: var(--terran); }
     .tab-btn.protoss.active { background: rgba(251, 191, 36, 0.22); border-color: var(--protoss); color: #fef3c7; }
 
-    /* Architecture Flow */
+    /* Architecture Flow (Full-Width Vertical Stack) */
     .arch-grid {
       display: grid;
-      grid-template-columns: 1.25fr 1fr;
-      gap: 26px;
+      grid-template-columns: 1fr;
+      gap: 24px;
     }
     @media (max-width: 980px) { .arch-grid { grid-template-columns: 1fr; } }
 
@@ -690,11 +690,11 @@
     .decoder-k { color: #94a3b8; }
     .decoder-v { color: #7dd3fc; font-weight: 700; text-align: right; }
 
-    /* Interactive Sandbox */
+    /* Interactive Sandbox (Full-Width Vertical Stack) */
     .sandbox-grid {
       display: grid;
-      grid-template-columns: 540px 1fr;
-      gap: 28px;
+      grid-template-columns: 1fr;
+      gap: 24px;
       align-items: start;
     }
     @media (max-width: 1080px) { .sandbox-grid { grid-template-columns: 1fr; } }
@@ -705,6 +705,8 @@
       border: 1px solid rgba(56, 189, 248, 0.35);
       background: #050912;
       box-shadow: inset 0 0 30px rgba(56, 189, 248, 0.1);
+      max-width: 720px;
+      margin: 0 auto;
     }
     #tacticalCanvas {
       display: block;
@@ -766,9 +768,9 @@
 
     .calc-grid {
       display: grid;
-      grid-template-columns: 1fr 1.25fr;
-      gap: 18px;
-      align-items: center;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      align-items: stretch;
     }
     @media (max-width: 860px) { .calc-grid { grid-template-columns: 1fr; } }
     .slider-group { margin-bottom: 14px; }
@@ -818,7 +820,7 @@
     }
     .dual-grid {
       display: grid;
-      grid-template-columns: 1.35fr 1fr;
+      grid-template-columns: 1fr;
       gap: 24px;
       margin-top: 24px;
     }
@@ -1079,8 +1081,8 @@
     }
     .league-grid {
       display: grid;
-      grid-template-columns: 1.55fr 1fr;
-      gap: 24px;
+      grid-template-columns: 1fr;
+      gap: 22px;
       align-items: stretch;
     }
     @media (max-width: 960px) { .league-grid { grid-template-columns: 1fr; } }
@@ -1119,8 +1121,8 @@
     }
     .dd-grid {
       display: grid;
-      grid-template-columns: 1.08fr 1fr;
-      gap: 26px;
+      grid-template-columns: 1fr;
+      gap: 24px;
       align-items: start;
     }
     .dd-grid.wide-lab {
@@ -1129,8 +1131,8 @@
     }
     .dd-split {
       display: grid;
-      grid-template-columns: 1.05fr 1fr;
-      gap: 24px;
+      grid-template-columns: 1fr;
+      gap: 22px;
       align-items: start;
     }
     .rd-kpi-4 {
@@ -1146,8 +1148,8 @@
     }
     .rd-sample-3 {
       display: grid;
-      grid-template-columns: 1fr 1fr 0.95fr;
-      gap: 14px;
+      grid-template-columns: 1fr;
+      gap: 18px;
     }
     @media (max-width: 980px) { .dd-grid, .dd-split, .rd-grid-3, .rd-sample-3 { grid-template-columns: 1fr; } .rd-kpi-4 { grid-template-columns: repeat(2, 1fr); } }
     .dd-lab-shell {
@@ -3961,7 +3963,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
                 <button class="tab-btn" data-pm="action_top1" style="padding:3px 9px;font-size:11.5px">Action Top-1 ↑</button>
               </div>
             </div>
-            <canvas id="btPhaseCanvas" width="600" height="270" style="display:block;width:100%;border-radius:10px;background:#040812;border:1px solid rgba(56,189,248,0.2)"></canvas>
+            <canvas id="btPhaseCanvas" width="1100" height="310" style="display:block;width:100%;border-radius:10px;background:#040812;border:1px solid rgba(56,189,248,0.2)"></canvas>
             <div id="btPhaseNote" style="font-size:12px;color:var(--text-dim);margin-top:8px;line-height:1.5"></div>
           </div>
 
@@ -3973,7 +3975,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
                 <button class="tab-btn" data-bm="heads" style="padding:3px 9px;font-size:11.5px">按 6 动作头 NLL</button>
               </div>
             </div>
-            <canvas id="btBreakCanvas" width="600" height="270" style="display:block;width:100%;border-radius:10px;background:#040812;border:1px solid rgba(56,189,248,0.2)"></canvas>
+            <canvas id="btBreakCanvas" width="1100" height="310" style="display:block;width:100%;border-radius:10px;background:#040812;border:1px solid rgba(56,189,248,0.2)"></canvas>
             <div id="btBreakNote" style="font-size:12px;color:var(--text-dim);margin-top:8px;line-height:1.5"></div>
           </div>
         </div>
@@ -4003,17 +4005,17 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
           <!-- Live Clip Running Tally Scoreboard -->
           <div id="btClipScoreBar" style="margin-bottom:12px;padding:9px 14px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.22);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:12px"></div>
 
-          <!-- 2D Tactical Minimap + Transport + Timeline + Side-by-Side Decision Autopsy -->
-          <div style="display:grid;grid-template-columns:minmax(350px,1.12fr) minmax(340px,1fr);gap:18px;align-items:start">
+          <!-- Full-Width Vertical Stack: Top 2D Tactical Replay + Timeline, Bottom Decision Autopsy -->
+          <div style="display:flex;flex-direction:column;gap:18px">
             <div>
               <div style="position:relative">
-                <canvas id="btMapCanvas" width="620" height="490" style="display:block;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,0.35);background:#030712;cursor:grab"></canvas>
-                <div id="btMapHud" style="position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;pointer-events:none;font-size:11.5px;font-family:ui-monospace,monospace"></div>
+                <canvas id="btMapCanvas" width="1100" height="560" style="display:block;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,0.35);background:#030712;cursor:grab"></canvas>
+                <div id="btMapHud" style="position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;pointer-events:none;font-size:12px;font-family:ui-monospace,monospace"></div>
                 <div id="btUnitTip" style="display:none;position:absolute;pointer-events:none;padding:4px 8px;border-radius:7px;background:rgba(2,6,23,0.92);border:1px solid rgba(56,189,248,0.55);color:#f8fafc;font-size:11px;font-family:ui-monospace,monospace;white-space:nowrap"></div>
               </div>
 
               <!-- Video-Player Transport Controls -->
-              <div style="margin-top:10px;padding:10px 12px;border-radius:11px;background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.28)">
+              <div style="margin-top:12px;padding:12px 14px;border-radius:11px;background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.28)">
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
                   <button class="tab-btn active" id="btPlayBtn" style="padding:5px 14px;font-size:12.5px;font-weight:800">▶ 播放战斗</button>
                   <button class="tab-btn" id="btPrevBtn" style="padding:5px 10px;font-size:12px">⏮ 上一帧</button>
@@ -4028,19 +4030,19 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
                 </div>
                 <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
                   <input type="range" id="btScrubber" min="0" max="0" value="0" style="flex:1;accent-color:#38bdf8;cursor:pointer">
-                  <span id="btFrameBadge" style="font-size:11.5px;font-family:ui-monospace,monospace;color:#7dd3fc;min-width:96px;text-align:right">帧 1 / 1</span>
+                  <span id="btFrameBadge" style="font-size:12px;font-family:ui-monospace,monospace;color:#7dd3fc;min-width:110px;text-align:right">帧 1 / 1</span>
                 </div>
                 <!-- Synchronized Frame-by-Frame BC Loss & Command-Tick Timeline Canvas -->
-                <canvas id="btTimelineCanvas" width="600" height="76" style="display:block;width:100%;border-radius:8px;background:#040812;border:1px solid rgba(148,163,184,0.2);cursor:pointer"></canvas>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:var(--text-dim);flex-wrap:wrap;gap:6px">
+                <canvas id="btTimelineCanvas" width="1100" height="92" style="display:block;width:100%;border-radius:8px;background:#040812;border:1px solid rgba(148,163,184,0.2);cursor:pointer"></canvas>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11.5px;color:var(--text-dim);flex-wrap:wrap;gap:6px">
                   <span>点击上方时间轴任意位置可秒跳 · 🟡=人类发令帧 · 🔵=v4_latest BC · 🔴=v3_best BC · <b>滚轮缩放地图 / 拖拽平移 / 悬停查单位</b></span>
                   <span id="btMapZoomBadge" style="font-family:ui-monospace,monospace">1.0×</span>
                 </div>
               </div>
             </div>
 
-            <!-- Right Autopsy Column -->
-            <div id="btAutopsyPanel" style="display:flex;flex-direction:column;gap:10px"></div>
+            <!-- Bottom Full-Width Decision Autopsy Panel -->
+            <div id="btAutopsyPanel" style="display:flex;flex-direction:column;gap:12px"></div>
           </div>
         </div>
       </div>
@@ -8454,7 +8456,7 @@ actions:
           const ctx = canvas.getContext("2d");
           const dpr = window.devicePixelRatio || 1;
           const rect = canvas.getBoundingClientRect();
-          const W = Math.max(320, rect.width || 560), H = 270;
+          const W = Math.max(360, rect.width || 960), H = 310;
           canvas.width = W * dpr; canvas.height = H * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, W, H);
@@ -8486,7 +8488,7 @@ actions:
           }
 
           const gW = cw / Math.max(1, categories.length);
-          const barW = Math.min(34, (gW - 18) / Math.max(1, seriesList.length));
+          const barW = Math.min(48, (gW - 22) / Math.max(1, seriesList.length));
           categories.forEach((cat, ci) => {
             const totalW = barW * seriesList.length + (seriesList.length - 1) * 4;
             const gx = pad.l + ci * gW + (gW - totalW) / 2;
@@ -8722,7 +8724,7 @@ actions:
           const ctx = btTimelineCanvas.getContext("2d");
           const dpr = window.devicePixelRatio || 1;
           const rect = btTimelineCanvas.getBoundingClientRect();
-          const W = Math.max(300, rect.width || 560), H = 76;
+          const W = Math.max(360, rect.width || 960), H = 92;
           btTimelineCanvas.width = W * dpr; btTimelineCanvas.height = H * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, W, H);
@@ -8791,7 +8793,7 @@ actions:
           const ctx = btMapCanvas.getContext("2d");
           const dpr = window.devicePixelRatio || 1;
           const rect = btMapCanvas.getBoundingClientRect();
-          const W = Math.max(340, rect.width || 560), H = 490;
+          const W = Math.max(360, rect.width || 960), H = 560;
           btMapCanvas.width = W * dpr; btMapCanvas.height = H * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, W, H);
