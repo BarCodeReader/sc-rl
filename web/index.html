@@ -4168,6 +4168,197 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
       </div>
     </section>
 
+    <!-- SECTION 07B: PHASE 2 RL ENGINEERING PLAYBOOK, POSTMORTEMS & LIVE TRAINING LOG -->
+    <section id="rl-engineering-log">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">SECTION 07B · PHASE 2 RL ENGINEERING PLAYBOOK &amp; LIVE TRAINING JOURNAL</div>
+          <h2 class="sec-title">📓 Phase 2 Self-Play 实训全记录：在线 Rollout 机制 · 排坑血泪录 · 实验总账与训练日志</h2>
+          <p class="sec-desc">完整沉淀从 12,000 盘人类录像（SL）迈向 48 路真星际2 在线左右互搏（RL）的真实工程知识、长局截断接力原理、实机踩坑根因复盘，以及为后续 20,000 步长训预留的结构化实验总账与里程碑日志槽位（数据源：<code>results/rl_training_journal.json</code> + <code>results/rl_*/metrics.jsonl</code>）。</p>
+        </div>
+        <div class="sec-actions">
+          <span class="placeholder-tag real" id="rlJournalStatusBadge">LIVE JOURNAL · rl_selfplay_v1_from_v4 (a514e73)</span>
+        </div>
+      </div>
+
+      <!-- 07B-1: Paradigm Shift (Online Rollout vs Offline Shards) & Long-Episode 64-Step KV-Cache Relay -->
+      <div class="panel" style="margin-bottom:18px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div style="font-weight:900;font-size:16px;color:#f8fafc">⚡ 07B-1 · 核心工程原理：Phase 2 零离线数据集在线 Rollout 与 1,400 步长局的 64 步接力机制</div>
+          <span style="font-size:11.5px;color:#7dd3fc;font-family:ui-monospace,monospace">48 Envs = 36 联机 Self-Play + 12 自动晋级 AI = 84 SC2_x64</span>
+        </div>
+
+        <div class="dd-split" style="margin-bottom:16px">
+          <div style="padding:14px 16px;border-radius:12px;background:rgba(15,23,42,0.72);border:1px solid rgba(56,189,248,0.28)">
+            <div style="font-weight:800;font-size:14px;color:#7dd3fc;margin-bottom:8px">❓ Q1：Phase 2 RL 的训练数据是什么？不再读硬盘录像了吗？</div>
+            <p style="font-size:13px;line-height:1.7;color:#cbd5e1;margin:0 0 10px">
+              <b>完全不需要离线录像分片（不读 <code>/dev/shm/sc_rl_shards</code>）！</b> 所有训练样本全部由 84 个真实的无头 <code>SC2_x64</code> 引擎<b>边打比赛、边实时 Rollout（在线采样）</b>产生，算完一次 V-Trace + UPGO + Critic 梯度后即刻释放（On-Policy / 近在线），只把精选高光 2D 帧、原生 <code>.SC2Replay</code> 与指标日志落盘，彻底摆脱几百 GB 磁盘 IO 瓶颈。
+            </p>
+            <ul class="dd-list" style="margin:0;font-size:12.5px">
+              <li><b>直接梯度样本（48 路实时对战）</b>：<b>75%（36 路）</b>为真 1v1 LAN Self-Play（Main Actor vs PFSP 历史池/最新镜像），<b>25%（12 路）</b>打暴雪内置 AI（Tier 4 起步，近 20 局胜率 ≥ 75% 自动升阶至 CheatVision）。</li>
+              <li><b>人类 12,000 盘录像的间接延续（AlphaStar 双检查点）</b>：① <b>策略起点</b>直接热启动自盲测冠军 <code>v4_latest</code>（71.26% 非 NO-OP 精度，避免随机探索永远学不会采矿造兵）；② <b>KL 风筝线</b>永久冻结 <code>v4_best</code> 计算 $D_{\text{KL}}(\pi_\theta \| \pi_{\text{SL}})$（<code>kl_coef=0.08</code>），允许涌现超人类新战术同时严防策略学歪崩塌。</li>
+            </ul>
+          </div>
+
+          <div style="padding:14px 16px;border-radius:12px;background:rgba(15,23,42,0.72);border:1px solid rgba(34,197,94,0.28)">
+            <div style="font-weight:800;font-size:14px;color:#86efac;margin-bottom:8px">❓ Q2：一局星际要打很久，RL 必须等整局打完才更新一次吗？</div>
+            <p style="font-size:13px;line-height:1.7;color:#cbd5e1;margin:0 0 10px">
+              <b>每局都会真刀真枪打完（或打满上限），但绝不等整局结束才更新！</b> 我们采用 IMPALA/AlphaStar 标准的 <b>64 步截断展开（Truncated Unroll）+ Per-Env Temporal KV-Cache 跨段接力</b>：
+            </p>
+            <ul class="dd-list" style="margin:0;font-size:12.5px">
+              <li><b>单局时长账</b>：<code>step_mul = 8</code>（每步 <code>0.357s</code> 游戏时间，~2.8 决策/秒），上限 <code>1,400 步 = 8 分 20 秒</code>。提前拆光立判 <b><code>+1.0 / -1.0</code></b>；打满上限按 <code>战损 + 50×兵力 + 25×农民</code> 优势 &gt;15% 判 <b><code>±0.5</code></b>（否则 <code>0.0</code>），辅以极轻微有界塑形（<code>shaping_coef=0.001</code>，单局封顶 <code>±0.15</code>）。</li>
+              <li><b>高频接力更新</b>：48 桌每推进 <b>64 步（22.9 秒）</b>就切出 <code>48 × 64 = 3,072 帧</code> 立刻做一次梯度更新；未完赛的桌子用 Critic 估值 $V(s_{t+64})$ Bootstrap 接力并<b>完整保留 KV-Cache 记忆</b>（仅 <code>done=True</code> 完赛桌单独清空缓存）。打满 1 局 ≈ 连续进化 <b>22 个 Update</b>！</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- SVG Diagram: Online Rollout & 64-Step KV-Cache Truncated Unroll Relay -->
+        <div class="dd-svg-frame" style="margin-bottom:0">
+          <svg viewBox="0 0 1120 278" width="1120" height="278" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="rlSky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#38bdf8"/></marker>
+              <marker id="rlGrn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#4ade80"/></marker>
+              <marker id="rlAmb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#fbbf24"/></marker>
+              <marker id="rlPur" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9z" fill="#c084fc"/></marker>
+            </defs>
+            <text x="18" y="22" fill="#7dd3fc" font-size="13" font-weight="900" font-family="ui-monospace, monospace">Figure 7B · 48 路真 SC2 在线 Rollout 与 1,400 步长局「64 步截断 + KV-Cache 接力」闭环</text>
+
+            <!-- Episode Timeline Bar -->
+            <rect x="18" y="38" width="1084" height="86" rx="12" fill="#081122" stroke="rgba(56,189,248,0.4)" stroke-width="1.4"/>
+            <text x="34" y="58" fill="#e2e8f0" font-size="11.5" font-weight="800">单场 1v1 对局时间轴（00:00 → 最长 08:20 = 1,400 步 ≈ 22 个 64 步切片 · 无需等整局结束即可梯度更新）</text>
+
+            <rect x="34" y="68" width="196" height="44" rx="8" fill="rgba(56,189,248,0.16)" stroke="#38bdf8"/>
+            <text x="132" y="87" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">Chunk #1 (u1)</text>
+            <text x="132" y="103" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="ui-monospace, monospace">00:00–00:23 · 64步 · cmd稀疏</text>
+
+            <path d="M 230 90 L 266 90" stroke="#4ade80" stroke-width="2" marker-end="url(#rlGrn)"/>
+            <text x="248" y="82" text-anchor="middle" fill="#86efac" font-size="8.5" font-weight="800">KV留</text>
+
+            <rect x="270" y="68" width="196" height="44" rx="8" fill="rgba(56,189,248,0.16)" stroke="#38bdf8"/>
+            <text x="368" y="87" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">Chunk #2 (u2)</text>
+            <text x="368" y="103" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="ui-monospace, monospace">00:23–00:46 · 造兵/建筑起量</text>
+
+            <path d="M 466 90 L 502 90" stroke="#4ade80" stroke-width="2" marker-end="url(#rlGrn)"/>
+            <text x="484" y="82" text-anchor="middle" fill="#86efac" font-size="8.5" font-weight="800">KV留</text>
+
+            <rect x="506" y="68" width="196" height="44" rx="8" fill="rgba(168,85,247,0.16)" stroke="#c084fc"/>
+            <text x="604" y="87" text-anchor="middle" fill="#e9d5ff" font-size="11" font-weight="800">Chunk #3..#21</text>
+            <text x="604" y="103" text-anchor="middle" fill="#cbd5e1" font-size="9.5" font-family="ui-monospace, monospace">中期扩张/团战 · Critic Bootstrap</text>
+
+            <path d="M 702 90 L 738 90" stroke="#fbbf24" stroke-width="2" marker-end="url(#rlAmb)"/>
+
+            <rect x="742" y="68" width="186" height="44" rx="8" fill="rgba(34,197,94,0.18)" stroke="#4ade80" stroke-width="1.6"/>
+            <text x="835" y="87" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">完赛 / u22 (08:20)</text>
+            <text x="835" y="103" text-anchor="middle" fill="#fde047" font-size="9.5" font-family="ui-monospace, monospace">胜负 ±1.0 或优势 ±0.5</text>
+
+            <path d="M 928 90 L 958 90" stroke="#fbbf24" stroke-width="2" marker-end="url(#rlAmb)"/>
+            <rect x="962" y="68" width="126" height="44" rx="8" fill="#1b1124" stroke="#f87171"/>
+            <text x="1025" y="87" text-anchor="middle" fill="#fca5a5" font-size="10.5" font-weight="800">done=True</text>
+            <text x="1025" y="103" text-anchor="middle" fill="#cbd5e1" font-size="9">清该桌 KV→重开</text>
+
+            <!-- Bottom 4-Block Dataflow -->
+            <rect x="18" y="146" width="250" height="114" rx="11" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="143" y="168" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="800">1. 48 路并发真 SC2 引擎</text>
+            <text x="143" y="188" text-anchor="middle" fill="#cbd5e1" font-size="10.5">36 路 LAN 联机 (72 进程)</text>
+            <text x="143" y="206" text-anchor="middle" fill="#cbd5e1" font-size="10.5">+ 12 路 Built-in AI (12 进程)</text>
+            <text x="143" y="225" text-anchor="middle" fill="#86efac" font-size="10" font-family="ui-monospace, monospace">非临时端口块 16000+wid*10</text>
+            <text x="143" y="244" text-anchor="middle" fill="#fde047" font-size="10">代表单位技能查询 5×~15× 提速</text>
+
+            <path d="M 268 203 L 298 203" stroke="#38bdf8" stroke-width="2" marker-end="url(#rlSky)"/>
+
+            <rect x="302" y="146" width="248" height="114" rx="11" fill="#0f172a" stroke="#4ade80" stroke-width="1.5"/>
+            <text x="426" y="168" text-anchor="middle" fill="#86efac" font-size="12" font-weight="800">2. GPU0 Actor + GPU1 对手池</text>
+            <text x="426" y="188" text-anchor="middle" fill="#cbd5e1" font-size="10.5">P1: Main Actor (热启 v4_latest)</text>
+            <text x="426" y="206" text-anchor="middle" fill="#cbd5e1" font-size="10.5">P2: PFSP 快照银行 (35%最新/65%难敌)</text>
+            <text x="426" y="225" text-anchor="middle" fill="#7dd3fc" font-size="10" font-family="ui-monospace, monospace">6 头自回归 → SC2 Raw Command</text>
+            <text x="426" y="244" text-anchor="middle" fill="#94a3b8" font-size="10">每 64 步打包 3,072 帧进 Learner</text>
+
+            <path d="M 550 203 L 580 203" stroke="#4ade80" stroke-width="2" marker-end="url(#rlGrn)"/>
+
+            <rect x="584" y="146" width="258" height="114" rx="11" fill="#0f172a" stroke="#c084fc" stroke-width="1.5"/>
+            <text x="713" y="168" text-anchor="middle" fill="#e9d5ff" font-size="12" font-weight="800">3. 三阶段热启动 + 冻结 KL 锚点</text>
+            <text x="713" y="188" text-anchor="middle" fill="#cbd5e1" font-size="10.5">Frozen Anchor: v4_best (9.75k)</text>
+            <text x="713" y="206" text-anchor="middle" fill="#fde047" font-size="10.5">Phase A(1-80): 仅训 Critic (3e-4)</text>
+            <text x="713" y="225" text-anchor="middle" fill="#86efac" font-size="10">Phase B(81-280): Actor 0→2e-5</text>
+            <text x="713" y="244" text-anchor="middle" fill="#7dd3fc" font-size="10">Phase C(301+): MoE Router 2e-6</text>
+
+            <path d="M 842 203 L 872 203" stroke="#c084fc" stroke-width="2" marker-end="url(#rlPur)"/>
+
+            <rect x="876" y="146" width="226" height="114" rx="11" fill="#0f172a" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="989" y="168" text-anchor="middle" fill="#fde047" font-size="12" font-weight="800">4. 全量持久化产物落盘</text>
+            <text x="989" y="188" text-anchor="middle" fill="#cbd5e1" font-size="10">• metrics.jsonl + 飞书实时战报</text>
+            <text x="989" y="206" text-anchor="middle" fill="#cbd5e1" font-size="10">• episodes / ai_ladder / league</text>
+            <text x="989" y="225" text-anchor="middle" fill="#86efac" font-size="10">• 2D 双视角回放 JSON</text>
+            <text x="989" y="244" text-anchor="middle" fill="#7dd3fc" font-size="10">• 精选原生 .SC2Replay (录3D)</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- 07B-2: AlphaStar 3-Phase Warmup Schedule -->
+      <div class="panel" style="margin-bottom:18px">
+        <div style="font-weight:900;font-size:15.5px;color:#f8fafc;margin-bottom:12px">🛡️ 07B-2 · AlphaStar 三阶段热启动护栏（为何能彻底杜绝 3 步 KL 爆炸）</div>
+        <div id="rlWarmupGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px"></div>
+      </div>
+
+      <!-- 07B-3: Real 8xH100 Bring-up Postmortems -->
+      <div class="panel" style="margin-bottom:18px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+          <div style="font-weight:900;font-size:15.5px;color:#f8fafc">🔧 07B-3 · 8×H100 真机拉起排坑实录（4 大真实故障根因 → 代码解法 → 实测验证）</div>
+          <span style="font-size:11.5px;color:var(--text-dim)">每一条均来自真实节点报错与飞书报警卡复盘</span>
+        </div>
+        <div id="rlPostmortemGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:12px"></div>
+      </div>
+
+      <!-- 07B-4: Phase 2 RL Experiment Ledger + Live Metric Curve Slot -->
+      <div class="panel" style="margin-bottom:18px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div>
+            <span style="font-weight:900;font-size:15.5px;color:#f8fafc">📊 07B-4 · Phase 2 RL 实验对比总账 &amp; 实训关键指标曲线槽</span>
+            <span class="placeholder-tag" id="rlCurveBadge" style="margin-left:8px">LIVE ANCHOR · 待同步全量 metrics.jsonl</span>
+          </div>
+          <div class="tab-bar" id="rlCurveTabs" style="margin-bottom:0">
+            <button class="tab-btn active" data-rlm="kl_loss">KL-to-SL 偏离</button>
+            <button class="tab-btn" data-rlm="value_ev">Critic EV 拟合度</button>
+            <button class="tab-btn" data-rlm="cmd_exec_rate">CmdExec% 指令率</button>
+            <button class="tab-btn" data-rlm="steps_per_sec">吞吐 (steps/s)</button>
+            <button class="tab-btn" data-rlm="main_elo">联盟 Elo</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:16px;background:rgba(7,12,24,0.75);border:1px solid rgba(56,189,248,0.22);border-radius:12px;padding:12px">
+          <canvas id="rlJournalCurveCanvas" width="1180" height="310" style="width:100%;height:auto;display:block"></canvas>
+          <div id="rlCurveNote" style="margin-top:8px;font-size:12px;color:#94a3b8"></div>
+        </div>
+
+        <div style="font-weight:800;font-size:13.5px;color:#7dd3fc;margin-bottom:8px">🧾 Phase 2 RL 全实验对比总账（含 Smoke / 故障排雷 / 正式生产跑 / 后续迭代预留槽）</div>
+        <div style="overflow-x:auto" id="rlExperimentTableWrap"></div>
+      </div>
+
+      <!-- 07B-5: Chronological Training Log & Reserved Milestone Slots -->
+      <div class="panel" style="margin-bottom:18px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div>
+            <span style="font-weight:900;font-size:15.5px;color:#f8fafc">📝 07B-5 · Phase 2 翔实训练日志 &amp; 里程碑预留填表区</span>
+            <span style="font-size:12px;color:var(--text-dim);margin-left:8px">持续追踪飞书战报、现象归因与调参决策</span>
+          </div>
+          <div class="tab-bar" id="rlLogFilterTabs" style="margin-bottom:0">
+            <button class="tab-btn active" data-rlf="all">全部条目</button>
+            <button class="tab-btn" data-rlf="recorded">已记录实测</button>
+            <button class="tab-btn" data-rlf="reserved">预留里程碑槽位</button>
+          </div>
+        </div>
+
+        <div id="rlTimelineList" style="display:flex;flex-direction:column;gap:12px"></div>
+
+        <div class="dd-callout" style="margin-top:14px;margin-bottom:0;font-size:12.5px">
+          <b>📌 后续如何一键填充新训练日志与实测曲线？</b><br>
+          ① <b>自动灌入曲线与战绩</b>：从 8×H100 拉回 <code>results/rl_selfplay_v1_from_v4/{metrics.jsonl,episodes.jsonl,ai_ladder.json,league_history.jsonl,moe_phase_stats.jsonl}</code> 与 <code>results/replays_2d/</code>；<br>
+          ② <b>沉淀思考与调参思路</b>：在 <code>results/rl_training_journal.json</code> 的 <code>timeline_logs</code> 中把对应预留槽位（<code>M1~M4</code>）的 <code>state</code> 改为 <code>"recorded"</code> 并填入飞书快照与分析；<br>
+          ③ <b>一键重编上墙</b>：运行 <code>python3 scripts/build_report.py</code>，网页的曲线、AI 阶梯、2D 剧场与训练日志总账同步无损更新！
+        </div>
+      </div>
+    </section>
+
     <!-- SECTION 7: LARK TELEMETRY & QUICKSTART -->
     <section id="lark-ops">
       <div class="sec-head">
@@ -4307,7 +4498,7 @@ bash scripts/launch_8xh100.sh rl rl_league_v1 checkpoints/sl/best.pt</div>
   </main>
   </div>
 
-  <script src="report_data.js?v=20261222_phase2_obs"></script>
+  <script src="report_data.js?v=20261222_rl_journal"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};
@@ -8342,6 +8533,270 @@ actions:
       })();
 
       // =========================
+      // 6D. PHASE 2 RL ENGINEERING PLAYBOOK, POSTMORTEMS & LIVE TRAINING JOURNAL
+      // =========================
+      let drawRlJournalCurve = () => {};
+      (function initRlJournal() {
+        const RJ = DATA.rl_journal || {};
+        const statusBadge = document.getElementById("rlJournalStatusBadge");
+        const warmupGrid = document.getElementById("rlWarmupGrid");
+        const pmGrid = document.getElementById("rlPostmortemGrid");
+        const expWrap = document.getElementById("rlExperimentTableWrap");
+        const tlList = document.getElementById("rlTimelineList");
+        const curveCanvas = document.getElementById("rlJournalCurveCanvas");
+        const curveBadge = document.getElementById("rlCurveBadge");
+        const curveNote = document.getElementById("rlCurveNote");
+        if (!warmupGrid || !pmGrid || !expWrap || !tlList || !curveCanvas) return;
+
+        const liveCurve = RJ.live_curve || { run_id: RJ.active_run_id || "rl_selfplay_v1_from_v4", has_synced_metrics: false, points: [] };
+        const pts = liveCurve.points || [];
+        if (statusBadge) {
+          const latestU = pts.length ? pts[pts.length - 1].update : 0;
+          statusBadge.textContent = `LIVE JOURNAL · ${RJ.active_run_id || "rl_selfplay_v1_from_v4"} (${RJ.active_commit || "a514e73"} · u${latestU})`;
+        }
+
+        // 1. AlphaStar 3-Phase Warmup Grid
+        const phases = (RJ.paradigm_overview && RJ.paradigm_overview.warmup_phases) || [];
+        const phaseColors = ["#38bdf8", "#4ade80", "#c084fc"];
+        warmupGrid.innerHTML = phases.map((p, idx) => {
+          const c = phaseColors[idx % phaseColors.length];
+          return `<div style="padding:14px 16px;border-radius:12px;background:rgba(15,23,42,0.75);border:1px solid ${c}55">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+              <span style="font-weight:900;font-size:13.5px;color:${c}">${p.phase} · ${p.range}</span>
+              <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:${c}22;color:${c};font-weight:700">${idx === 0 ? "进行中" : "自动切换"}</span>
+            </div>
+            <div style="font-weight:800;font-size:13.5px;color:#f8fafc;margin-bottom:8px">${p.title}</div>
+            <div style="display:grid;grid-template-columns:1fr;gap:4px;font-size:11.5px;font-family:ui-monospace,monospace;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(2,6,23,0.65)">
+              <div><span style="color:#94a3b8">Actor  :</span> <b style="color:#e2e8f0">${p.actor_state}</b></div>
+              <div><span style="color:#94a3b8">Critic :</span> <b style="color:#86efac">${p.critic_state}</b></div>
+              <div><span style="color:#94a3b8">Router :</span> <b style="color:#e9d5ff">${p.router_state}</b></div>
+            </div>
+            <div style="font-size:12px;line-height:1.6;color:#cbd5e1">${p.goal}</div>
+          </div>`;
+        }).join("");
+
+        // 2. Real Engineering Postmortems
+        const pms = RJ.engineering_postmortems || [];
+        const sevStyle = {
+          critical: { bg: "rgba(239,68,68,0.12)", bd: "rgba(248,113,113,0.45)", pill: "#f87171", lbl: "CRITICAL" },
+          blocker: { bg: "rgba(245,158,11,0.10)", bd: "rgba(251,191,36,0.45)", pill: "#fbbf24", lbl: "BLOCKER" },
+          perf: { bg: "rgba(34,197,94,0.10)", bd: "rgba(74,222,128,0.42)", pill: "#4ade80", lbl: "PERF 5×–15×" }
+        };
+        pmGrid.innerHTML = pms.map(pm => {
+          const st = sevStyle[pm.severity] || sevStyle.blocker;
+          return `<div style="padding:14px 16px;border-radius:12px;background:${st.bg};border:1px solid ${st.bd}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">
+              <span style="font-weight:800;font-size:13.5px;color:#f8fafc">${pm.title}</span>
+              <span style="font-family:ui-monospace,monospace;font-size:11px;padding:2px 8px;border-radius:6px;background:rgba(2,6,23,0.75);color:${st.pill};font-weight:800">${st.lbl} · ${pm.commit}</span>
+            </div>
+            <div style="font-family:ui-monospace,monospace;font-size:11px;color:#fca5a5;background:rgba(2,6,23,0.65);padding:6px 9px;border-radius:7px;margin-bottom:8px;word-break:break-word">${pm.symptom}</div>
+            <div style="font-size:12px;line-height:1.6;color:#cbd5e1;margin-bottom:5px"><b style="color:#fde68a">根因：</b>${pm.root_cause}</div>
+            <div style="font-size:12px;line-height:1.6;color:#cbd5e1;margin-bottom:5px"><b style="color:#7dd3fc">解法：</b>${pm.fix}</div>
+            <div style="font-size:12px;line-height:1.6;color:#86efac"><b>✓ 实测验证：</b>${pm.verification}</div>
+          </div>`;
+        }).join("");
+
+        // 3. Phase 2 Experiment Ledger Table
+        const exps = RJ.experiments || [];
+        const expStatusChip = (st, tag) => {
+          if (st === "running") return `<span class="placeholder-tag real">${tag}</span>`;
+          if (st === "failed") return `<span class="placeholder-tag" style="border-color:rgba(248,113,113,0.55);color:#fca5a5;background:rgba(239,68,68,0.14)">${tag}</span>`;
+          if (st === "completed") return `<span class="placeholder-tag" style="border-color:rgba(56,189,248,0.5);color:#7dd3fc;background:rgba(56,189,248,0.12)">${tag}</span>`;
+          return `<span class="placeholder-tag" style="border-style:dashed">${tag}</span>`;
+        };
+        expWrap.innerHTML = `<table class="dd-table" style="margin-top:0">
+          <thead>
+            <tr>
+              <th>实验 Run ID &amp; 状态</th>
+              <th>Commit / 规模</th>
+              <th>热启动 &amp; 调度</th>
+              <th>进度 / 吞吐</th>
+              <th>KL / Critic EV</th>
+              <th>CmdExec / VRAM</th>
+              <th>核心结论与定位</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${exps.map(e => `<tr style="${e.status === "reserved" ? "opacity:0.78" : ""}">
+              <td><b>${e.run_id}</b><div style="margin-top:4px">${expStatusChip(e.status, e.tag)}</div><div style="font-size:10.5px;color:var(--text-dim);margin-top:3px">${e.date}</div></td>
+              <td><code>${e.commit}</code><div style="font-size:11px;color:#cbd5e1;margin-top:3px">${e.envs}</div></td>
+              <td style="font-size:11.5px"><div>${e.init_ckpt}</div><div style="color:#7dd3fc;margin-top:2px">${e.lr_schedule}</div></td>
+              <td style="font-family:ui-monospace,monospace;font-size:11.5px"><div>${e.updates}</div><div style="color:#86efac">${e.sps != null ? e.sps + " sps" : "—"}</div></td>
+              <td style="font-family:ui-monospace,monospace;font-size:11.5px"><div>KL: <b style="color:${e.kl != null && e.kl > 5 ? "#f87171" : "#e2e8f0"}">${e.kl != null ? e.kl.toFixed(4) : "—"}</b></div><div>EV: <b style="color:#86efac">${e.val_ev != null ? e.val_ev.toFixed(2) : "—"}</b></div></td>
+              <td style="font-family:ui-monospace,monospace;font-size:11.5px"><div>cmd: ${e.cmd_exec_pct != null ? e.cmd_exec_pct.toFixed(1) + "%" : "—"}</div><div>VRAM: ${e.vram_gb != null ? e.vram_gb + "G" : "—"}</div></td>
+              <td style="font-size:12px;line-height:1.55">${e.verdict}</td>
+            </tr>`).join("")}
+          </tbody>
+        </table>`;
+
+        // 4. Interactive Phase 2 Metric Curve Canvas (auto-plots synced metrics.jsonl or live anchor + Phase A/B/C zones)
+        const metricMeta = {
+          kl_loss: { label: "KL-to-SL 偏离 (vs 冻结 v4_best)", color: "#c084fc", unit: "", fmt: v => v.toFixed(3), hint: "前 80 步 Phase A 冻结 Actor 应平稳锁定在 ~0.6；第 81 步解冻后温和可控爬升（对比烟测无护栏时 3 步飙至 20.58）。" },
+          value_ev: { label: "Critic Explained Variance (EV ↑ 越近 1 越准)", color: "#4ade80", unit: "", fmt: v => v.toFixed(2), hint: "Phase A 前 80 步核心验收指标：Critic 对特权状态+局势胜率的解释方差，u1 已达 0.70，目标稳定 ≥ 0.75。" },
+          cmd_exec_rate: { label: "真实 SC2 指令执行率 CmdExec (%)", color: "#38bdf8", unit: "%", scale: 100, fmt: v => v.toFixed(1) + "%", hint: "u1 为开局 00:00–00:22 采矿空窗期（0.2%）；进入中前期造兵团战后预计爬升至 15%–40%。" },
+          steps_per_sec: { label: "48 路并发吞吐 (steps/s)", color: "#fbbf24", unit: " sps", fmt: v => v.toFixed(1) + " sps", hint: "首步 36.6 sps 含冷启动开销；同步后续日志后观察稳态吞吐，用于判断是否升级异步采样架构。" },
+          main_elo: { label: "PFSP 联盟主将 Elo", color: "#f472b6", unit: "", fmt: v => v.toFixed(1), hint: "初始基线 1500.0；首批 48 场完赛及历史快照入池后开始实时跳动。" }
+        };
+        let activeRlMetric = "kl_loss";
+
+        if (curveBadge) {
+          curveBadge.className = "placeholder-tag" + (liveCurve.has_synced_metrics ? " real" : "");
+          curveBadge.textContent = liveCurve.has_synced_metrics
+            ? `LIVE METRICS.JSONL · ${liveCurve.run_id} (${pts.length} 采样点)`
+            : `LIVE ANCHOR (u1 已锚定) · 同步 metrics.jsonl 后自动连成完整曲线`;
+        }
+
+        drawRlJournalCurve = function () {
+          const ctx = curveCanvas.getContext("2d");
+          const W = curveCanvas.width, H = curveCanvas.height;
+          ctx.clearRect(0, 0, W, H);
+          const pad = { l: 64, r: 28, t: 30, b: 40 };
+          const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+
+          const mm = metricMeta[activeRlMetric] || metricMeta.kl_loss;
+          const sc = mm.scale || 1;
+          const validPts = pts
+            .filter(p => p[activeRlMetric] != null)
+            .map(p => ({ x: Number(p.update || 0), y: Number(p[activeRlMetric]) * sc }));
+
+          const maxX = Math.max(400, ...validPts.map(p => p.x));
+          const vals = validPts.map(p => p.y);
+          let minY = vals.length ? Math.min(...vals) : 0;
+          let maxY = vals.length ? Math.max(...vals) : 1;
+          if (activeRlMetric === "value_ev") { minY = Math.min(0, minY); maxY = Math.max(1.0, maxY); }
+          else if (activeRlMetric === "kl_loss") { minY = 0; maxY = Math.max(2.5, maxY * 1.25); }
+          else if (activeRlMetric === "cmd_exec_rate") { minY = 0; maxY = Math.max(45, maxY * 1.25); }
+          else if (activeRlMetric === "steps_per_sec") { minY = 0; maxY = Math.max(150, maxY * 1.25); }
+          else if (activeRlMetric === "main_elo") { minY = Math.min(1450, minY - 20); maxY = Math.max(1650, maxY + 30); }
+          if (Math.abs(maxY - minY) < 1e-6) { maxY = minY + 1; }
+
+          const x2px = x => pad.l + (x / maxX) * pw;
+          const y2px = y => pad.t + ph - ((y - minY) / (maxY - minY)) * ph;
+
+          // Shade Phase A / B / C background zones
+          const drawZone = (x0, x1, color, title) => {
+            const px0 = x2px(Math.min(x0, maxX));
+            const px1 = x2px(Math.min(x1, maxX));
+            if (px1 <= px0) return;
+            ctx.fillStyle = color;
+            ctx.fillRect(px0, pad.t, px1 - px0, ph);
+            ctx.fillStyle = "rgba(226,232,240,0.68)";
+            ctx.font = "700 10.5px ui-monospace, monospace";
+            ctx.fillText(title, px0 + 6, pad.t + 14);
+          };
+          drawZone(0, 80, "rgba(56,189,248,0.09)", "Phase A: Critic Warmup (1-80)");
+          drawZone(80, 280, "rgba(34,197,94,0.07)", "Phase B: Actor Warmup (81-280)");
+          drawZone(280, maxX, "rgba(168,85,247,0.06)", "Phase C: Router + League (301+)");
+
+          // Horizontal gridlines
+          ctx.strokeStyle = "rgba(148,163,184,0.16)";
+          ctx.lineWidth = 1;
+          for (let i = 0; i <= 4; i++) {
+            const gy = pad.t + (ph * i) / 4;
+            ctx.beginPath(); ctx.moveTo(pad.l, gy); ctx.lineTo(W - pad.r, gy); ctx.stroke();
+            const val = maxY - ((maxY - minY) * i) / 4;
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "11px ui-monospace, monospace";
+            ctx.textAlign = "right";
+            ctx.fillText(mm.fmt(val), pad.l - 8, gy + 4);
+          }
+
+          // X axis ticks
+          ctx.textAlign = "center";
+          for (let i = 0; i <= 5; i++) {
+            const xv = Math.round((maxX * i) / 5);
+            const gx = x2px(xv);
+            ctx.fillStyle = "#94a3b8";
+            ctx.fillText("u" + xv, gx, H - 14);
+          }
+
+          // Plot line & points
+          if (validPts.length >= 2) {
+            ctx.strokeStyle = mm.color;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            validPts.forEach((p, idx) => {
+              const px = x2px(p.x), py = y2px(p.y);
+              if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            });
+            ctx.stroke();
+          }
+          validPts.forEach((p, idx) => {
+            const px = x2px(p.x), py = y2px(p.y);
+            ctx.fillStyle = mm.color;
+            ctx.beginPath();
+            ctx.arc(px, py, idx === validPts.length - 1 ? 5.5 : 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            if (idx === validPts.length - 1) {
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+              ctx.fillStyle = "#f8fafc";
+              ctx.font = "800 11.5px ui-monospace, monospace";
+              ctx.textAlign = "left";
+              ctx.fillText(`u${p.x}: ${mm.fmt(p.y)}`, Math.min(W - 140, px + 10), Math.max(pad.t + 26, py - 8));
+            }
+          });
+
+          // Title
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = "800 12.5px -apple-system, sans-serif";
+          ctx.textAlign = "left";
+          ctx.fillText(`${mm.label} — ${liveCurve.run_id || "rl_selfplay_v1_from_v4"}`, pad.l, 18);
+
+          if (curveNote) {
+            curveNote.innerHTML = `<b style="color:${mm.color}">解读：</b>${mm.hint}`;
+          }
+        };
+
+        document.querySelectorAll("#rlCurveTabs .tab-btn").forEach(btn => {
+          btn.onclick = () => {
+            document.querySelectorAll("#rlCurveTabs .tab-btn").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            activeRlMetric = btn.dataset.rlm;
+            drawRlJournalCurve();
+          };
+        });
+        drawRlJournalCurve();
+
+        // 5. Chronological Training Log & Reserved Milestone Slots
+        const logs = RJ.timeline_logs || [];
+        let activeFilter = "all";
+        function renderTimeline() {
+          const filtered = logs.filter(item => activeFilter === "all" || item.state === activeFilter);
+          tlList.innerHTML = filtered.map(item => {
+            const isRes = item.state === "reserved";
+            const bd = isRes ? "rgba(148,163,184,0.32)" : "rgba(56,189,248,0.42)";
+            const bg = isRes ? "rgba(15,23,42,0.42)" : "rgba(15,23,42,0.82)";
+            const badgeCls = isRes ? "placeholder-tag" : "placeholder-tag real";
+            return `<div style="padding:14px 16px;border-radius:12px;background:${bg};border:1px ${isRes ? "dashed" : "solid"} ${bd}">
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <span class="${badgeCls}">${item.badge}</span>
+                  <span style="font-weight:900;font-size:14px;color:${isRes ? "#cbd5e1" : "#f8fafc"}">${item.title}</span>
+                </div>
+                <div style="font-family:ui-monospace,monospace;font-size:11px;color:#7dd3fc">
+                  ${item.timestamp} &nbsp;|&nbsp; ${item.update_label} &nbsp;|&nbsp; <code>${item.commit}</code>
+                </div>
+              </div>
+              <div style="font-family:ui-monospace,monospace;font-size:11.5px;color:${isRes ? "#94a3b8" : "#fde68a"};background:rgba(2,6,23,0.7);padding:7px 10px;border-radius:8px;margin-bottom:8px;word-break:break-word">${item.metrics_line}</div>
+              <div style="font-size:12.5px;line-height:1.65;color:#cbd5e1;margin-bottom:6px"><b style="color:#7dd3fc">🔎 现象与分析：</b>${item.observation}</div>
+              <div style="font-size:12.5px;line-height:1.65;color:${isRes ? "#94a3b8" : "#86efac"}"><b>🧭 决策与下一步：</b>${item.action_taken}</div>
+            </div>`;
+          }).join("");
+        }
+        document.querySelectorAll("#rlLogFilterTabs .tab-btn").forEach(btn => {
+          btn.onclick = () => {
+            document.querySelectorAll("#rlLogFilterTabs .tab-btn").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            activeFilter = btn.dataset.rlf;
+            renderTimeline();
+          };
+        });
+        renderTimeline();
+      })();
+
+      // =========================
       // 6B. INTERACTIVE PFSP LEAGUE NETWORK GRAPH
       // =========================
       const lgCanvas = document.getElementById("leagueCanvas");
@@ -9489,6 +9944,7 @@ actions:
         ["sl-experiments", "06B", "SL 实验全记录 (v1→v4)", false],
         ["blind-test", "06C", "盲测对决与战场解剖", false],
         ["battle-arena", "07", "对战剧场 & League 图", false],
+        ["rl-engineering-log", "07B", "RL 实战日志 & 排坑录", false],
         ["lark-ops", "08", "飞书监控 & 一键开跑", false]
       ];
       const DD_TAB_TO_ANCHOR = {
@@ -9569,6 +10025,7 @@ actions:
             drawMetricChart();
             drawSLExpCompare();
             drawSelfPlay();
+            drawRlJournalCurve();
             drawLeagueGraph();
             drawSandbox();
             const targetAnchor = (deepDiveTab && DD_TAB_TO_ANCHOR[deepDiveTab]) ? DD_TAB_TO_ANCHOR[deepDiveTab] : jumpAnchor;

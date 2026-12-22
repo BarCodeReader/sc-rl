@@ -676,6 +676,88 @@ def _load_selfplay_showcase() -> dict[str, Any]:
     }
 
 
+def _load_rl_journal() -> dict[str, Any]:
+    """Loads curated Phase 2 RL training journal + auto-attaches live metrics.jsonl curve points when synced."""
+    journal_path = RESULTS_DIR / "rl_training_journal.json"
+    journal: dict[str, Any] = {}
+    if journal_path.exists():
+        try:
+            journal = json.loads(journal_path.read_text(encoding="utf-8"))
+        except Exception:
+            journal = {}
+
+    # Auto-discover latest Phase 2 RL metrics.jsonl (results/rl_*/metrics.jsonl) to plot live curves!
+    live_points: list[dict[str, Any]] = []
+    live_run_id: str | None = None
+    if RESULTS_DIR.exists():
+        cand_dirs = sorted(
+            [d for d in RESULTS_DIR.iterdir() if d.is_dir() and (d / "metrics.jsonl").exists()],
+            key=lambda p: p.stat().st_mtime,
+            reverse=True,
+        )
+        for d in cand_dirs:
+            rows: list[dict[str, Any]] = []
+            for line in (d / "metrics.jsonl").read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    r = json.loads(line)
+                    if r.get("phase") == "phase2-rl-selfplay" or "vtrace_loss" in r or "kl_loss" in r:
+                        rows.append(r)
+                except Exception:
+                    pass
+            if rows:
+                live_run_id = d.name
+                step = max(1, len(rows) // 120)
+                sampled = rows[::step]
+                if sampled[-1] is not rows[-1]:
+                    sampled.append(rows[-1])
+                for r in sampled:
+                    live_points.append(
+                        {
+                            "update": int(r.get("update", r.get("step", 0))),
+                            "loss": r.get("loss"),
+                            "kl_loss": r.get("kl_loss"),
+                            "value_loss": r.get("value_loss"),
+                            "value_ev": r.get("value_ev"),
+                            "cmd_exec_rate": r.get("cmd_exec_rate"),
+                            "steps_per_sec": r.get("steps_per_sec"),
+                            "main_elo": r.get("main_elo"),
+                            "selfplay_wr": r.get("selfplay_wr"),
+                            "bot_wr": r.get("bot_wr"),
+                            "games_done": r.get("games_done"),
+                        }
+                    )
+                break
+
+    if not live_points:
+        # Seed with verified live Lark telemetry anchor from rl_selfplay_v1_from_v4 Update 1
+        live_run_id = journal.get("active_run_id") or "rl_selfplay_v1_from_v4"
+        live_points = [
+            {
+                "update": 1,
+                "loss": 0.0012,
+                "kl_loss": 0.6359,
+                "value_loss": 0.0012,
+                "value_ev": 0.7035,
+                "cmd_exec_rate": 0.0016,
+                "steps_per_sec": 36.6,
+                "main_elo": 1500.0,
+                "selfplay_wr": None,
+                "bot_wr": None,
+                "games_done": 0,
+                "source": "lark_live_card",
+            }
+        ]
+
+    journal["live_curve"] = {
+        "run_id": live_run_id,
+        "has_synced_metrics": any(p.get("source") != "lark_live_card" for p in live_points),
+        "points": live_points,
+    }
+    return journal
+
+
 def build_report() -> None:
     real_runs = _load_real_runs()
     video_slots = _load_video_slots()
@@ -685,6 +767,7 @@ def build_report() -> None:
     dataset_profile = _load_dataset_profile()
     blind_test = _load_blind_test()
     selfplay_showcase = _load_selfplay_showcase()
+    rl_journal = _load_rl_journal()
 
     payload = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
@@ -713,6 +796,7 @@ def build_report() -> None:
         "dataset_profile": dataset_profile,
         "blind_test": blind_test,
         "selfplay_showcase": selfplay_showcase,
+        "rl_journal": rl_journal,
         "real_runs": real_runs,
         "video_slots": video_slots,
         "league_graph": league_graph,
