@@ -3978,11 +3978,11 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
           </div>
         </div>
 
-        <!-- Typical Real Match Battle-Case 2D Tactical Autopsy Theater -->
+        <!-- Typical Real Match Battle-Case 2D Playable Replay & Autopsy Theater -->
         <div style="padding:18px;border-radius:14px;border:1px solid rgba(56,189,248,0.32);background:rgba(7,12,24,0.75)">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
             <div>
-              <span style="font-weight:800;font-size:16px;color:#f8fafc">⚔️ 典型未见对局·2D 战场切片解剖台（同帧对比 🟡 人类真值 vs 🟢 v4 vs 🔴 v3）</span>
+              <span style="font-weight:800;font-size:16px;color:#f8fafc">🎬 典型未见对局 · 可播放 2D 战术回放与实时决策解剖台</span>
               <span id="btCaseDataBadge" class="placeholder-tag" style="margin-left:8px">待加载</span>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px">
@@ -3990,30 +3990,57 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.5);color:#7dd3fc;cursor:pointer;font-weight:700"><input type="checkbox" id="btShowV4L" checked style="accent-color:#38bdf8"> 🔵 v4_latest 🏆</label>
               <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.45);color:#86efac;cursor:pointer"><input type="checkbox" id="btShowV4" checked style="accent-color:#22c55e"> 🟢 v4_best</label>
               <label style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.45);color:#fca5a5;cursor:pointer"><input type="checkbox" id="btShowV3" checked style="accent-color:#f87171"> 🔴 v3_best</label>
-              <button class="tab-btn" id="btMapZoomIn" style="padding:3px 9px;font-size:11.5px">🔎 +</button>
-              <button class="tab-btn" id="btMapZoomOut" style="padding:3px 9px;font-size:11.5px">🔍 −</button>
-              <button class="tab-btn" id="btMapReset" style="padding:3px 9px;font-size:11.5px">↺ 复位</button>
+              <button class="tab-btn" id="btQuizToggle" style="padding:3px 10px;font-size:11.5px;border-color:rgba(168,85,247,0.55);color:#d8b4fe">🕵️ 盲猜挑战</button>
+              <button class="tab-btn" id="btMapZoomIn" style="padding:3px 8px;font-size:11.5px">🔎 +</button>
+              <button class="tab-btn" id="btMapZoomOut" style="padding:3px 8px;font-size:11.5px">🔍 −</button>
+              <button class="tab-btn" id="btMapReset" style="padding:3px 8px;font-size:11.5px">↺ 复位</button>
             </div>
           </div>
 
           <!-- 6 Typical Case Selector Tabs -->
-          <div class="tab-bar" id="btCaseTabs" style="margin-bottom:14px"></div>
+          <div class="tab-bar" id="btCaseTabs" style="margin-bottom:10px"></div>
 
-          <!-- 2D Tactical Minimap + Side-by-Side Decision Autopsy -->
-          <div style="display:grid;grid-template-columns:minmax(340px,1.08fr) minmax(340px,1fr);gap:18px;align-items:start">
+          <!-- Live Clip Running Tally Scoreboard -->
+          <div id="btClipScoreBar" style="margin-bottom:12px;padding:9px 14px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(56,189,248,0.22);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:12px"></div>
+
+          <!-- 2D Tactical Minimap + Transport + Timeline + Side-by-Side Decision Autopsy -->
+          <div style="display:grid;grid-template-columns:minmax(350px,1.12fr) minmax(340px,1fr);gap:18px;align-items:start">
             <div>
               <div style="position:relative">
-                <canvas id="btMapCanvas" width="600" height="500" style="display:block;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,0.35);background:#030712;cursor:grab"></canvas>
+                <canvas id="btMapCanvas" width="620" height="490" style="display:block;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,0.35);background:#030712;cursor:grab"></canvas>
                 <div id="btMapHud" style="position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;pointer-events:none;font-size:11.5px;font-family:ui-monospace,monospace"></div>
+                <div id="btUnitTip" style="display:none;position:absolute;pointer-events:none;padding:4px 8px;border-radius:7px;background:rgba(2,6,23,0.92);border:1px solid rgba(56,189,248,0.55);color:#f8fafc;font-size:11px;font-family:ui-monospace,monospace;white-space:nowrap"></div>
               </div>
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:11.5px;color:var(--text-dim);flex-wrap:wrap;gap:6px">
-                <span>🟢 我方单位（外圈=HP · △=空军） · 🔻 敌方单位 · 🔹 矿脉 · <b>滚轮缩放 / 拖拽平移 / 双击复位</b></span>
-                <span id="btMapZoomBadge" style="font-family:ui-monospace,monospace">1.0×</span>
+
+              <!-- Video-Player Transport Controls -->
+              <div style="margin-top:10px;padding:10px 12px;border-radius:11px;background:rgba(15,23,42,0.82);border:1px solid rgba(56,189,248,0.28)">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                  <button class="tab-btn active" id="btPlayBtn" style="padding:5px 14px;font-size:12.5px;font-weight:800">▶ 播放战斗</button>
+                  <button class="tab-btn" id="btPrevBtn" style="padding:5px 10px;font-size:12px">⏮ 上一帧</button>
+                  <button class="tab-btn" id="btNextBtn" style="padding:5px 10px;font-size:12px">⏭ 下一帧</button>
+                  <button class="tab-btn" id="btPeakBtn" style="padding:5px 10px;font-size:12px;border-color:rgba(251,191,36,0.5);color:#fde68a">⚡ 跳到决胜帧</button>
+                  <div style="display:flex;gap:4px;margin-left:auto" id="btSpeedBtns">
+                    <button class="tab-btn" data-spd="0.5" style="padding:3px 7px;font-size:11px">0.5×</button>
+                    <button class="tab-btn active" data-spd="1" style="padding:3px 7px;font-size:11px">1×</button>
+                    <button class="tab-btn" data-spd="2" style="padding:3px 7px;font-size:11px">2×</button>
+                    <button class="tab-btn" data-spd="4" style="padding:3px 7px;font-size:11px">4×</button>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+                  <input type="range" id="btScrubber" min="0" max="0" value="0" style="flex:1;accent-color:#38bdf8;cursor:pointer">
+                  <span id="btFrameBadge" style="font-size:11.5px;font-family:ui-monospace,monospace;color:#7dd3fc;min-width:96px;text-align:right">帧 1 / 1</span>
+                </div>
+                <!-- Synchronized Frame-by-Frame BC Loss & Command-Tick Timeline Canvas -->
+                <canvas id="btTimelineCanvas" width="600" height="76" style="display:block;width:100%;border-radius:8px;background:#040812;border:1px solid rgba(148,163,184,0.2);cursor:pointer"></canvas>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:var(--text-dim);flex-wrap:wrap;gap:6px">
+                  <span>点击上方时间轴任意位置可秒跳 · 🟡=人类发令帧 · 🔵=v4_latest BC · 🔴=v3_best BC · <b>滚轮缩放地图 / 拖拽平移 / 悬停查单位</b></span>
+                  <span id="btMapZoomBadge" style="font-family:ui-monospace,monospace">1.0×</span>
+                </div>
               </div>
             </div>
 
             <!-- Right Autopsy Column -->
-            <div id="btAutopsyPanel" style="display:flex;flex-direction:column;gap:12px"></div>
+            <div id="btAutopsyPanel" style="display:flex;flex-direction:column;gap:10px"></div>
           </div>
         </div>
       </div>
@@ -8545,18 +8572,75 @@ actions:
           };
         });
 
-        // 4. Interactive 2D Tactical Battlefield Case-Study Arena
+        // 4. Interactive Playable 2D Tactical Battlefield Replay Arena
         let activeCaseIdx = 0;
+        let activeFrameIdx = 0;
+        let btPlaying = false;
+        let btSpeed = 1.0;
+        let btTimer = null;
+        let btQuizHideAI = false;
         let mapZoom = 1.0, mapPanX = 0.0, mapPanY = 0.0;
         let draggingMap = false, dragStartX = 0, dragStartY = 0;
+        let lastToPx = null;
+
+        const btPlayBtn = document.getElementById("btPlayBtn");
+        const btPrevBtn = document.getElementById("btPrevBtn");
+        const btNextBtn = document.getElementById("btNextBtn");
+        const btPeakBtn = document.getElementById("btPeakBtn");
+        const btScrubber = document.getElementById("btScrubber");
+        const btFrameBadge = document.getElementById("btFrameBadge");
+        const btTimelineCanvas = document.getElementById("btTimelineCanvas");
+        const btClipScoreBar = document.getElementById("btClipScoreBar");
+        const btQuizToggle = document.getElementById("btQuizToggle");
+        const btUnitTip = document.getElementById("btUnitTip");
+
+        function getClipFrames(cs) {
+          if (!cs) return [];
+          if (Array.isArray(cs.frames) && cs.frames.length > 0) return cs.frames;
+          return [{
+            t: (cs.batch_key && cs.batch_key[2]) || 0,
+            hud: cs.hud || {},
+            own: (cs.battlefield && cs.battlefield.own) || [],
+            enemy: (cs.battlefield && cs.battlefield.enemy) || [],
+            ground_truth: cs.ground_truth || {},
+            predictions: cs.predictions || {}
+          }];
+        }
+
+        function stopBtPlay() {
+          btPlaying = false;
+          if (btTimer) { clearInterval(btTimer); btTimer = null; }
+          if (btPlayBtn) { btPlayBtn.textContent = "▶ 播放战斗"; btPlayBtn.classList.add("active"); }
+        }
+
+        function startBtPlay() {
+          const cs = cases[activeCaseIdx];
+          const frs = getClipFrames(cs);
+          if (frs.length <= 1) return;
+          stopBtPlay();
+          btPlaying = true;
+          if (btPlayBtn) { btPlayBtn.textContent = "⏸ 暂停播放"; }
+          const intervalMs = Math.max(90, Math.round(520 / btSpeed));
+          btTimer = setInterval(() => {
+            const curFrs = getClipFrames(cases[activeCaseIdx]);
+            activeFrameIdx = (activeFrameIdx + 1) % curFrs.length;
+            renderActiveCase();
+          }, intervalMs);
+        }
 
         function buildCaseTabs() {
-          btCaseTabs.innerHTML = cases.map((cs, i) =>
-            `<button class="tab-btn ${i === activeCaseIdx ? "active" : ""}" data-ci="${i}" style="padding:5px 11px;font-size:12px">${cs.title}</button>`
-          ).join("");
+          btCaseTabs.innerHTML = cases.map((cs, i) => {
+            const nFr = getClipFrames(cs).length;
+            const badge = nFr > 1 ? ` · ${nFr}帧可播` : "";
+            return `<button class="tab-btn ${i === activeCaseIdx ? "active" : ""}" data-ci="${i}" style="padding:5px 11px;font-size:12px">${cs.title}${badge}</button>`;
+          }).join("");
           btCaseTabs.querySelectorAll(".tab-btn").forEach(b => {
             b.onclick = () => {
+              stopBtPlay();
               activeCaseIdx = Number(b.dataset.ci);
+              const cs = cases[activeCaseIdx];
+              const frs = getClipFrames(cs);
+              activeFrameIdx = (cs && cs.peak_frame_idx != null && cs.peak_frame_idx < frs.length) ? cs.peak_frame_idx : 0;
               mapZoom = 1.0; mapPanX = 0; mapPanY = 0;
               buildCaseTabs();
               renderActiveCase();
@@ -8590,13 +8674,119 @@ actions:
           ctx.restore();
         }
 
+        function renderClipScoreBar() {
+          const cs = cases[activeCaseIdx];
+          if (!cs || !btClipScoreBar) return;
+          const frs = getClipFrames(cs);
+          const sum = cs.clip_summary || {};
+          if (frs.length <= 1) {
+            btClipScoreBar.innerHTML = `<span style="color:#fde68a">⚡ 当前仅载入单帧快照——在 8×H100 运行 <code>--cases-only</code>（约 25 秒）即可升级为 <b>24 帧连续可播放战斗录像</b>！</span>`;
+            return;
+          }
+          // Compute running tally up to current frameIdx!
+          let cmdSoFar = 0;
+          const hits = { v4_latest: 0, v4_best: 0, v3_best: 0 };
+          for (let i = 0; i <= activeFrameIdx && i < frs.length; i++) {
+            const f = frs[i];
+            if (f.ground_truth && f.ground_truth.action_id !== 0) {
+              cmdSoFar++;
+              ["v4_latest", "v4_best", "v3_best"].forEach(k => {
+                if (f.predictions && f.predictions[k] && f.predictions[k].top1_hit) hits[k]++;
+              });
+            }
+          }
+          const fmtTot = (k, col, name) => {
+            const s = sum[k];
+            if (!s) return "";
+            return `<span style="color:${col}">● <b>${name}</b>: 截至本帧 ${hits[k]}/${cmdSoFar} · 全段 <b>${s.cmd_hits}/${s.cmd_total} (${(s.cmd_acc*100).toFixed(0)}%)</b> · 均IoU <b>${(s.mean_sel_iou*100).toFixed(0)}%</b></span>`;
+          };
+          btClipScoreBar.innerHTML = `
+            <span style="color:#e2e8f0">🎬 <b>连续战斗回放</b>（${frs.length} 帧 · ~${Math.round(frs.length * 0.72)}s 实局激战）</span>
+            <div style="display:flex;gap:14px;flex-wrap:wrap;font-family:ui-monospace,monospace">
+              ${fmtTot("v4_latest", "#38bdf8", "v4_latest🏆")}
+              ${fmtTot("v4_best", "#22c55e", "v4_best")}
+              ${fmtTot("v3_best", "#f87171", "v3_best")}
+            </div>
+          `;
+        }
+
+        function renderTimelineCanvas() {
+          if (!btTimelineCanvas) return;
+          const cs = cases[activeCaseIdx];
+          const frs = getClipFrames(cs);
+          const ctx = btTimelineCanvas.getContext("2d");
+          const dpr = window.devicePixelRatio || 1;
+          const rect = btTimelineCanvas.getBoundingClientRect();
+          const W = Math.max(300, rect.width || 560), H = 76;
+          btTimelineCanvas.width = W * dpr; btTimelineCanvas.height = H * dpr;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, W, H);
+          ctx.fillStyle = "#040812"; ctx.fillRect(0, 0, W, H);
+
+          const pad = { l: 10, r: 10, t: 10, b: 14 };
+          const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+          const n = frs.length;
+          if (n === 0) return;
+
+          const xAt = i => n === 1 ? pad.l + cw / 2 : pad.l + (cw * i) / (n - 1);
+          const bcs = frs.flatMap(f => ["v3_best", "v4_latest"].map(k => f.predictions && f.predictions[k] ? f.predictions[k].masked_bc_loss : 0));
+          const yMax = Math.max(8, Math.min(80, Math.max(...bcs, 5) * 1.15));
+          const yAt = v => pad.t + ch - (Math.min(yMax, Math.max(0, v)) / yMax) * ch;
+
+          // Gold vertical ticks for human non-NOOP command frames
+          frs.forEach((f, i) => {
+            if (f.ground_truth && f.ground_truth.action_id !== 0) {
+              const x = xAt(i);
+              ctx.fillStyle = "rgba(251,191,36,0.22)";
+              ctx.fillRect(x - 2, pad.t, 4, ch);
+              ctx.fillStyle = "#fbbf24";
+              ctx.fillRect(x - 2, H - 8, 4, 5);
+            }
+          });
+
+          // Peak frame star marker
+          if (cs.peak_frame_idx != null && cs.peak_frame_idx < n) {
+            const px = xAt(cs.peak_frame_idx);
+            ctx.strokeStyle = "rgba(251,191,36,0.85)";
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath(); ctx.moveTo(px, 2); ctx.lineTo(px, H - 2); ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          // Plot v3_best (red) and v4_latest (cyan) frame BC Loss curves
+          [["v3_best", "#f87171"], ["v4_latest", "#38bdf8"]].forEach(([k, col]) => {
+            ctx.strokeStyle = col; ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            let started = false;
+            frs.forEach((f, i) => {
+              const p = f.predictions && f.predictions[k];
+              if (!p) return;
+              const x = xAt(i), y = yAt(p.masked_bc_loss);
+              if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+          });
+
+          // Current playhead
+          const phX = xAt(activeFrameIdx);
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(phX, 2); ctx.lineTo(phX, H - 2); ctx.stroke();
+          ctx.fillStyle = "#38bdf8";
+          ctx.beginPath(); ctx.arc(phX, 7, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+
         function renderBattleMap() {
           const cs = cases[activeCaseIdx];
           if (!cs) return;
+          const frs = getClipFrames(cs);
+          const f = frs[Math.min(activeFrameIdx, frs.length - 1)];
+          if (!f) return;
+
           const ctx = btMapCanvas.getContext("2d");
           const dpr = window.devicePixelRatio || 1;
           const rect = btMapCanvas.getBoundingClientRect();
-          const W = Math.max(340, rect.width || 560), H = 500;
+          const W = Math.max(340, rect.width || 560), H = 490;
           btMapCanvas.width = W * dpr; btMapCanvas.height = H * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, W, H);
@@ -8612,6 +8802,7 @@ actions:
             ox + side / 2 + ((nx - 0.5) * side * mapZoom) + mapPanX,
             oy + side / 2 + ((ny - 0.5) * side * mapZoom) + mapPanY
           ];
+          lastToPx = toPx;
 
           ctx.save();
           ctx.beginPath(); ctx.rect(8, 8, W - 16, H - 16); ctx.clip();
@@ -8623,27 +8814,25 @@ actions:
           ctx.strokeStyle = "rgba(56,189,248,0.1)";
           ctx.lineWidth = 1;
           for (let g = 0; g <= 16; g++) {
-            const f = g / 16;
-            const [lx0, ly0] = toPx(f, 0), [lx1, ly1] = toPx(f, 1);
+            const frac = g / 16;
+            const [lx0, ly0] = toPx(frac, 0), [lx1, ly1] = toPx(frac, 1);
             ctx.beginPath(); ctx.moveTo(lx0, ly0); ctx.lineTo(lx1, ly1); ctx.stroke();
-            const [hx0, hy0] = toPx(0, f), [hx1, hy1] = toPx(1, f);
+            const [hx0, hy0] = toPx(0, frac), [hx1, hy1] = toPx(1, frac);
             ctx.beginPath(); ctx.moveTo(hx0, hy0); ctx.lineTo(hx1, hy1); ctx.stroke();
           }
           ctx.strokeStyle = "rgba(56,189,248,0.4)";
           ctx.lineWidth = 1.6;
           ctx.strokeRect(gx0, gy0, gx1 - gx0, gy1 - gy0);
 
-          const bf = cs.battlefield || {};
-          // Neutral minerals / vespene
-          (bf.neutral || []).forEach(([x, y]) => {
+          const neutral = cs.neutral || (cs.battlefield && cs.battlefield.neutral) || [];
+          neutral.forEach(([x, y]) => {
             const [px, py] = toPx(x, y);
             ctx.fillStyle = "rgba(34,211,238,0.65)";
             ctx.fillRect(px - 3, py - 3, 6, 6);
           });
-          // Enemy units (red diamonds)
-          (bf.enemy || []).forEach(([x, y, hp, fly]) => {
+          (f.enemy || []).forEach(([x, y, hp, fly]) => {
             const [px, py] = toPx(x, y);
-            const r = Math.max(4, 4.5 * Math.sqrt(mapZoom));
+            const r = Math.max(4, 4.6 * Math.sqrt(mapZoom));
             ctx.fillStyle = fly ? "#fb7185" : "#ef4444";
             ctx.beginPath();
             ctx.moveTo(px, py - r); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r, py);
@@ -8653,10 +8842,9 @@ actions:
               ctx.lineWidth = 1.3; ctx.stroke();
             }
           });
-          // Own units (emerald/sky circles, triangle if flying)
-          (bf.own || []).forEach(([x, y, hp, fly, sel]) => {
+          (f.own || []).forEach(([x, y, hp, fly, sel]) => {
             const [px, py] = toPx(x, y);
-            const r = Math.max(4, 4.5 * Math.sqrt(mapZoom));
+            const r = Math.max(4, 4.6 * Math.sqrt(mapZoom));
             ctx.fillStyle = sel ? "#38bdf8" : "#10b981";
             if (fly) {
               ctx.beginPath(); ctx.moveTo(px, py - r - 1); ctx.lineTo(px + r, py + r); ctx.lineTo(px - r, py + r); ctx.closePath(); ctx.fill();
@@ -8668,16 +8856,17 @@ actions:
           });
 
           const showGT = document.getElementById("btShowGT")?.checked ?? true;
-          const showV4L = document.getElementById("btShowV4L")?.checked ?? true;
-          const showV4 = document.getElementById("btShowV4")?.checked ?? true;
-          const showV3 = document.getElementById("btShowV3")?.checked ?? true;
-          const gt = cs.ground_truth || {};
-          const preds = cs.predictions || {};
+          const showV4L = !btQuizHideAI && (document.getElementById("btShowV4L")?.checked ?? true);
+          const showV4 = !btQuizHideAI && (document.getElementById("btShowV4")?.checked ?? true);
+          const showV3 = !btQuizHideAI && (document.getElementById("btShowV3")?.checked ?? true);
+          const gt = f.ground_truth || {};
+          const preds = f.predictions || {};
           const v4LKey = Object.keys(preds).find(k => k.includes("v4_latest"));
           const v4Key = Object.keys(preds).find(k => k.includes("v4_best")) || Object.keys(preds)[1] || Object.keys(preds)[0];
           const v3Key = Object.keys(preds).find(k => k.includes("v3")) || Object.keys(preds)[0];
 
-          function drawIntentOverlay(selCoords, targetXY, color, labelTxt, dashed, ringR, labelDy) {
+          function drawIntentOverlay(selCoords, targetXY, color, labelTxt, dashed, ringR, labelDy, actId) {
+            if (actId === 0) return; // Don't clutter map with (0,0) corner arrow on NO-OP frames
             if (selCoords && selCoords.length) {
               ctx.strokeStyle = color; ctx.lineWidth = 2.0;
               selCoords.forEach(([sx, sy]) => {
@@ -8703,28 +8892,30 @@ actions:
 
           if (showV3 && v3Key && preds[v3Key]) {
             const p3 = preds[v3Key];
-            drawIntentOverlay(p3.pred_selected_coords, p3.pred_target_xy, "#f87171", `v3 (#${p3.pred_action_id})`, true, 8, 16);
+            drawIntentOverlay(p3.pred_selected_coords, p3.pred_target_xy, "#f87171", `v3 (#${p3.pred_action_id})`, true, 8, 16, p3.pred_action_id);
           }
           if (showV4 && v4Key && preds[v4Key]) {
             const p4 = preds[v4Key];
-            drawIntentOverlay(p4.pred_selected_coords, p4.pred_target_xy, "#22c55e", `v4_best (#${p4.pred_action_id})`, false, 10, 4);
+            drawIntentOverlay(p4.pred_selected_coords, p4.pred_target_xy, "#22c55e", `v4_best (#${p4.pred_action_id})`, false, 10, 4, p4.pred_action_id);
           }
           if (showV4L && v4LKey && preds[v4LKey]) {
             const p4l = preds[v4LKey];
-            drawIntentOverlay(p4l.pred_selected_coords, p4l.pred_target_xy, "#38bdf8", `v4_latest★ (#${p4l.pred_action_id})`, false, 11.5, -10);
+            drawIntentOverlay(p4l.pred_selected_coords, p4l.pred_target_xy, "#38bdf8", `v4_latest★ (#${p4l.pred_action_id})`, false, 11.5, -10, p4l.pred_action_id);
           }
           if (showGT) {
-            drawIntentOverlay(gt.selected_coords, gt.target_xy, "#fbbf24", `人类真值 (#${gt.action_id})`, false, 13, -22);
+            drawIntentOverlay(gt.selected_coords, gt.target_xy, "#fbbf24", `人类真值 (#${gt.action_id})`, false, 13, -22, gt.action_id);
           }
           ctx.restore();
 
-          // Top floating HUD pill
-          const h = cs.hud || {};
+          const h = f.hud || {};
+          const cmdTag = gt.action_id !== 0
+            ? `<span style="padding:2px 6px;border-radius:5px;background:rgba(251,191,36,0.25);color:#fde68a;font-weight:800">⚡ 人类发令 #${gt.action_id}</span>`
+            : `<span style="padding:2px 6px;border-radius:5px;background:rgba(148,163,184,0.2);color:#94a3b8">NO-OP 观望帧</span>`;
           btMapHud.innerHTML = `
-            <span style="padding:4px 9px;border-radius:8px;background:rgba(2,6,23,0.85);border:1px solid rgba(56,189,248,0.4);color:#e2e8f0">
-              ⏱ <b>${h.clock || "--:--"}</b> (${h.phase || ""}) · <b>${h.matchup || ""}</b>
+            <span style="padding:4px 9px;border-radius:8px;background:rgba(2,6,23,0.88);border:1px solid rgba(56,189,248,0.4);color:#e2e8f0">
+              ⏱ <b>${h.clock || "--:--"}</b> (${h.phase || ""}) · <b>${h.matchup || ""}</b> ${cmdTag}
             </span>
-            <span style="padding:4px 9px;border-radius:8px;background:rgba(2,6,23,0.85);border:1px solid rgba(148,163,184,0.3);color:#cbd5e1">
+            <span style="padding:4px 9px;border-radius:8px;background:rgba(2,6,23,0.88);border:1px solid rgba(148,163,184,0.3);color:#cbd5e1">
               💎 ${h.minerals ?? 0} · 🧪 ${h.vespene ?? 0} · 👥 ${h.food_used ?? 0}/${h.food_cap ?? 0} · ⚔️ 敌${h.n_enemy ?? 0}/我${h.n_own ?? 0}
             </span>
           `;
@@ -8733,8 +8924,12 @@ actions:
         function renderAutopsyPanel() {
           const cs = cases[activeCaseIdx];
           if (!cs) return;
-          const gt = cs.ground_truth || {};
-          const preds = cs.predictions || {};
+          const frs = getClipFrames(cs);
+          const f = frs[Math.min(activeFrameIdx, frs.length - 1)];
+          if (!f) return;
+
+          const gt = f.ground_truth || {};
+          const preds = f.predictions || {};
           const v3Key = Object.keys(preds).find(k => k.includes("v3")) || Object.keys(preds)[0];
           const v4Key = Object.keys(preds).find(k => k.includes("v4_best")) || Object.keys(preds)[1] || Object.keys(preds)[0];
           const v4LKey = Object.keys(preds).find(k => k.includes("v4_latest"));
@@ -8745,6 +8940,11 @@ actions:
 
           const renderModelBox = (title, col, p) => {
             if (!p) return "";
+            if (btQuizHideAI) {
+              return `<div style="padding:12px 14px;border-radius:11px;border:1px dashed ${col}66;background:rgba(15,23,42,0.55);text-align:center;color:var(--text-dim);font-size:12px">
+                <b style="color:${col}">${title}</b> · 🕵️ 已隐藏预测（看左侧战局先自己猜，再点右上角 <b>「👁 揭晓AI预测」</b>！）
+              </div>`;
+            }
             const top3Html = (p.top3 || []).map(t => {
               const hit = t.action_id === gt.action_id;
               return `<div style="margin-bottom:4px">
@@ -8776,22 +8976,24 @@ actions:
           };
 
           let verdict = "";
-          if (p3 && pBestV4 && p3 !== pBestV4) {
+          if (!btQuizHideAI && p3 && pBestV4 && p3 !== pBestV4) {
             const dBC = p3.masked_bc_loss - pBestV4.masked_bc_loss;
-            if (pBestV4.top1_hit && !p3.top1_hit) {
-              verdict = `🏆 <b>实战决胜瞬间（v4 精准命中，v3 彻底漏判！）</b>：<code>${v4LKey || v4Key}</code> 不仅精准命中人类指令 <code>#${gt.action_id}</code>，选兵 IoU 更飙升至 <b>${(pBestV4.sel_iou*100).toFixed(1)}%</b>（<code>v3</code> 仅 <b>${(p3.sel_iou*100).toFixed(1)}%</b>）、落点误差 <b>${(pBestV4.xy_error_norm*100).toFixed(1)}%</b>，充分展现 12k 盘 + 全网正则化在新战局下的强大指针泛化力！`;
+            if (gt.action_id === 0) {
+              verdict = `⏸ <b>当前为 NO-OP 间隔帧</b>（人类选手正在观察局势，未发出新指令）：点 <b>▶ 播放战斗</b> 或点击时间轴上的 <b>🟡 金色刻度</b>，可直达每一帧真实战术指令对决！`;
+            } else if (pBestV4.top1_hit && !p3.top1_hit) {
+              verdict = `🏆 <b>实战决胜帧（v4 精准命中，v3 漏判！）</b>：<code>${v4LKey || v4Key}</code> 命中指令 <code>#${gt.action_id}</code>，选兵 IoU <b>${(pBestV4.sel_iou*100).toFixed(1)}%</b>（<code>v3</code> 仅 <b>${(p3.sel_iou*100).toFixed(1)}%</b>）、落点误差 <b>${(pBestV4.xy_error_norm*100).toFixed(1)}%</b>！`;
             } else if (dBC > 0.5 || pBestV4.sel_iou > p3.sel_iou + 0.15) {
-              verdict = `🟢 <b>v4 显著占优（BC 降 ${dBC.toFixed(2)}）</b>：在这一未见实战帧，<code>v4_latest</code> 选兵 IoU = <b>${(pBestV4.sel_iou*100).toFixed(1)}%</b>（<code>v3</code> 仅 <b>${(p3.sel_iou*100).toFixed(1)}%</b>）、空间落点误差 <b>${(pBestV4.xy_error_norm*100).toFixed(1)}%</b>（<code>v3</code> 偏离 ${(p3.xy_error_norm*100).toFixed(1)}%），编队控制与瞄准精度实现代际跃升。`;
+              verdict = `🟢 <b>v4 明显占优（BC 降 ${dBC.toFixed(2)}）</b>：选兵 IoU = <b>${(pBestV4.sel_iou*100).toFixed(1)}%</b>（<code>v3</code> ${(p3.sel_iou*100).toFixed(1)}%）、空间落点误差 <b>${(pBestV4.xy_error_norm*100).toFixed(1)}%</b>（<code>v3</code> ${(p3.xy_error_norm*100).toFixed(1)}%）。`;
             } else if (!pBestV4.top1_hit && !p3.top1_hit) {
-              verdict = `🧩 <b>高熵多线混战难题（三模型均退缩为 NO-OP）</b>：面对敌我 130+ 单位的突发混战，纯行为克隆（SL）因为人类样本本身存在多种合理打法而保守观望（BC ≈ ${pBestV4.masked_bc_loss.toFixed(1)}）——这正是切入 <b>Phase 2 RL 胜负自博弈</b>、让 AI 学会果断开团的终极动机！`;
+              verdict = `🧩 <b>高熵多线混战难题（三模型均保守观望）</b>：敌我百单位突发混战下纯 SL 容易犹豫（BC ≈ ${pBestV4.masked_bc_loss.toFixed(1)}）——这正是切入 <b>Phase 2 RL 胜负自博弈</b> 的终极动机！`;
             } else {
-              verdict = `⚔️ <b>高难度正面交锋（全员精准选兵！）</b>：三模型均命中人类指令 <code>#${gt.action_id}</code> 且选兵 IoU = <b>${(pBestV4.sel_iou*100).toFixed(0)}%</b>；其中 <code>v4_latest</code> 动作置信度高达 <b>${(pBestV4.gt_prob*100).toFixed(1)}%</b>（<code>v3</code> ${(p3.gt_prob*100).toFixed(1)}%），<code>v4_best</code> 落点误差仅 <b>${(p4.xy_error_norm*100).toFixed(1)}%</b>！`;
+              verdict = `⚔️ <b>高难度正面交锋（全员精准选兵！）</b>：三模型均命中 <code>#${gt.action_id}</code> 且选兵 IoU = <b>${(pBestV4.sel_iou*100).toFixed(0)}%</b>；<code>v4_latest</code> 置信度 <b>${(pBestV4.gt_prob*100).toFixed(1)}%</b>（<code>v3</code> ${(p3.gt_prob*100).toFixed(1)}%）。`;
             }
           }
 
           btAutopsyPanel.innerHTML = `
             <div style="padding:10px 13px;border-radius:11px;border:1px solid rgba(251,191,36,0.45);background:rgba(251,191,36,0.08);font-size:12px">
-              <b style="color:#fde68a">🟡 人类选手真实指令（Ground Truth）</b><br>
+              <b style="color:#fde68a">🟡 人类选手真实指令（Ground Truth · 第 ${activeFrameIdx + 1}/${frs.length} 帧）</b><br>
               <span style="color:#f8fafc;font-weight:700">${gt.action_category}</span> · 选中单位数: <b>${(gt.selected_coords || []).length}</b> · 目标落点: <code>(${gt.target_xy ? gt.target_xy[0].toFixed(2) : "-"}, ${gt.target_xy ? gt.target_xy[1].toFixed(2) : "-"})</code>
             </div>
             ${p4l ? renderModelBox(`🔵 ${v4LKey} 🏆（30k 盲测总冠军）`, "#38bdf8", p4l) : ""}
@@ -8802,11 +9004,71 @@ actions:
         }
 
         function renderActiveCase() {
+          const cs = cases[activeCaseIdx];
+          const frs = getClipFrames(cs);
+          if (btScrubber) {
+            btScrubber.max = String(Math.max(0, frs.length - 1));
+            btScrubber.value = String(Math.min(activeFrameIdx, Math.max(0, frs.length - 1)));
+          }
+          if (btFrameBadge) {
+            const f = frs[Math.min(activeFrameIdx, frs.length - 1)];
+            btFrameBadge.textContent = `帧 ${activeFrameIdx + 1}/${frs.length} (${(f && f.hud && f.hud.clock) || "--:--"})`;
+          }
+          renderClipScoreBar();
+          renderTimelineCanvas();
           renderBattleMap();
           renderAutopsyPanel();
         }
 
-        // Map Zoom / Pan / Checkboxes
+        // Transport & Interactive Controls
+        if (btPlayBtn) btPlayBtn.onclick = () => { if (btPlaying) stopBtPlay(); else startBtPlay(); };
+        if (btPrevBtn) btPrevBtn.onclick = () => {
+          stopBtPlay();
+          const n = getClipFrames(cases[activeCaseIdx]).length;
+          activeFrameIdx = (activeFrameIdx - 1 + n) % Math.max(1, n);
+          renderActiveCase();
+        };
+        if (btNextBtn) btNextBtn.onclick = () => {
+          stopBtPlay();
+          const n = getClipFrames(cases[activeCaseIdx]).length;
+          activeFrameIdx = (activeFrameIdx + 1) % Math.max(1, n);
+          renderActiveCase();
+        };
+        if (btPeakBtn) btPeakBtn.onclick = () => {
+          stopBtPlay();
+          const cs = cases[activeCaseIdx];
+          activeFrameIdx = (cs && cs.peak_frame_idx != null) ? cs.peak_frame_idx : 0;
+          renderActiveCase();
+        };
+        if (btScrubber) btScrubber.oninput = () => {
+          stopBtPlay();
+          activeFrameIdx = Number(btScrubber.value);
+          renderActiveCase();
+        };
+        if (btTimelineCanvas) btTimelineCanvas.onclick = e => {
+          stopBtPlay();
+          const rect = btTimelineCanvas.getBoundingClientRect();
+          const n = getClipFrames(cases[activeCaseIdx]).length;
+          const rel = Math.max(0, Math.min(1, (e.clientX - rect.left - 10) / Math.max(1, rect.width - 20)));
+          activeFrameIdx = Math.round(rel * Math.max(0, n - 1));
+          renderActiveCase();
+        };
+        document.querySelectorAll("#btSpeedBtns .tab-btn").forEach(b => {
+          b.onclick = () => {
+            document.querySelectorAll("#btSpeedBtns .tab-btn").forEach(x => x.classList.remove("active"));
+            b.classList.add("active");
+            btSpeed = Number(b.dataset.spd) || 1;
+            if (btPlaying) startBtPlay();
+          };
+        });
+        if (btQuizToggle) btQuizToggle.onclick = () => {
+          btQuizHideAI = !btQuizHideAI;
+          btQuizToggle.textContent = btQuizHideAI ? "👁 揭晓AI预测" : "🕵️ 盲猜挑战";
+          btQuizToggle.classList.toggle("active", btQuizHideAI);
+          renderActiveCase();
+        };
+
+        // Map Zoom / Pan / Hover Unit Inspector / Checkboxes
         btMapCanvas.addEventListener("wheel", e => {
           e.preventDefault();
           mapZoom = Math.max(0.8, Math.min(4.5, mapZoom * (e.deltaY > 0 ? 0.88 : 1.14)));
@@ -8817,10 +9079,40 @@ actions:
           btMapCanvas.style.cursor = "grabbing";
         });
         window.addEventListener("mousemove", e => {
-          if (!draggingMap) return;
-          mapPanX = e.clientX - dragStartX; mapPanY = e.clientY - dragStartY;
-          renderBattleMap();
+          if (draggingMap) {
+            mapPanX = e.clientX - dragStartX; mapPanY = e.clientY - dragStartY;
+            renderBattleMap();
+          }
         });
+        btMapCanvas.addEventListener("mousemove", e => {
+          if (draggingMap || !btUnitTip || !lastToPx) return;
+          const rect = btMapCanvas.getBoundingClientRect();
+          const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+          const cs = cases[activeCaseIdx];
+          const frs = getClipFrames(cs);
+          const f = frs[Math.min(activeFrameIdx, frs.length - 1)];
+          if (!f) return;
+          let hitTxt = null, bestD = 12;
+          (f.own || []).forEach(([x, y, hp, fly, sel]) => {
+            const [px, py] = lastToPx(x, y);
+            const d = Math.hypot(mx - px, my - py);
+            if (d < bestD) { bestD = d; hitTxt = `🟢 我方${fly ? "空军" : "地面"}${sel ? "(已选中)" : ""} · HP ${Math.round(hp*100)}% · (${x.toFixed(2)}, ${y.toFixed(2)})`; }
+          });
+          (f.enemy || []).forEach(([x, y, hp, fly]) => {
+            const [px, py] = lastToPx(x, y);
+            const d = Math.hypot(mx - px, my - py);
+            if (d < bestD) { bestD = d; hitTxt = `🔴 敌方${fly ? "空军" : "地面"} · HP ${Math.round(hp*100)}% · (${x.toFixed(2)}, ${y.toFixed(2)})`; }
+          });
+          if (hitTxt) {
+            btUnitTip.style.display = "block";
+            btUnitTip.style.left = Math.min(rect.width - 240, Math.max(10, mx + 12)) + "px";
+            btUnitTip.style.top = Math.max(44, my - 26) + "px";
+            btUnitTip.textContent = hitTxt;
+          } else {
+            btUnitTip.style.display = "none";
+          }
+        });
+        btMapCanvas.addEventListener("mouseleave", () => { if (btUnitTip) btUnitTip.style.display = "none"; });
         window.addEventListener("mouseup", () => { draggingMap = false; btMapCanvas.style.cursor = "grab"; });
         btMapCanvas.addEventListener("dblclick", () => { mapZoom = 1.0; mapPanX = 0; mapPanY = 0; renderBattleMap(); });
         ["btShowGT", "btShowV4L", "btShowV4", "btShowV3"].forEach(id => {
@@ -8834,11 +9126,13 @@ actions:
         if (zOut) zOut.onclick = () => { mapZoom = Math.max(0.8, mapZoom * 0.8); renderBattleMap(); };
         if (zRst) zRst.onclick = () => { mapZoom = 1.0; mapPanX = 0; mapPanY = 0; renderBattleMap(); };
 
+        // Start on peak frame of case 0
+        if (cases[0] && cases[0].peak_frame_idx != null) activeFrameIdx = cases[0].peak_frame_idx;
         renderPhaseChart();
         renderBreakChart();
         buildCaseTabs();
         renderActiveCase();
-        window.addEventListener("resize", () => { renderPhaseChart(); renderBreakChart(); renderBattleMap(); });
+        window.addEventListener("resize", () => { renderPhaseChart(); renderBreakChart(); renderTimelineCanvas(); renderBattleMap(); });
       })();
 
       // Copy buttons

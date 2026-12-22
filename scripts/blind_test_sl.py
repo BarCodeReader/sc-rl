@@ -689,100 +689,131 @@ def extract_typical_battle_cases(
             if len(cached_batches) == len(needed_batches):
                 break
 
-    # Pre-build battlefield snapshots & ground-truth from cached chunks
+    # Pre-build 24-frame continuous playable battle clips (~17s real SC2 combat centered on peak_ti, stride=2)
     cases: list[dict[str, Any]] = []
     for case_id, title, tag, item in picked_specs:
-        b_idx, bi, ti = item["key"]
+        b_idx, bi, peak_ti = item["key"]
         chunk = cached_batches[b_idx]
         seq_cpu, act_cpu = chunk.seq, chunk.actions
+        seq_len = int(seq_cpu.scalar.shape[1])
 
-        sc = seq_cpu.scalar[bi, ti].float().numpy()
-        ent = seq_cpu.entities[bi, ti].float().numpy()
-        exy = seq_cpu.entity_xy[bi, ti].float().numpy()
-        emask = seq_cpu.entity_mask[bi, ti].bool().numpy()
-        s_race = int(seq_cpu.self_race[bi, ti].item())
-        o_race = int(seq_cpu.opp_race[bi, ti].item())
+        # Choose a 48-step window (stride=2 -> 24 continuous frames) centered on peak_ti
+        stride = 2 if seq_len >= 48 else 1
+        win_steps = min(seq_len, 24 * stride)
+        start_t = max(0, min(seq_len - win_steps, peak_ti - win_steps // 2))
+        if stride == 2 and (peak_ti - start_t) % 2 != 0:
+            start_t = max(0, start_t - 1)
+        frame_indices = list(range(start_t, min(seq_len, start_t + win_steps), stride))
+        if peak_ti not in frame_indices:
+            frame_indices.append(peak_ti)
+            frame_indices.sort()
+        peak_local_idx = frame_indices.index(peak_ti)
 
-        own_units, enemy_units, neutral_units = [], [], []
-        for ui in range(len(emask)):
-            if not bool(emask[ui]):
-                continue
-            x, y = round(float(exy[ui, 0]), 4), round(float(exy[ui, 1]), 4)
-            hp = round(float(ent[ui, 4]), 2)
-            fly = int(ent[ui, 9] > 0.5)
-            sel = int(ent[ui, 12] > 0.5)
-            if ent[ui, 1] > 0.5:
-                if len(own_units) < 90:
-                    own_units.append([x, y, hp, fly, sel])
-            elif ent[ui, 2] > 0.5:
-                if len(enemy_units) < 60:
-                    enemy_units.append([x, y, hp, fly])
-            else:
-                if len(neutral_units) < 40:
-                    neutral_units.append([x, y])
+        # Extract static neutral resources (minerals/vespene) once per clip from peak_ti
+        ent_p = seq_cpu.entities[bi, peak_ti].float().numpy()
+        exy_p = seq_cpu.entity_xy[bi, peak_ti].float().numpy()
+        emask_p = seq_cpu.entity_mask[bi, peak_ti].bool().numpy()
+        neutral_units = []
+        for ui in range(len(emask_p)):
+            if bool(emask_p[ui]) and ent_p[ui, 1] <= 0.5 and ent_p[ui, 2] <= 0.5:
+                neutral_units.append([round(float(exy_p[ui, 0]), 3), round(float(exy_p[ui, 1]), 3)])
+                if len(neutral_units) >= 32:
+                    break
 
-        game_sec = max(0.0, float(sc[10]) * 1200.0)
-        mm, ss = divmod(int(game_sec), 60)
-        hud = {
-            "clock": f"{mm:02d}:{ss:02d}",
-            "game_sec": round(game_sec, 1),
-            "phase": "前期" if game_sec < 240 else ("中期" if game_sec < 540 else "后期"),
-            "self_race": RACE_LABELS.get(s_race, "Unknown"),
-            "opp_race": RACE_LABELS.get(o_race, "Unknown"),
-            "matchup": f"{RACE_LABELS.get(s_race, '?')[0]}v{RACE_LABELS.get(o_race, '?')[0]}",
-            "minerals": int(round(math.expm1(max(0.0, float(sc[0])) * 10.0))),
-            "vespene": int(round(math.expm1(max(0.0, float(sc[1])) * 10.0))),
-            "food_used": int(round(max(0.0, float(sc[2])) * 200.0)),
-            "food_cap": int(round(max(0.0, float(sc[3])) * 200.0)),
-            "workers": int(round(max(0.0, float(sc[5])) * 100.0)),
-            "army_count": int(round(max(0.0, float(sc[7])) * 100.0)),
-            "n_own": len(own_units),
-            "n_enemy": len(enemy_units),
-        }
+        clip_frames: list[dict[str, Any]] = []
+        for ti in frame_indices:
+            sc = seq_cpu.scalar[bi, ti].float().numpy()
+            ent = seq_cpu.entities[bi, ti].float().numpy()
+            exy = seq_cpu.entity_xy[bi, ti].float().numpy()
+            emask = seq_cpu.entity_mask[bi, ti].bool().numpy()
+            s_race = int(seq_cpu.self_race[bi, ti].item())
+            o_race = int(seq_cpu.opp_race[bi, ti].item())
 
-        gt_act_id = int(act_cpu.action_type[bi, ti].item())
-        gt_sel_ids, gt_sel_coords = _extract_selected_coords(
-            act_cpu.selected_units[bi, ti].tolist(), exy, emask, fallback_cfg.entity_max_count
-        )
-        gt_xy = _decode_xy_norm(
-            int(act_cpu.target_xy_coarse[bi, ti].item()),
-            int(act_cpu.target_xy_fine[bi, ti].item()),
-            fallback_cfg,
-        )
-        t_uid = int(act_cpu.target_unit[bi, ti].item())
-        gt_target_unit_xy = (
-            [round(float(exy[t_uid, 0]), 4), round(float(exy[t_uid, 1]), 4)]
-            if (0 <= t_uid < len(emask) and bool(emask[t_uid]))
-            else None
-        )
+            own_units, enemy_units = [], []
+            for ui in range(len(emask)):
+                if not bool(emask[ui]):
+                    continue
+                x, y = round(float(exy[ui, 0]), 3), round(float(exy[ui, 1]), 3)
+                hp = round(float(ent[ui, 4]), 1)
+                fly = int(ent[ui, 9] > 0.5)
+                sel = int(ent[ui, 12] > 0.5)
+                if ent[ui, 1] > 0.5:
+                    if len(own_units) < 55:
+                        own_units.append([x, y, hp, fly, sel])
+                elif ent[ui, 2] > 0.5:
+                    if len(enemy_units) < 38:
+                        enemy_units.append([x, y, hp, fly])
 
+            game_sec = max(0.0, float(sc[10]) * 1200.0)
+            mm, ss = divmod(int(game_sec), 60)
+            hud = {
+                "clock": f"{mm:02d}:{ss:02d}",
+                "game_sec": round(game_sec, 1),
+                "phase": "前期" if game_sec < 240 else ("中期" if game_sec < 540 else "后期"),
+                "self_race": RACE_LABELS.get(s_race, "Unknown"),
+                "opp_race": RACE_LABELS.get(o_race, "Unknown"),
+                "matchup": f"{RACE_LABELS.get(s_race, '?')[0]}v{RACE_LABELS.get(o_race, '?')[0]}",
+                "minerals": int(round(math.expm1(max(0.0, float(sc[0])) * 10.0))),
+                "vespene": int(round(math.expm1(max(0.0, float(sc[1])) * 10.0))),
+                "food_used": int(round(max(0.0, float(sc[2])) * 200.0)),
+                "food_cap": int(round(max(0.0, float(sc[3])) * 200.0)),
+                "workers": int(round(max(0.0, float(sc[5])) * 100.0)),
+                "army_count": int(round(max(0.0, float(sc[7])) * 100.0)),
+                "n_own": len(own_units),
+                "n_enemy": len(enemy_units),
+            }
+
+            gt_act_id = int(act_cpu.action_type[bi, ti].item())
+            gt_sel_ids, gt_sel_coords = _extract_selected_coords(
+                act_cpu.selected_units[bi, ti].tolist(), exy, emask, fallback_cfg.entity_max_count
+            )
+            gt_sel_coords = [[round(c[0], 3), round(c[1], 3)] for c in gt_sel_coords]
+            gt_xy = [round(v, 3) for v in _decode_xy_norm(
+                int(act_cpu.target_xy_coarse[bi, ti].item()),
+                int(act_cpu.target_xy_fine[bi, ti].item()),
+                fallback_cfg,
+            )]
+            clip_frames.append(
+                {
+                    "t": int(ti),
+                    "hud": hud,
+                    "own": own_units,
+                    "enemy": enemy_units,
+                    "ground_truth": {
+                        "action_id": gt_act_id,
+                        "action_category": _action_category(gt_act_id),
+                        "selected_ids": gt_sel_ids,
+                        "selected_coords": gt_sel_coords,
+                        "target_xy": gt_xy,
+                    },
+                    "predictions": {},
+                }
+            )
+
+        peak_f = clip_frames[peak_local_idx]
         cases.append(
             {
                 "id": case_id,
                 "title": title,
                 "tag": tag,
-                "batch_key": [b_idx, bi, ti],
-                "hud": hud,
+                "batch_key": [b_idx, bi, peak_ti],
+                "peak_frame_idx": peak_local_idx,
+                "frame_indices": frame_indices,
+                "neutral": neutral_units,
+                "hud": peak_f["hud"],
                 "battlefield": {
-                    "own": own_units,
-                    "enemy": enemy_units,
+                    "own": peak_f["own"],
+                    "enemy": peak_f["enemy"],
                     "neutral": neutral_units,
                 },
-                "ground_truth": {
-                    "action_id": gt_act_id,
-                    "action_category": _action_category(gt_act_id),
-                    "delay": int(act_cpu.delay[bi, ti].item()),
-                    "queued": int(act_cpu.queued[bi, ti].item()),
-                    "selected_ids": gt_sel_ids,
-                    "selected_coords": gt_sel_coords,
-                    "target_xy": gt_xy,
-                    "target_unit_xy": gt_target_unit_xy,
-                },
+                "ground_truth": peak_f["ground_truth"],
                 "predictions": {},
+                "frames": clip_frames,
+                "clip_summary": {},
             }
         )
 
-    # Now evaluate each checkpoint (teacher-forcing NLL + deterministic greedy decode) on ONLY the cached batches
+    # Now evaluate each checkpoint (teacher-forcing NLL + deterministic greedy decode) across ALL frames in every clip
     amp_dev = device.type if device.type in ("cuda", "cpu") else "cpu"
     for lbl, ckpt_path in ckpt_list:
         model, _ = _load_model_from_ckpt(ckpt_path, fallback_cfg, device)
@@ -817,75 +848,103 @@ def extract_typical_battle_cases(
                 batch_out_greedy[b_idx] = out_gr
 
             for case in cases:
-                b_idx, bi, ti = case["batch_key"]
+                b_idx, bi, _peak_ti = case["batch_key"]
                 chunk = cached_batches[b_idx]
-                bsz, seq_len = int(chunk.seq.scalar.shape[0]), int(chunk.seq.scalar.shape[1])
-                flat_i = bi * seq_len + ti
+                seq_len = int(chunk.seq.scalar.shape[1])
                 out_tf, logits_tf = batch_out_tf[b_idx]
                 out_gr = batch_out_greedy[b_idx]
-
-                gt_act_id = case["ground_truth"]["action_id"]
-                exy = chunk.seq.entity_xy[bi, ti].detach().float().cpu().numpy()
-                emask = chunk.seq.entity_mask[bi, ti].detach().bool().cpu().numpy()
-                raw_l = logits_tf[flat_i]
-                amask = chunk.seq.masks.action_type[bi, ti].detach().bool().cpu().clone()
-                amask[gt_act_id] = True
-                masked_l = raw_l.masked_fill(~amask, MASK_NEG_INF)
-                probs = torch.softmax(masked_l, dim=-1)
-                top3_v, top3_i = probs.topk(3)
-                top3 = [
-                    {
-                        "action_id": int(aid.item()),
-                        "category": _action_category(int(aid.item())),
-                        "prob": round(float(pv.item()), 4),
-                    }
-                    for pv, aid in zip(top3_v, top3_i)
-                ]
-
-                pred_act_id = int(out_gr.policy.actions.action_type[flat_i].item())
-                pred_sel_ids, pred_sel_coords = _extract_selected_coords(
-                    out_gr.policy.actions.selected_units[flat_i].detach().cpu().tolist(),
-                    exy,
-                    emask,
-                    cfg.entity_max_count,
-                )
-                pred_xy = _decode_xy_norm(
-                    int(out_gr.policy.actions.target_xy_coarse[flat_i].item()),
-                    int(out_gr.policy.actions.target_xy_fine[flat_i].item()),
-                    cfg,
-                )
-
-                gt_xy = case["ground_truth"]["target_xy"]
-                xy_err = math.hypot(pred_xy[0] - gt_xy[0], pred_xy[1] - gt_xy[1])
-                gt_set = set(case["ground_truth"]["selected_ids"])
-                pr_set = set(pred_sel_ids)
-                sel_iou = (len(gt_set & pr_set) / len(gt_set | pr_set)) if (gt_set or pr_set) else 1.0
-
-                per_head = {
-                    hk_name: round(float((-hv.float()[flat_i]).item()), 4)
-                    for hk_name, hv in out_tf.policy.head_log_probs.items()
-                }
                 rp = out_tf.moe_metrics.router_probs
-                moe_top2 = []
-                if rp is not None and rp.shape[0] > flat_i:
-                    rv, ri = rp[flat_i].float().detach().cpu().topk(min(2, rp.shape[-1]))
-                    moe_top2 = [[int(ei.item()), round(float(ev.item()), 3)] for ev, ei in zip(rv, ri)]
 
-                case["predictions"][lbl] = {
-                    "pred_action_id": pred_act_id,
-                    "pred_category": _action_category(pred_act_id),
-                    "top1_hit": bool(pred_act_id == gt_act_id),
-                    "gt_prob": round(float(probs[gt_act_id].item()), 4),
-                    "top3": top3,
-                    "masked_bc_loss": round(float((-out_tf.policy.total_log_prob.float()[flat_i]).item()), 4),
-                    "policy_entropy": round(float(out_tf.policy.entropy.float()[flat_i].item()), 4),
-                    "per_head_nll": per_head,
-                    "pred_selected_ids": pred_sel_ids,
-                    "pred_selected_coords": pred_sel_coords,
-                    "sel_iou": round(float(sel_iou), 3),
-                    "pred_target_xy": pred_xy,
-                    "xy_error_norm": round(float(xy_err), 4),
-                    "moe_top2": moe_top2,
+                cmd_total = 0
+                cmd_hits = 0
+                all_hits = 0
+                bc_sum = 0.0
+                iou_sum = 0.0
+                iou_cnt = 0
+
+                for f_obj in case["frames"]:
+                    ti = f_obj["t"]
+                    flat_i = bi * seq_len + ti
+                    gt_act_id = f_obj["ground_truth"]["action_id"]
+                    exy = chunk.seq.entity_xy[bi, ti].detach().float().cpu().numpy()
+                    emask = chunk.seq.entity_mask[bi, ti].detach().bool().cpu().numpy()
+                    raw_l = logits_tf[flat_i]
+                    amask = chunk.seq.masks.action_type[bi, ti].detach().bool().cpu().clone()
+                    amask[gt_act_id] = True
+                    masked_l = raw_l.masked_fill(~amask, MASK_NEG_INF)
+                    probs = torch.softmax(masked_l, dim=-1)
+                    top3_v, top3_i = probs.topk(3)
+                    top3 = [
+                        {
+                            "action_id": int(aid.item()),
+                            "category": _action_category(int(aid.item())),
+                            "prob": round(float(pv.item()), 3),
+                        }
+                        for pv, aid in zip(top3_v, top3_i)
+                    ]
+
+                    pred_act_id = int(out_gr.policy.actions.action_type[flat_i].item())
+                    pred_sel_ids, pred_sel_coords = _extract_selected_coords(
+                        out_gr.policy.actions.selected_units[flat_i].detach().cpu().tolist(),
+                        exy,
+                        emask,
+                        cfg.entity_max_count,
+                    )
+                    pred_sel_coords = [[round(c[0], 3), round(c[1], 3)] for c in pred_sel_coords]
+                    pred_xy = [round(v, 3) for v in _decode_xy_norm(
+                        int(out_gr.policy.actions.target_xy_coarse[flat_i].item()),
+                        int(out_gr.policy.actions.target_xy_fine[flat_i].item()),
+                        cfg,
+                    )]
+
+                    gt_xy = f_obj["ground_truth"]["target_xy"]
+                    xy_err = math.hypot(pred_xy[0] - gt_xy[0], pred_xy[1] - gt_xy[1])
+                    gt_set = set(f_obj["ground_truth"]["selected_ids"])
+                    pr_set = set(pred_sel_ids)
+                    sel_iou = (len(gt_set & pr_set) / len(gt_set | pr_set)) if (gt_set or pr_set) else 1.0
+                    bc_val = round(float((-out_tf.policy.total_log_prob.float()[flat_i]).item()), 3)
+
+                    moe_top2 = []
+                    if rp is not None and rp.shape[0] > flat_i:
+                        rv, ri = rp[flat_i].float().detach().cpu().topk(min(2, rp.shape[-1]))
+                        moe_top2 = [[int(ei.item()), round(float(ev.item()), 2)] for ev, ei in zip(rv, ri)]
+
+                    hit = bool(pred_act_id == gt_act_id)
+                    all_hits += int(hit)
+                    bc_sum += bc_val
+                    if gt_act_id != 0:
+                        cmd_total += 1
+                        cmd_hits += int(hit)
+                        iou_sum += sel_iou
+                        iou_cnt += 1
+
+                    f_obj["predictions"][lbl] = {
+                        "pred_action_id": pred_act_id,
+                        "pred_category": _action_category(pred_act_id),
+                        "top1_hit": hit,
+                        "gt_prob": round(float(probs[gt_act_id].item()), 3),
+                        "top3": top3,
+                        "masked_bc_loss": bc_val,
+                        "policy_entropy": round(float(out_tf.policy.entropy.float()[flat_i].item()), 2),
+                        "pred_selected_coords": pred_sel_coords,
+                        "sel_iou": round(float(sel_iou), 3),
+                        "pred_target_xy": pred_xy,
+                        "xy_error_norm": round(float(xy_err), 3),
+                        "moe_top2": moe_top2,
+                    }
+
+                # Sync top-level peak predictions & clip summary
+                case["predictions"][lbl] = case["frames"][case["peak_frame_idx"]]["predictions"][lbl]
+                n_fr = max(1, len(case["frames"]))
+                case["clip_summary"][lbl] = {
+                    "frames": n_fr,
+                    "top1_hits": all_hits,
+                    "top1_acc": round(all_hits / n_fr, 3),
+                    "cmd_total": cmd_total,
+                    "cmd_hits": cmd_hits,
+                    "cmd_acc": round(cmd_hits / max(1, cmd_total), 3),
+                    "mean_bc": round(bc_sum / n_fr, 3),
+                    "mean_sel_iou": round(iou_sum / max(1, iou_cnt), 3),
                 }
         finally:
             hk.remove()
@@ -996,6 +1055,11 @@ def main() -> None:
     parser.add_argument("--max-batches", type=int, default=0, help="Max batches to evaluate (0=all full exam)")
     parser.add_argument("--out-json", type=Path, default=ROOT / "results/blind_test_v3_vs_v4.json")
     parser.add_argument("--skip-build", action="store_true", help="Skip manifest/decode; evaluate existing --shard-dir")
+    parser.add_argument(
+        "--cases-only",
+        action="store_true",
+        help="Fast ~25s mode: preserve existing scoreboard in --out-json and only re-extract 6 full 24-frame playable battle clips",
+    )
     args = parser.parse_args()
 
     storage_root = Path(os.environ.get("SC_RL_STORAGE", str(ROOT / "data")))
@@ -1079,10 +1143,19 @@ def main() -> None:
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
     fallback_cfg = SCMoEFormerConfig.from_yaml(args.config)
 
+    existing_payload: dict[str, Any] | None = None
+    if args.cases_only and args.out_json.exists():
+        try:
+            existing_payload = json.loads(args.out_json.read_text(encoding="utf-8"))
+            print(f"[blind-test] --cases-only mode: preserving existing {existing_payload['results'][0]['frames']:,}-frame scoreboard!")
+        except Exception:
+            existing_payload = None
+
+    eval_batches = 8 if (args.cases_only and existing_payload is not None) else args.max_batches
     results: list[dict[str, Any]] = []
     ledgers_by_label: dict[str, list[dict[str, Any]]] = {}
     for lbl, ckpt_path in ckpt_list:
-        print(f"[blind-test] Evaluating {lbl} ({ckpt_path}) on {device} (bf16={use_bf16}) ...")
+        print(f"[blind-test] Evaluating {lbl} ({ckpt_path}) on {device} (bf16={use_bf16}, batches={eval_batches or 'all'}) ...")
         res, ledger = evaluate_checkpoint(
             label=lbl,
             ckpt_path=ckpt_path,
@@ -1090,12 +1163,13 @@ def main() -> None:
             fallback_cfg=fallback_cfg,
             device=device,
             use_bf16=use_bf16,
-            max_batches=args.max_batches,
+            max_batches=eval_batches,
+            case_scan_batches=min(16, eval_batches) if eval_batches > 0 else 16,
         )
         results.append(res)
         ledgers_by_label[lbl] = ledger
 
-    print("[blind-test] Mining 6 typical unseen battlefield cases & running deterministic tactical decode...")
+    print("[blind-test] Mining 6 typical unseen 24-frame playable battle clips & running deterministic tactical decode...")
     battle_cases = extract_typical_battle_cases(
         ckpt_list=ckpt_list,
         ledgers_by_label=ledgers_by_label,
@@ -1104,26 +1178,31 @@ def main() -> None:
         device=device,
         use_bf16=use_bf16,
     )
-    print(f"[blind-test] Extracted {len(battle_cases)} real battlefield case studies for interactive HTML visualization.")
+    total_clip_frames = sum(len(c.get("frames", [])) for c in battle_cases)
+    print(f"[blind-test] Extracted {len(battle_cases)} playable battle clips ({total_clip_frames} continuous frames total)!")
 
-    dataset_info = {
-        "shard_dir": str(args.shard_dir),
-        "total_episodes": idx_data.get("total_episodes"),
-        "total_steps": idx_data.get("total_steps"),
-        "race_totals": idx_data.get("race_totals"),
-        "manifest_summary": manifest_summary,
-    }
-    _print_scoreboard(results, dataset_info)
-
-    payload = {
-        "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "device": str(device),
-        "use_bf16": use_bf16,
-        "dataset": dataset_info,
-        "results": results,
-        "battle_cases": battle_cases,
-        "winner": min(results, key=lambda x: x["masked_bc_loss"])["label"],
-    }
+    if existing_payload is not None:
+        existing_payload["battle_cases"] = battle_cases
+        existing_payload["generated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        payload = existing_payload
+    else:
+        dataset_info = {
+            "shard_dir": str(args.shard_dir),
+            "total_episodes": idx_data.get("total_episodes"),
+            "total_steps": idx_data.get("total_steps"),
+            "race_totals": idx_data.get("race_totals"),
+            "manifest_summary": manifest_summary,
+        }
+        _print_scoreboard(results, dataset_info)
+        payload = {
+            "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "device": str(device),
+            "use_bf16": use_bf16,
+            "dataset": dataset_info,
+            "results": results,
+            "battle_cases": battle_cases,
+            "winner": min(results, key=lambda x: x["masked_bc_loss"])["label"],
+        }
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
     args.out_json.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"[blind-test] Saved full blind-test report -> {args.out_json}")
