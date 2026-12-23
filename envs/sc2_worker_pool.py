@@ -732,7 +732,9 @@ class _PySC2BotInstance:
         gi = self._ctrl.game_info()
         map_w = float(gi.start_raw.map_size.x or 200.0)
         map_h = float(gi.start_raw.map_size.y or 200.0)
-        self.extractor = RawSC2Extractor(self.cfg, self.self_race, self.opp_race, map_w=map_w, map_h=map_h)
+        self.extractor = RawSC2Extractor(
+            self.cfg, self.self_race, self.opp_race, map_w=map_w, map_h=map_h, game_info=gi
+        )
         self.step_idx = 0
         self._shaping_accum = 0.0
         self._prev_killed = 0.0
@@ -938,8 +940,8 @@ class _PySC2SelfPlayInstance:
         gi = self._ctrl1.game_info()
         map_w = float(gi.start_raw.map_size.x or 200.0)
         map_h = float(gi.start_raw.map_size.y or 200.0)
-        self.ext1 = RawSC2Extractor(self.cfg, self.self_race, self.opp_race, map_w=map_w, map_h=map_h)
-        self.ext2 = RawSC2Extractor(self.cfg, self.opp_race, self.self_race, map_w=map_w, map_h=map_h)
+        self.ext1 = RawSC2Extractor(self.cfg, self.self_race, self.opp_race, map_w=map_w, map_h=map_h, game_info=gi)
+        self.ext2 = RawSC2Extractor(self.cfg, self.opp_race, self.self_race, map_w=map_w, map_h=map_h, game_info=gi)
         self.step_idx = 0
         self._shaping_accum = 0.0
         self._prev_k1 = 0.0

@@ -4447,7 +4447,14 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               <td>Blizzard 3.16.1 零Mod<br><b>12,000 盘 → ~24,000 轨</b><br>在线 <b>1 帧严格因果对齐</b><br>（零重解复用 225 GB 分片）</td>
               <td><code>B=16×8, T=64</code>, <b><code>30,000 步</code></b><br><b><code>causal_align=True</code></b><br><b><code>zero_is_selected=True</code></b><br><b><code>last_act_drop=0.5</code></b><br><code>dropout=0.1, wd=0.05</code><br>NO-OP 自动门控 · 零补丁</td>
               <td>吞吐 <b>~6,180 sps</b> · 零告警<br>VRAM <code>54.69 GB×8</code><br>MoE <b><code>H = 0.99</code></b><br><b>Best Val: <code>6.8128</code> @20k</b><br>30k Val: <code>6.8937</code> (Train <code>4.39</code>)<br>真机指令接受率: <b><code>89%–98%</code></b></td>
-              <td><b>彻底打通纯端到端 Sim2Real 闭环！</b>① 仅训 1k 步即从 v4 0% 挂机翻转为标准人族开局；② <b>20k <code>best.pt</code></b> 虫族打出 <b>3 基地 3 女王 6 狗</b>；③ <b>30k <code>latest.pt</code></b> 人族打出 <b>4 基地 4 星轨下矿骡 MULE + 37 SCV + 2 兵营 11 枪兵杀敌 525（EPM 73）</b>；④ 确认 20k–30k 已触及 12k 盘 SL 上限，直接接棒 Phase 2 Self-Play！</td>
+              <td><b>彻底打通纯端到端 Sim2Real 闭环！</b>① 仅训 1k 步即从 v4 0% 挂机翻转为标准人族开局；② <b>20k <code>best.pt</code></b> 虫族打出 <b>3 基地 3 女王 6 狗</b>；③ <b>30k <code>latest.pt</code></b> 人族打出 <b>4 基地 4 星轨下矿骡 MULE + 37 SCV + 2 兵营 11 枪兵杀敌 525（EPM 73）</b>；④ 深度复盘定位 7 大底层瓶颈，直接立项 <code>v6</code> 肃清底座！</td>
+            </tr>
+            <tr style="background:rgba(56,189,248,0.09)">
+              <td><b><code>sl_allrace_v6_spatial128</code></b><br><span class="placeholder-tag" style="background:rgba(56,189,248,0.2);border-color:rgba(56,189,248,0.55);color:#7dd3fc">🚀 全栈就绪 · 待开训</span></td>
+              <td>Blizzard 3.16.1 重解<br><b>12,000 盘 · 128×128×16ch</b><br>8×1-bit + 8×u8 位打包<br><code>144 KB/帧</code>（比 v5 省 25%）</td>
+              <td><code>configs/v6.yaml</code><br><b>1-bpp 地形 + 供电圈/占地/气矿</b><br><b>8×8 Fine Skip · 仍 256 Token</b><br><b>640/320 零碰撞词表</b><br><b>D1 单调指针 · 4H 2D-RoPE</b><br><b>真目标门控 · 2D 高斯软标签</b></td>
+              <td>单测 <b>15/15 PASS</b><br>参数量 <b><code>35.57M</code> (+0.07M)</b><br>Encoder Token: <b>520 (0 增负)</b><br>目标：消除 <code>target_unit</code> 过拟合、攻克建造落地率 &amp; 神族折跃门</td>
+              <td><b>一次性肃清 v5 全部 7 大根因</b>：① 解锁 1-bpp 地形并修正 Y 轴倒置；② 4× 空间精度 + 局部高频直连；③ 真实 <code>has_target_*</code> 门控清零假标签；④ 消灭技能/单位取模撞桶；⑤ 单调指针消灭 60% Loss 的 <code>K!</code> 排列熵；⑥ 4H 2D-RoPE 提升跨图泛化。</td>
             </tr>
           </tbody>
         </table>
@@ -4514,7 +4521,27 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
             </table>
           </div>
           <div style="margin-top:12px;font-size:12.5px;color:#cbd5e1;line-height:1.7">
-            <b>核心结论</b>：① 20k/30k 共 6 局中 <b>5 局打满 7.1 分钟平局截断</b>，证明纯 SL 已牢牢掌握开多矿、升星轨、下矿骡、出女王与防守反击，只缺 Phase 2 RL 的胜负奖励来驱动“主动推进终结比赛”；② 全指令接受率达 <b>89%–98%</b>，而纯端到端建造落地率 <b>30%–70%</b>（神族仍 0 折跃门）已成为后续 RL 与 v6 <code>128×128 + 1-bpp</code> 空间头升级的客观定量标尺。
+            <b>核心结论与 v6 升级动因</b>：① 6 局中 5 局打满 7.1 分钟平局截断，证明纯 SL 已掌握开多矿、升星轨、下矿骡与防守；② 全指令接受率 <b>89%–98%</b>，但建造落地率仅 <b>30%–70%</b>（神族 0 折跃门）；③ 对 <code>evals.jsonl</code> 与源码做逐头法医审计后，我们决定先打磨 <b>v6 全栈底座（A+B+C+D1+E+F）</b>再进 Phase 2 RL：
+          </div>
+          <div class="dd-split" style="margin-top:14px">
+            <div class="dd-callout warn" style="margin-top:0">
+              <b>🔍 v5_causal 逐头法医复盘（Val=6.8128 @20k · 7 大根因）</b><br>
+              • <b>① 地形全盲 + Y 轴倒置</b>：1-bpp <code>buildable/pathable/creep</code> 全黑且未翻转，神族缺水晶供电圈与建筑占地观测；<br>
+              • <b>② 64×64 过粗</b>：1 像素 = 3.125 格且 Fine 头无原始像素直连；<br>
+              • <b>③ 假目标标签污染</b>：无目标命令用假 <code>0</code> / <code>(0,0)</code> 强行监督，致 <code>target_unit</code> 成为唯一过拟合头（<code>0.636→0.751</code>）；<br>
+              • <b>④ 取模哈希撞桶</b>：<code>ability_id % 166</code> 与 <code>unit_type % 32</code> 让 6–7 种单位/技能挤同一槽；<br>
+              • <b>⑤ 选兵排列熵独占 60% Loss（4.080）</b>：按随机 <code>u.tag</code> 排序迫使指针猜测无意义的 <code>K!</code> 顺序；<br>
+              • <b>⑥ 绝对坐标绑定 + ⑦ 缺显式科技升级标志</b>。
+            </div>
+            <div class="dd-callout ok" style="margin-top:0">
+              <b>🚀 v6 全栈重构方案（A+B+C+D1+E+F · 零规则补丁纯端到端）</b><br>
+              • <b>A. 空间视觉 2.0</b>：<code>np.unpackbits</code> 解锁 1-bpp 地形 + 建筑占地/水晶供电圈/空余气矿；升至 <b>128×128 (patch=8, 仍 256 Token)</b> + <b>8×8 Fine 高频 Skip</b>，位打包至 <code>144 KB/帧</code> 反省 25% 内存；<br>
+              • <b>B. 零污染门控</b>：新增 <code>has_target_unit/xy</code> 真实 bool，假标签梯度归零；<br>
+              • <b>C. 零碰撞词表</b>：<code>envs/sc2_vocab.py</code> 640 动作 + 320 单位嵌入 + 32 语义类 + 16 升级标志；<br>
+              • <b>D1. 单调递增指针</b>：语义+空间规范排序 + <code>idx &gt; prev_idx</code> 掩码，<code>K!</code> 熵归 1；<br>
+              • <b>E. Hybrid 4H 2D-RoPE + 2H NoPE</b> + 低频边界坐标（15% Dropout）；<br>
+              • <b>F. 2D 高斯软标签（σ=0.8）+ 头权重平衡</b>（Val 保持纯无权重 NLL）。
+            </div>
           </div>
         </div>
 
@@ -5369,7 +5396,7 @@ bash scripts/launch_8xh100.sh stop rec</div>
   </main>
   </div>
 
-  <script src="report_data.js?v=20261223_v5_lossless_600pts"></script>
+  <script src="report_data.js?v=20261224_v6_full_stack"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};

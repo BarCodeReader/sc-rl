@@ -27,25 +27,38 @@ class Race(IntEnum):
 
 ALL_PLAYABLE_RACES: tuple[Race, ...] = (Race.ZERG, Race.TERRAN, Race.PROTOSS)
 
-# Standardized 564-action index partitions (aligned with DI-star/AlphaStar raw action table):
-#   [0, 64)    : Shared universal commands (no-op, move, attack, stop, hold, patrol, harvest, smart, rally...)
-#   [64, 230)  : Zerg-specific actions (larva morphs, queen inject, creep tumor, burrow, morph baneling/ravager...)
-#   [230, 398) : Terran-specific actions (addons, supply depot lower/raise, siege/unsiege, stim, MULE, lift/land...)
-#   [398, 564) : Protoss-specific actions (warp-in, chrono boost, force field, blink, recall, morph archon...)
+# Standardized action index partitions:
+#   Legacy v1-v5 (564 actions):
+#     [0, 64) Shared | [64, 230) Zerg | [230, 398) Terran | [398, 564) Protoss
+#   Collision-free v6 (640 actions):
+#     [0, 64) Shared | [64, 256) Zerg | [256, 448) Terran | [448, 640) Protoss
 SHARED_ACTION_SLICE = slice(0, 64)
 RACE_ACTION_SLICES: dict[Race, slice] = {
     Race.ZERG: slice(64, 230),
     Race.TERRAN: slice(230, 398),
     Race.PROTOSS: slice(398, 564),
 }
+RACE_ACTION_SLICES_V6: dict[Race, slice] = {
+    Race.ZERG: slice(64, 256),
+    Race.TERRAN: slice(256, 448),
+    Race.PROTOSS: slice(448, 640),
+}
+
+
+def get_race_action_slices(num_action_types: int = 564) -> dict[Race, slice]:
+    """Returns the race-partitioned action slices matching `num_action_types` (564 legacy or 640 v6)."""
+    if int(num_action_types) == 640:
+        return RACE_ACTION_SLICES_V6
+    return RACE_ACTION_SLICES
 
 
 def build_race_static_action_mask(race: Race, num_action_types: int = 564) -> np.ndarray:
     """Returns a bool mask (num_action_types,) of actions structurally belonging to `race` + shared."""
     mask = np.zeros(num_action_types, dtype=bool)
     mask[SHARED_ACTION_SLICE] = True
-    if race in RACE_ACTION_SLICES:
-        mask[RACE_ACTION_SLICES[race]] = True
+    slices = get_race_action_slices(num_action_types)
+    if race in slices:
+        mask[slices[race]] = True
     return mask
 
 

@@ -2,8 +2,8 @@
 # ==============================================================================
 # sc-rl Unified Operations & Experiment Launcher (Single Source of Truth)
 # ==============================================================================
-# Launcher Version : v5.1 (2026-12-22)
-# Tracking Ledger  : results/launch_history.jsonl (every sync/sl/rl/record/stop logged!)
+# Launcher Version : v6.0 (2026-12-24)
+# Tracking Ledger  : results/launch_history.jsonl (every sync/prepare/sl/rl/record/stop logged!)
 # Persistent Config: .env.local (gitignored, auto-loaded):
 #     export SC_RL_STORAGE="/mnt/bn/bytenas-yunyike/sc-rl-main/data"
 #     export LARK_WEBHOOK_URL="https://open.larkoffice.com/open-apis/bot/v2/hook/xxxx"
@@ -21,10 +21,15 @@
 #   v5.1 (Dec 22) : Pure end-to-end ops hardening (zero heuristic crutches! SC2 ActionResult
 #                   accept/build telemetry, atomic checkpoints + 500-step resume LR re-warmup,
 #                   SL_RESUME=auto guard, eval_sl_live --race & mtime cache, pgrep double-zero fix).
+#   v6.0 (Dec 24) : SC-MoE-Former v6 full stack (`prepare-v6` & `sl-v6` presets):
+#                   Spatial Vision 2.0 (128x128 bitplane+u8 compact, 1-bpp terrain unpack,
+#                   footprint/pylon-power/open-geyser, 8x8 Fine Skip), zero-pollution exact target
+#                   gating, collision-free 640-action & 320-unit vocab, D1 canonical monotonic
+#                   selected_units pointer, Hybrid 4-Head 2D RoPE + 2-Head NoPE, 2D Gaussian soft XY.
 # ==============================================================================
 set -euo pipefail
 
-LAUNCHER_VERSION="v5.1-20261222"
+LAUNCHER_VERSION="v6.0-20261224"
 REPO_SLUG="${SC_RL_REPO:-BarCodeReader/sc-rl}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
@@ -59,14 +64,18 @@ fi
 
 SYNC_FILES=(
   "configs/base.yaml"
+  "configs/v6.yaml"
   "common/telemetry.py"
   "common/models/__init__.py"
   "common/models/config.py"
   "common/models/blocks.py"
+  "common/models/embeddings.py"
+  "common/models/moe.py"
   "common/models/action_heads.py"
   "common/models/sc_moe_former.py"
   "data/shard_dataset.py"
   "envs/protocol.py"
+  "envs/sc2_vocab.py"
   "envs/raw_extractor.py"
   "envs/sc2_worker_pool.py"
   "algos/sl_train.py"
@@ -143,6 +152,8 @@ _resolve_sl_ckpt() {
   for CAND in \
     "checkpoints/sl/${run_hint}/best.pt" \
     "checkpoints/sl/${run_hint}/latest.pt" \
+    "checkpoints/sl/sl_allrace_v6_spatial128/best.pt" \
+    "checkpoints/sl/sl_allrace_v6_spatial128/latest.pt" \
     "checkpoints/sl/sl_allrace_v5_causal/best.pt" \
     "checkpoints/sl/sl_allrace_v5_causal/latest.pt" \
     "checkpoints/sl/sl_allrace_v4_12k_reg/latest.pt" \
@@ -188,8 +199,10 @@ Tracking Ledger : results/launch_history.jsonl
 
 Core Workflow Commands:
   sync [sha|main]                 ★ Pull latest (or pinned SHA) code from GitHub (bypasses CDN!)
-  tmux <mode> [run_id] [ckpt]     ★ Run sl / rl / watch-record / auto in dedicated tmux + log
-  sl [run_id]                     Phase 1: 8xH100 DDP Causal SL (v5_causal defaults, 0 Sim2Real leak)
+  tmux <mode> [run_id] [ckpt]     ★ Run prepare-v6 / sl-v6 / sl / rl / watch-record in tmux + log
+  prepare-v6                      ★ Re-decode 12k replays into compact v6 128x128 bitplane shards
+  sl-v6 [run_id]                  ★ Phase 1 v6: 8xH100 DDP (128x128 + RoPE + FineSkip + Monotonic)
+  sl [run_id]                     Phase 1 legacy: 8xH100 DDP Causal SL (configs/base.yaml)
   record [run_id] [ckpt]          One-shot live SC2 4.10 3-race eval -> saves .SC2Replay + 2D JSON
   watch-record [run_id] [ckpt]    Sidecar milestone recorder (cuda:7, every +5k steps -> .SC2Replay + 2D)
   rl [run_id] [ckpt]              Phase 2: 48-env Real 1v1 Self-Play + Auto-Ascending AI Ladder
@@ -270,11 +283,12 @@ PY
     ;;
 
   tmux)
-    SUB_MODE="${2:-sl}"
-    SUB_RUN_ID="${3:-sl_allrace_v5_causal}"
+    SUB_MODE="${2:-sl-v6}"
+    SUB_RUN_ID="${3:-sl_allrace_v6_spatial128}"
     SUB_EXTRA="${4:-}"
     case "${SUB_MODE}" in
-      sl)           DEFAULT_SESSION="scrl_sl" ;;
+      sl|sl-v6)     DEFAULT_SESSION="scrl_sl" ;;
+      prepare|prepare-v6) DEFAULT_SESSION="scrl_prep" ;;
       rl)           DEFAULT_SESSION="scrl_rl" ;;
       record|watch-record) DEFAULT_SESSION="scrl_rec" ;;
       *)            DEFAULT_SESSION="scrl" ;;
@@ -296,7 +310,7 @@ PY
     for K in \
       BATCH_SIZE MAX_STEPS LR MIN_LR WARMUP_STEPS DROPOUT WEIGHT_DECAY \
       CAUSAL_ALIGN ZERO_IS_SELECTED LAST_ACTION_DROPOUT EVAL_INTERVAL EARLY_STOP_PATIENCE \
-      SL_RESUME SL_CKPT_DIR SHARD_DIR \
+      SL_RESUME SL_CKPT_DIR SHARD_DIR V6_SHARD_DIR V6_BACKUP_DIR MANIFEST_PATH DECODE_WORKERS BACKUP_V6_SHARDS \
       NUM_ENVS BOT_ENVS BOT_DIFFICULTY MAX_UPDATES MAX_EP_STEPS KL_COEF CRITIC_LR CRITIC_WARMUP \
       ACTOR_LR_WARMUP ROUTER_WARMUP_FREEZE RL_RESUME RL_CKPT_DIR SL_ANCHOR_CKPT RL_MAPS \
       LOG_INTERVAL SNAPSHOT_INTERVAL \
@@ -451,6 +465,101 @@ PY
       --backend pysc2 \
       --num-workers "${DECODE_WORKERS:-128}" \
       --episodes-per-shard "${EPISODES_PER_SHARD:-16}"
+    ;;
+
+  prepare-v6)
+    V6_SHARD_DIR="${V6_SHARD_DIR:-/dev/shm/sc_rl_shards_v6}"
+    if [ ! -d "/dev/shm" ] || [ ! -w "/dev/shm" ]; then
+      V6_SHARD_DIR="${SC_RL_STORAGE}/shards_v6"
+    fi
+    V6_BACKUP_DIR="${V6_BACKUP_DIR:-${SC_RL_STORAGE}/shards_backup_316_12k_v6}"
+    MANIFEST_V6="${MANIFEST_PATH:-${SC_RL_STORAGE}/manifest_blizzard-3.16_12k.jsonl}"
+    if [ ! -f "${MANIFEST_V6}" ]; then
+      MANIFEST_V6="${SC_RL_STORAGE}/manifest_blizzard-3.16.jsonl"
+    fi
+    _track_launch "prepare-v6" "shards_v6" "manifest=${MANIFEST_V6} out=${V6_SHARD_DIR} workers=${DECODE_WORKERS:-128}"
+    echo "=== [prepare-v6] Parallel SC2 Decode (128x128 1-bpp + Power/Footprint/Geyser + Collision-Free Vocab) ==="
+    echo "  Manifest   : ${MANIFEST_V6}"
+    echo "  Output Dir : ${V6_SHARD_DIR} (compact bitplane+u8 ~144 KB/frame)"
+    echo "  NAS Backup : ${V6_BACKUP_DIR}"
+    python3 -u scripts/prepare_dataset.py \
+      --manifest "${MANIFEST_V6}" \
+      --out-dir "${V6_SHARD_DIR}" \
+      --config configs/v6.yaml \
+      --backend pysc2 \
+      --num-workers "${DECODE_WORKERS:-128}" \
+      --episodes-per-shard "${EPISODES_PER_SHARD:-16}"
+    if [ "${BACKUP_V6_SHARDS:-1}" = "1" ] && [ -f "${V6_SHARD_DIR}/index.json" ] && [ "${V6_SHARD_DIR}" != "${V6_BACKUP_DIR}" ]; then
+      echo "=== [prepare-v6] Persisting v6 shards to NAS (${V6_BACKUP_DIR}) ==="
+      mkdir -p "${V6_BACKUP_DIR}"
+      if command -v rsync >/dev/null 2>&1; then
+        rsync -a --info=progress2 "${V6_SHARD_DIR}/" "${V6_BACKUP_DIR}/"
+      else
+        cp -a "${V6_SHARD_DIR}/." "${V6_BACKUP_DIR}/"
+      fi
+    fi
+    ;;
+
+  sl-v6)
+    V6_SHARD_DIR="${V6_SHARD_DIR:-/dev/shm/sc_rl_shards_v6}"
+    V6_BACKUP_DIR="${V6_BACKUP_DIR:-${SC_RL_STORAGE}/shards_backup_316_12k_v6}"
+    if [ ! -f "${V6_SHARD_DIR}/index.json" ] && [ -f "${V6_BACKUP_DIR}/index.json" ]; then
+      echo "=== [sl-v6] Fast-restoring v6 shards from NAS (${V6_BACKUP_DIR}) -> ${V6_SHARD_DIR} ==="
+      mkdir -p "${V6_SHARD_DIR}"
+      rsync -a --info=progress2 "${V6_BACKUP_DIR}/" "${V6_SHARD_DIR}/" 2>/dev/null || cp -a "${V6_BACKUP_DIR}/." "${V6_SHARD_DIR}/"
+    fi
+    if [ ! -f "${V6_SHARD_DIR}/index.json" ]; then
+      echo "Error: v6 shards not found at ${V6_SHARD_DIR}/index.json! Run: bash scripts/launch_8xh100.sh tmux prepare-v6" >&2
+      exit 1
+    fi
+    SL_CKPT_DIR="${SL_CKPT_DIR:-checkpoints/sl/${RUN_ID}}"
+    SL_RESUME_ARGS=()
+    RESOLVED_SL_RESUME="${SL_RESUME:-}"
+    if [ "${RESOLVED_SL_RESUME}" = "auto" ] || [ "${RESOLVED_SL_RESUME}" = "1" ]; then
+      if [ -f "${SL_CKPT_DIR}/latest.pt" ]; then
+        RESOLVED_SL_RESUME="${SL_CKPT_DIR}/latest.pt"
+      elif [ -f "${SL_CKPT_DIR}/best.pt" ]; then
+        RESOLVED_SL_RESUME="${SL_CKPT_DIR}/best.pt"
+      else
+        echo "Error: SL_RESUME=${SL_RESUME} requested, but no checkpoint in ${SL_CKPT_DIR}!" >&2
+        exit 1
+      fi
+    fi
+    if [ -n "${RESOLVED_SL_RESUME}" ]; then
+      [ -f "${RESOLVED_SL_RESUME}" ] || { echo "Error: SL_RESUME missing: ${RESOLVED_SL_RESUME}" >&2; exit 1; }
+      SL_RESUME_ARGS=(--resume "${RESOLVED_SL_RESUME}")
+    fi
+    _track_launch "sl-v6" "${RUN_ID}" "config=configs/v6.yaml shards=${V6_SHARD_DIR} max_steps=${MAX_STEPS:-30000} resume=${RESOLVED_SL_RESUME:-none}"
+    echo "=== [sl-v6] Launching ${NGPUS}xH100 DDP SC-MoE-Former v6 (${RUN_ID} -> ${SL_CKPT_DIR}) ==="
+    echo "  Commit   : $(_current_commit) | Launcher ${LAUNCHER_VERSION}"
+    echo "  Features : 128x128 1-bpp + FineSkip + 640-Vocab + Monotonic-Pointer + 4H-2D-RoPE/2H-NoPE + SoftXY"
+    torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
+      --config configs/v6.yaml \
+      --data-dir "${V6_SHARD_DIR}" \
+      --run-id "${RUN_ID}" \
+      --checkpoints-dir "${SL_CKPT_DIR}" \
+      --mode "${TRAIN_MODE:-all-race}" \
+      --strategy-tag "${STRATEGY_TAG:-v6-spatial128-rope2d-monotonic-softxy}" \
+      --batch-size "${BATCH_SIZE:-16}" \
+      --unroll-length "${UNROLL_LENGTH:-64}" \
+      --max-steps "${MAX_STEPS:-30000}" \
+      --lr "${LR:-3e-4}" \
+      --min-lr "${MIN_LR:-3e-5}" \
+      --warmup-steps "${WARMUP_STEPS:-1000}" \
+      --dropout "${DROPOUT:-0.1}" \
+      --weight-decay "${WEIGHT_DECAY:-0.05}" \
+      --last-action-dropout "${LAST_ACTION_DROPOUT:-0.5}" \
+      --num-workers "${DATALOADER_WORKERS:-6}" \
+      --val-ratio "${VAL_RATIO:-0.1}" \
+      --eval-interval "${EVAL_INTERVAL:-500}" \
+      --early-stop-patience "${EARLY_STOP_PATIENCE:-0}" \
+      --log-interval 50 \
+      --save-interval 1000 \
+      --lark-interval-sec 300 \
+      --compile \
+      --causal-align \
+      --zero-is-selected \
+      "${SL_RESUME_ARGS[@]}"
     ;;
 
   sl)

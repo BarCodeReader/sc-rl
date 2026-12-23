@@ -3,11 +3,42 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
 
 from .config import SCMoEFormerConfig
+
+
+@dataclass
+class TokenizedFrame:
+    tokens: torch.Tensor
+    token_mask: torch.Tensor
+    matchup_emb: torch.Tensor
+    token_xy: torch.Tensor | None = None
+    token_has_xy: torch.Tensor | None = None
+    raw_spatial_patches: torch.Tensor | None = None  # (N, g*g, C, p, p) for v6 Fine Skip
+
+
+class LowFreqGlobalBorderEncoder(nn.Module):
+    """4-dim low-frequency global & border coordinate encoder [x, y, min(x,1-x), min(y,1-y)] for v6 Hybrid RoPE."""
+
+    def __init__(self, d_model: int) -> None:
+        super().__init__()
+        self.proj = nn.Sequential(
+            nn.Linear(4, d_model // 2),
+            nn.SiLU(),
+            nn.Linear(d_model // 2, d_model),
+        )
+
+    def forward(self, xy: torch.Tensor) -> torch.Tensor:
+        orig_dtype = xy.dtype
+        xy_f = xy.float()
+        bx = torch.minimum(xy_f[..., 0:1], 1.0 - xy_f[..., 0:1])
+        by = torch.minimum(xy_f[..., 1:2], 1.0 - xy_f[..., 1:2])
+        feat = torch.cat([xy_f, bx, by], dim=-1).to(orig_dtype)
+        return self.proj(feat)
 
 
 class Fourier2DPosEncoder(nn.Module):
@@ -66,15 +97,28 @@ class MultimodalTokenizer(nn.Module):
         patch_dim = cfg.spatial_channels * p * p
         self.spatial_patch_proj = nn.Linear(patch_dim, d)
 
-        # Entity token projection
+        # Entity token projection (v6 adds collision-free unit_vocab_emb!)
+        self.use_v6_vocab = bool(cfg.use_v6_vocab)
+        if self.use_v6_vocab:
+            self.unit_vocab_emb = nn.Embedding(cfg.unit_vocab_size, 64)
+            ent_in_dim = cfg.entity_dim + 64
+        else:
+            self.unit_vocab_emb = None
+            ent_in_dim = cfg.entity_dim
+
         self.entity_proj = nn.Sequential(
-            nn.Linear(cfg.entity_dim, d),
+            nn.Linear(ent_in_dim, d),
             nn.SiLU(),
             nn.Linear(d, d),
         )
 
-        # Shared 2D continuous coordinate encoder for ViT patches & entities
-        self.pos_2d = Fourier2DPosEncoder(d_model=d, num_bands=16)
+        # Shared 2D coordinate encoder: v6 uses low-freq global/border coords + 2D RoPE; v5 uses 16-band Fourier
+        self.use_hybrid_2d_rope = bool(cfg.use_hybrid_2d_rope)
+        self.abs_pos_dropout = float(cfg.abs_pos_dropout)
+        if self.use_hybrid_2d_rope:
+            self.pos_2d = LowFreqGlobalBorderEncoder(d_model=d)
+        else:
+            self.pos_2d = Fourier2DPosEncoder(d_model=d, num_bands=16)
 
         # Precompute normalized centers of coarse (g x g) patches in [0, 1]^2
         coords = (torch.arange(g, dtype=torch.float32) + 0.5) / float(g)
@@ -93,7 +137,7 @@ class MultimodalTokenizer(nn.Module):
         r_opp = self.opp_race_emb(opp_race.long())
         return self.matchup_proj(torch.cat([r_self, r_opp], dim=-1))
 
-    def forward(
+    def tokenize_with_aux(
         self,
         scalar: torch.Tensor,
         spatial: torch.Tensor,
@@ -102,27 +146,13 @@ class MultimodalTokenizer(nn.Module):
         entity_mask: torch.Tensor,
         self_race: torch.Tensor,
         opp_race: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Tokenize a batch of single frames (N = B or B*T).
-
-        Args:
-            scalar: (N, scalar_dim)
-            spatial: (N, C, H, W)
-            entities: (N, N_e, entity_dim)
-            entity_xy: (N, N_e, 2) normalized in [0, 1]
-            entity_mask: (N, N_e) bool, True = valid entity, False = padding
-            self_race: (N,) long in [0, 2]
-            opp_race: (N,) long in [0, 3]
-
-        Returns:
-            tokens: (N, L_total, D) where L_total = N_s + N_p + N_e + N_r
-            token_mask: (N, L_total) bool, True = valid token
-            matchup_emb: (N, D)
-        """
+    ) -> TokenizedFrame:
+        """Tokenizes frames and also returns 2D RoPE coords and raw spatial patches for v6 Fine Skip."""
         n_batch = scalar.shape[0]
         d = self.cfg.d_model
         p = self.cfg.vit_patch_size
         g = self.cfg.coarse_grid_size
+        n_e = entities.shape[1]
 
         matchup_emb = self.get_matchup_embedding(self_race, opp_race)  # (N, D)
 
@@ -131,15 +161,32 @@ class MultimodalTokenizer(nn.Module):
         s_tok = self.scalar_proj(s_in).view(n_batch, self.cfg.scalar_tokens, d)
         s_tok = s_tok + self.modality_emb.weight[0]
 
-        # 2. ViT Spatial patch tokens: (N, C, g*p, g*p) -> (N, g*g, C*p*p) -> (N, g*g, D)
+        # 2. ViT Spatial patch tokens: (N, C, g*p, g*p) -> (N, g*g, C, p, p) -> (N, g*g, D)
         c = spatial.shape[1]
-        patches = spatial.view(n_batch, c, g, p, g, p).permute(0, 2, 4, 1, 3, 5).reshape(n_batch, g * g, c * p * p)
+        raw_patches_5d = spatial.view(n_batch, c, g, p, g, p).permute(0, 2, 4, 1, 3, 5).reshape(n_batch, g * g, c, p, p)
+        patches = raw_patches_5d.reshape(n_batch, g * g, c * p * p)
         sp_tok = self.spatial_patch_proj(patches)
         sp_pos = self.pos_2d(self.patch_xy.to(sp_tok.dtype)).unsqueeze(0)
-        sp_tok = sp_tok + sp_pos + self.modality_emb.weight[1]
 
-        # 3. Entity tokens with identical 2D coordinate embedding
-        e_tok = self.entity_proj(entities) + self.pos_2d(entity_xy.to(sp_tok.dtype)) + self.modality_emb.weight[2]
+        # 3. Entity tokens (v6 concatenates collision-free unit_type embedding & zeroes raw ID scalar)
+        if self.use_v6_vocab and self.unit_vocab_emb is not None:
+            uid = entities[..., 22].long().clamp(0, self.cfg.unit_vocab_size - 1)
+            ent_clean = entities.clone()
+            ent_clean[..., 22] = 0.0
+            u_emb = self.unit_vocab_emb(uid).to(ent_clean.dtype)
+            ent_in = torch.cat([ent_clean, u_emb], dim=-1)
+        else:
+            ent_in = entities
+
+        e_pos = self.pos_2d(entity_xy.to(sp_tok.dtype))
+        if self.use_hybrid_2d_rope and self.training and self.abs_pos_dropout > 0.0:
+            # Drop low-freq global coords on a fraction of batches so 2D RoPE carries relative geometry
+            keep = (torch.rand((n_batch, 1, 1), device=sp_tok.device) >= self.abs_pos_dropout).to(sp_tok.dtype)
+            sp_pos = sp_pos * keep
+            e_pos = e_pos * keep
+
+        sp_tok = sp_tok + sp_pos + self.modality_emb.weight[1]
+        e_tok = self.entity_proj(ent_in) + e_pos + self.modality_emb.weight[2]
         e_tok = e_tok * entity_mask.unsqueeze(-1).to(e_tok.dtype)
 
         # 4. Register tokens
@@ -152,4 +199,36 @@ class MultimodalTokenizer(nn.Module):
         ones_r = torch.ones((n_batch, self.cfg.register_tokens), dtype=torch.bool, device=tokens.device)
         token_mask = torch.cat([ones_s, ones_sp, entity_mask.bool(), ones_r], dim=1)
 
-        return tokens, token_mask, matchup_emb
+        token_xy = None
+        token_has_xy = None
+        if self.use_hybrid_2d_rope:
+            z_s = torch.zeros((n_batch, self.cfg.scalar_tokens, 2), dtype=entity_xy.dtype, device=tokens.device)
+            z_r = torch.zeros((n_batch, self.cfg.register_tokens, 2), dtype=entity_xy.dtype, device=tokens.device)
+            p_xy = self.patch_xy.to(entity_xy.dtype).unsqueeze(0).expand(n_batch, -1, -1)
+            token_xy = torch.cat([z_s, p_xy, entity_xy, z_r], dim=1)
+            f_s = torch.zeros((n_batch, self.cfg.scalar_tokens), dtype=torch.bool, device=tokens.device)
+            f_r = torch.zeros((n_batch, self.cfg.register_tokens), dtype=torch.bool, device=tokens.device)
+            token_has_xy = torch.cat([f_s, ones_sp, entity_mask.bool(), f_r], dim=1)
+
+        return TokenizedFrame(
+            tokens=tokens,
+            token_mask=token_mask,
+            matchup_emb=matchup_emb,
+            token_xy=token_xy,
+            token_has_xy=token_has_xy,
+            raw_spatial_patches=raw_patches_5d if self.cfg.use_fine_skip else None,
+        )
+
+    def forward(
+        self,
+        scalar: torch.Tensor,
+        spatial: torch.Tensor,
+        entities: torch.Tensor,
+        entity_xy: torch.Tensor,
+        entity_mask: torch.Tensor,
+        self_race: torch.Tensor,
+        opp_race: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Legacy 3-tuple forward signature preserved for backward compatibility."""
+        tf = self.tokenize_with_aux(scalar, spatial, entities, entity_xy, entity_mask, self_race, opp_race)
+        return tf.tokens, tf.token_mask, tf.matchup_emb

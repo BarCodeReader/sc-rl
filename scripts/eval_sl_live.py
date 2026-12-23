@@ -39,6 +39,7 @@ from algos.rl_league_train import _action_sample_to_dicts
 from common.models import SCMoEFormer, SCMoEFormerConfig
 from data.shard_dataset import align_episode_causal, read_shard
 from envs.protocol import Race, RawObservation, collate_observations
+from envs.raw_extractor import unpack_spatial_v6
 from envs.sc2_worker_pool import WorkerConfig, _PySC2BotInstance
 
 RACE_CAPS = {0: "Zerg", 1: "Terran", 2: "Protoss"}
@@ -210,7 +211,15 @@ def _run_parity_check(shard_dir: Path, live_obs_list: list[RawObservation]) -> N
     aligned_eps = [align_episode_causal(e, shift_action=not already, zero_is_selected=True) for e in eps]
 
     rep_sc = np.concatenate([e["scalar"][:64].astype(np.float32) for e in aligned_eps], axis=0)
-    rep_sp = np.concatenate([e["spatial"][:64].astype(np.float32) for e in aligned_eps], axis=0)
+    rep_sp = np.concatenate(
+        [
+            e["spatial"][:64].astype(np.float32)
+            if "spatial" in e
+            else unpack_spatial_v6(e["spatial_bits"][:64], e["spatial_u8"][:64])
+            for e in aligned_eps
+        ],
+        axis=0,
+    )
     rep_en = np.concatenate([e["entities"][:64].astype(np.float32) for e in aligned_eps], axis=0)
 
     liv_sc = np.stack([o.scalar.astype(np.float32) for o in live_obs_list], axis=0)
@@ -399,6 +408,14 @@ def main() -> None:
         device = torch.device("cpu")
 
     cfg = SCMoEFormerConfig.from_yaml(args.config)
+    if args.checkpoint.exists():
+        try:
+            _probe_ckpt = _load_ckpt_safe(args.checkpoint)
+            if isinstance(_probe_ckpt, dict) and isinstance(_probe_ckpt.get("config"), dict):
+                cfg = SCMoEFormerConfig.from_dict(_probe_ckpt["config"])
+            del _probe_ckpt
+        except Exception:
+            pass
     cfg.dropout = 0.0
     model = SCMoEFormer(cfg).to(device).eval()
 

@@ -18,6 +18,7 @@ import torch
 from torch.utils.data import Dataset
 
 from common.models import ActionMasks, ActionSample, SCMoEFormerConfig, SequenceInput
+from envs.raw_extractor import pack_spatial_v6, unpack_spatial_v6
 
 try:
     import lz4.frame as _lz4_frame  # type: ignore[import-not-found]
@@ -142,6 +143,8 @@ class TrajectoryChunk:
 _OBS_KEYS: tuple[str, ...] = (
     "scalar",
     "spatial",
+    "spatial_bits",
+    "spatial_u8",
     "entities",
     "entity_xy",
     "entity_mask",
@@ -161,6 +164,8 @@ _ACT_KEYS: tuple[str, ...] = (
     "act_target_unit",
     "act_target_xy_coarse",
     "act_target_xy_fine",
+    "act_has_target_unit",
+    "act_has_target_xy",
 )
 
 
@@ -607,15 +612,27 @@ def collate_sequence_batch(
         arr = np.stack([s[key] for s in samples], axis=0)
         return torch.from_numpy(arr).to(device=dev, dtype=dtype, non_blocking=nb)
 
+    if "spatial" in samples[0]:
+        spatial_t = _stack("spatial", torch.float32)
+    else:
+        # Unpack compact v6 bitplane + uint8 spatial tensors on the fly: (B, T, 16, H, W)
+        sp_arr = np.stack(
+            [unpack_spatial_v6(s["spatial_bits"], s["spatial_u8"]) for s in samples],
+            axis=0,
+        )
+        spatial_t = torch.from_numpy(sp_arr).to(device=dev, dtype=torch.float32, non_blocking=nb)
+
     masks = ActionMasks(
         action_type=_stack("action_type_mask", torch.bool),
         selected_units=_stack("selected_units_mask", torch.bool),
         target_unit=_stack("target_unit_mask", torch.bool),
         target_xy_coarse=_stack("target_xy_coarse_mask", torch.bool),
+        use_target_unit=_stack("act_has_target_unit", torch.bool) if "act_has_target_unit" in samples[0] else None,
+        use_target_xy=_stack("act_has_target_xy", torch.bool) if "act_has_target_xy" in samples[0] else None,
     )
     seq = SequenceInput(
         scalar=_stack("scalar", torch.float32),
-        spatial=_stack("spatial", torch.float32),
+        spatial=spatial_t,
         entities=_stack("entities", torch.float32),
         entity_xy=_stack("entity_xy", torch.float32),
         entity_mask=_stack("entity_mask", torch.bool),
@@ -671,6 +688,8 @@ def make_synthetic_episode(
     act_target_unit = np.zeros(num_steps, dtype=np.int32)
     act_target_xy_coarse = rng.integers(0, cfg.num_spatial_tokens, size=num_steps, dtype=np.int32)
     act_target_xy_fine = rng.integers(0, cfg.num_fine_cells, size=num_steps, dtype=np.int32)
+    act_has_target_unit = np.zeros(num_steps, dtype=bool)
+    act_has_target_xy = np.zeros(num_steps, dtype=bool)
 
     for t in range(num_steps):
         valid_n = int(rng.integers(16, min(64, n_e)))
@@ -678,17 +697,23 @@ def make_synthetic_episode(
         entity_mask[t, :valid_n] = True
         selected_units_mask[t, :own_n] = True
         target_unit_mask[t, :valid_n] = True
+        if cfg.use_v6_vocab:
+            entities[t, :valid_n, 22] = rng.integers(1, min(200, cfg.unit_vocab_size), size=valid_n).astype(np.float16)
 
         action_type_mask[t] = static_mask
         act_type[t] = int(rng.choice(legal_action_ids))
         k_pick = int(rng.integers(1, min(4, cfg.selected_units_max_k)))
         picked = rng.choice(own_n, size=k_pick, replace=False)
+        if cfg.monotonic_selected_units:
+            picked = np.sort(picked)
         act_selected_units[t, :k_pick] = picked
         act_target_unit[t] = int(rng.integers(0, valid_n))
+        if act_type[t] != 0:
+            act_has_target_unit[t] = bool(rng.random() < 0.35)
+            act_has_target_xy[t] = bool(rng.random() < 0.55)
 
-    return {
+    ep_out: dict[str, np.ndarray] = {
         "scalar": scalar,
-        "spatial": spatial,
         "entities": entities,
         "entity_xy": entity_xy,
         "entity_mask": entity_mask,
@@ -706,4 +731,18 @@ def make_synthetic_episode(
         "act_target_unit": act_target_unit,
         "act_target_xy_coarse": act_target_xy_coarse,
         "act_target_xy_fine": act_target_xy_fine,
+        "act_has_target_unit": act_has_target_unit,
+        "act_has_target_xy": act_has_target_xy,
     }
+    if cfg.use_v6_spatial:
+        sp_f32 = np.clip(rng.random((num_steps, cfg.spatial_channels, cfg.spatial_size, cfg.spatial_size)), 0.0, 1.0).astype(np.float32)
+        bits_list, u8_list = [], []
+        for t in range(num_steps):
+            sb, su = pack_spatial_v6(sp_f32[t])
+            bits_list.append(sb)
+            u8_list.append(su)
+        ep_out["spatial_bits"] = np.stack(bits_list, axis=0)
+        ep_out["spatial_u8"] = np.stack(u8_list, axis=0)
+    else:
+        ep_out["spatial"] = spatial
+    return ep_out

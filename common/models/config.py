@@ -43,11 +43,22 @@ class SCMoEFormerConfig:
     moe_balance_loss_coef: float = 0.01
     moe_z_loss_coef: float = 0.001
 
-    # AlphaStar / DI-star compatible Raw action space
+    # AlphaStar / DI-star compatible Raw action space (564 legacy | 640 v6 collision-free)
     num_action_types: int = 564
     num_delays: int = 128
     num_queued: int = 2
     selected_units_max_k: int = 16
+
+    # v6 Spatial Vision 2.0 + Collision-Free Vocab + Hybrid 2D RoPE + Monotonic Pointer flags
+    # All default to False so v1-v5 configs & checkpoints remain 100% backward compatible!
+    unit_vocab_size: int = 320
+    use_v6_vocab: bool = False
+    use_v6_spatial: bool = False
+    use_fine_skip: bool = False
+    use_hybrid_2d_rope: bool = False
+    rope_2d_heads: int = 4
+    abs_pos_dropout: float = 0.0
+    monotonic_selected_units: bool = False
 
     # Critic
     asymmetric_critic: bool = True
@@ -61,6 +72,12 @@ class SCMoEFormerConfig:
             raise ValueError(f"d_model ({self.d_model}) must be divisible by n_heads ({self.n_heads})")
         if self.moe_top_k > self.moe_num_routed:
             raise ValueError(f"moe_top_k ({self.moe_top_k}) cannot exceed moe_num_routed ({self.moe_num_routed})")
+        if self.use_hybrid_2d_rope:
+            head_dim = self.d_model // self.n_heads
+            if head_dim % 4 != 0:
+                raise ValueError(f"2D RoPE requires head_dim ({head_dim}) divisible by 4")
+            if not (0 <= self.rope_2d_heads <= self.n_heads):
+                raise ValueError(f"rope_2d_heads ({self.rope_2d_heads}) must be in [0, {self.n_heads}]")
 
     @property
     def coarse_grid_size(self) -> int:
@@ -81,8 +98,26 @@ class SCMoEFormerConfig:
 
     @classmethod
     def base(cls) -> "SCMoEFormerConfig":
-        """H100 training model (~68M total / ~30M active per step)."""
+        """H100 training model (~35.5M total / ~23.7M active per step)."""
         return cls()
+
+    @classmethod
+    def v6_base(cls) -> "SCMoEFormerConfig":
+        """v6 Spatial-128 + Collision-Free Vocab + Hybrid 2D RoPE + Monotonic Pointer + Fine Skip."""
+        return cls(
+            spatial_channels=16,
+            spatial_size=128,
+            vit_patch_size=8,        # 128/8 = 16 -> 16x16 = 256 coarse tokens, 8x8 = 64 fine cells!
+            num_action_types=640,    # Collision-free 640-action partition
+            unit_vocab_size=320,
+            use_v6_vocab=True,
+            use_v6_spatial=True,
+            use_fine_skip=True,
+            use_hybrid_2d_rope=True,
+            rope_2d_heads=4,         # 4 heads 2D RoPE + 2 heads NoPE
+            abs_pos_dropout=0.15,
+            monotonic_selected_units=True,
+        )
 
     @classmethod
     def tiny(cls) -> "SCMoEFormerConfig":
@@ -103,6 +138,14 @@ class SCMoEFormerConfig:
         )
 
     @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "SCMoEFormerConfig":
+        """Reconstructs SCMoEFormerConfig safely from checkpoint `ckpt['config']` dict (forward/backward compat)."""
+        valid = {f for f in cls.__dataclass_fields__}
+        filtered = {k: v for k, v in d.items() if k in valid}
+        cfg = cls(**filtered)
+        return cfg
+
+    @classmethod
     def from_yaml(cls, path: str | Path) -> "SCMoEFormerConfig":
         import yaml
 
@@ -110,13 +153,19 @@ class SCMoEFormerConfig:
         m = data.get("model", {})
         moe = m.get("moe", {})
         arch = m.get("arch", "sc_moe_former_base")
-        cfg = cls.tiny() if "tiny" in arch else cls.base()
+        if "v6" in arch:
+            cfg = cls.v6_base()
+        elif "tiny" in arch:
+            cfg = cls.tiny()
+        else:
+            cfg = cls.base()
         mapping = {
             "d_model": m.get("d_model"),
             "n_heads": m.get("n_heads"),
             "dropout": m.get("dropout"),
             "scalar_tokens": m.get("scalar_tokens"),
             "register_tokens": m.get("register_tokens"),
+            "spatial_channels": m.get("spatial_channels"),
             "spatial_size": m.get("spatial_size"),
             "vit_patch_size": m.get("vit_patch_size"),
             "entity_max_count": m.get("entity_max_count"),
@@ -124,7 +173,16 @@ class SCMoEFormerConfig:
             "temporal_layers": m.get("temporal_layers"),
             "temporal_window": m.get("temporal_window"),
             "action_decoder_layers": m.get("action_decoder_layers"),
+            "num_action_types": m.get("num_action_types"),
             "selected_units_max_k": m.get("selected_units_max_k"),
+            "unit_vocab_size": m.get("unit_vocab_size"),
+            "use_v6_vocab": m.get("use_v6_vocab"),
+            "use_v6_spatial": m.get("use_v6_spatial"),
+            "use_fine_skip": m.get("use_fine_skip"),
+            "use_hybrid_2d_rope": m.get("use_hybrid_2d_rope"),
+            "rope_2d_heads": m.get("rope_2d_heads"),
+            "abs_pos_dropout": m.get("abs_pos_dropout"),
+            "monotonic_selected_units": m.get("monotonic_selected_units"),
             "asymmetric_critic": m.get("asymmetric_critic"),
             "moe_num_shared": moe.get("shared_experts"),
             "moe_num_routed": moe.get("routed_experts"),

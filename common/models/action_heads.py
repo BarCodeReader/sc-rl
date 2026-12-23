@@ -55,6 +55,8 @@ class PolicyOutput:
     total_log_prob: torch.Tensor  # (N,) FP32
     head_log_probs: dict[str, torch.Tensor]  # each (N,) FP32
     entropy: torch.Tensor  # (N,) FP32
+    xy_coarse_logits: torch.Tensor | None = None  # optional (N, g*g) FP32 for v6 2D Gaussian soft label
+    xy_fine_logits: torch.Tensor | None = None    # optional (N, p*p) FP32 for v6 2D Gaussian soft label
 
 
 def _ensure_given_legal(mask: torch.Tensor | None, given: torch.Tensor | None) -> torch.Tensor | None:
@@ -151,14 +153,29 @@ class AutoregressiveActionDecoder(nn.Module):
         self.tgt_query_proj = nn.Linear(d, d, bias=False)
         self.tgt_key_proj = nn.Linear(d, d, bias=False)
 
-        # Two-level pure-linear spatial head: Coarse (g x g) + Fine (p x p)
+        # Two-level spatial head: Coarse (g x g) + Fine (p x p) with optional v6 Local High-Freq Skip Connection
         self.xy_coarse_query = nn.Linear(d, d, bias=False)
         self.xy_coarse_key = nn.Linear(d, d, bias=False)
-        self.xy_fine_head = nn.Sequential(
-            nn.Linear(d * 2, d),
-            nn.SiLU(),
-            nn.Linear(d, cfg.num_fine_cells),
-        )
+        self.use_fine_skip = bool(cfg.use_fine_skip)
+        if self.use_fine_skip:
+            fine_h = 128
+            self.xy_fine_ctx_proj = nn.Linear(d * 2, fine_h)
+            self.xy_fine_pix_proj = nn.Linear(cfg.spatial_channels, fine_h)
+            self.xy_fine_cell_pos = nn.Parameter(torch.randn(1, cfg.num_fine_cells, fine_h) * 0.02)
+            self.xy_fine_scorer = nn.Sequential(
+                RMSNorm(fine_h),
+                nn.SiLU(),
+                nn.Linear(fine_h, fine_h),
+                nn.SiLU(),
+                nn.Linear(fine_h, 1),
+            )
+            self.xy_fine_head = None
+        else:
+            self.xy_fine_head = nn.Sequential(
+                nn.Linear(d * 2, d),
+                nn.SiLU(),
+                nn.Linear(d, cfg.num_fine_cells),
+            )
 
     def _decode_state(self, query: torch.Tensor, context: torch.Tensor) -> torch.Tensor:
         q = query.unsqueeze(1)
@@ -174,6 +191,8 @@ class AutoregressiveActionDecoder(nn.Module):
         masks: ActionMasks,
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
+        raw_spatial_patches: torch.Tensor | None = None,
+        return_xy_logits: bool = False,
     ) -> PolicyOutput:
         """Sample actions or evaluate log_prob/entropy for given_actions (Teacher-Forcing)."""
         n_batch = policy_ctx.shape[0]
@@ -285,11 +304,16 @@ class AutoregressiveActionDecoder(nn.Module):
             sel_summary = sel_summary + picked_emb * (active & ~is_eof).unsqueeze(-1).to(picked_emb.dtype)
             sel_hidden = self.sel_step_update(picked_emb.float(), sel_hidden)
 
-            # Prevent selecting the same unit twice in one command
+            # Prevent selecting the same unit twice; in v6 monotonic mode also enforce strictly ascending order
+            # (idx > picked) to eliminate K! permutation entropy over unordered unit sets!
             valid_pick = active & ~is_eof
             if valid_pick.any():
-                b_ids = valid_pick.nonzero(as_tuple=False).squeeze(-1)
-                avail_units[b_ids, picked_clamped[b_ids]] = False
+                if self.cfg.monotonic_selected_units:
+                    ent_arange = torch.arange(n_ent, device=device).unsqueeze(0)
+                    avail_units = avail_units & (~valid_pick.unsqueeze(1) | (ent_arange > picked_clamped.unsqueeze(1)))
+                else:
+                    b_ids = valid_pick.nonzero(as_tuple=False).squeeze(-1)
+                    avail_units[b_ids, picked_clamped[b_ids]] = False
 
             active = active & ~is_eof
             if not active.any() and given_actions is None:
@@ -338,7 +362,16 @@ class AutoregressiveActionDecoder(nn.Module):
             a_coarse = dist_coarse.sample()
 
         chosen_patch = spatial_emb[torch.arange(n_batch, device=device), a_coarse]  # (N, D)
-        logits_fine = self.xy_fine_head(torch.cat([h_xy, chosen_patch], dim=-1))  # (N, p*p)
+        if self.use_fine_skip and raw_spatial_patches is not None:
+            # Local High-Freq Skip Connection: fuse each exact pixel (buildable/footprint/power/geyser/height)
+            # inside the chosen p x p patch with the Transformer's global tactical intent!
+            raw_patch = raw_spatial_patches[torch.arange(n_batch, device=device), a_coarse]  # (N, C, p, p)
+            pix_feat = raw_patch.flatten(2).transpose(1, 2)  # (N, p*p, C)
+            g_ctx = self.xy_fine_ctx_proj(torch.cat([h_xy, chosen_patch], dim=-1)).unsqueeze(1)  # (N, 1, F)
+            l_ctx = self.xy_fine_pix_proj(pix_feat.to(g_ctx.dtype)) + self.xy_fine_cell_pos.to(g_ctx.dtype)
+            logits_fine = self.xy_fine_scorer(g_ctx + l_ctx).squeeze(-1)  # (N, p*p)
+        else:
+            logits_fine = self.xy_fine_head(torch.cat([h_xy, chosen_patch], dim=-1))  # (N, p*p)
         dist_fine = _masked_categorical(logits_fine, None)
         if given_actions is not None:
             a_fine = given_actions.target_xy_fine
@@ -376,6 +409,8 @@ class AutoregressiveActionDecoder(nn.Module):
             total_log_prob=total_log_prob,
             head_log_probs=head_log_probs,
             entropy=total_entropy,
+            xy_coarse_logits=dist_coarse.logits if return_xy_logits else None,
+            xy_fine_logits=dist_fine.logits if return_xy_logits else None,
         )
 
 

@@ -104,10 +104,17 @@ class SCMoEFormer(nn.Module):
         # Multimodal tokenizer (ViT Spatial + Entity + Shared 2D Pos + Registers)
         self.tokenizer = MultimodalTokenizer(cfg)
 
-        # Stage A: Shared dense Spatial-Entity Transformer Encoder
+        # Stage A: Shared dense Spatial-Entity Transformer Encoder (v6 uses Hybrid 4-Head 2D RoPE + 2-Head NoPE)
+        rope_h = cfg.rope_2d_heads if cfg.use_hybrid_2d_rope else 0
         self.encoder_blocks = nn.ModuleList(
             [
-                TransformerEncoderBlock(cfg.d_model, cfg.n_heads, mlp_ratio=cfg.mlp_ratio, dropout=cfg.dropout)
+                TransformerEncoderBlock(
+                    cfg.d_model,
+                    cfg.n_heads,
+                    mlp_ratio=cfg.mlp_ratio,
+                    dropout=cfg.dropout,
+                    rope_2d_heads=rope_h,
+                )
                 for _ in range(cfg.spatial_entity_layers)
             ]
         )
@@ -144,6 +151,40 @@ class SCMoEFormer(nn.Module):
         self.action_decoder = AutoregressiveActionDecoder(cfg)
         self.critic = AsymmetricPrivilegedCritic(cfg)
 
+    def _encode_frames_with_skip(
+        self,
+        scalar: torch.Tensor,
+        spatial: torch.Tensor,
+        entities: torch.Tensor,
+        entity_xy: torch.Tensor,
+        entity_mask: torch.Tensor,
+        self_race: torch.Tensor,
+        opp_race: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor | None]:
+        """Runs shared Spatial-Entity Encoder (with optional v6 2D RoPE & raw spatial patch skip)."""
+        tf = self.tokenizer.tokenize_with_aux(
+            scalar=scalar,
+            spatial=spatial,
+            entities=entities,
+            entity_xy=entity_xy,
+            entity_mask=entity_mask,
+            self_race=self_race,
+            opp_race=opp_race,
+        )
+        x = tf.tokens
+        for blk in self.encoder_blocks:
+            x = blk(x, key_padding_mask=tf.token_mask, pos_xy=tf.token_xy, pos_mask=tf.token_has_xy)
+        x = self.encoder_norm(x)
+
+        n_s = self.cfg.scalar_tokens
+        n_sp = self.cfg.num_spatial_tokens
+        n_e = entities.shape[1]
+
+        spatial_emb = x[:, n_s : n_s + n_sp, :]
+        entity_emb = x[:, n_s + n_sp : n_s + n_sp + n_e, :]
+        register_emb = x[:, n_s + n_sp + n_e :, :]
+        return spatial_emb, entity_emb, register_emb, tf.matchup_emb, tf.raw_spatial_patches
+
     def _encode_frames(
         self,
         scalar: torch.Tensor,
@@ -154,29 +195,11 @@ class SCMoEFormer(nn.Module):
         self_race: torch.Tensor,
         opp_race: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Runs shared Spatial-Entity Encoder on N flattened frames."""
-        tokens, token_mask, matchup_emb = self.tokenizer(
-            scalar=scalar,
-            spatial=spatial,
-            entities=entities,
-            entity_xy=entity_xy,
-            entity_mask=entity_mask,
-            self_race=self_race,
-            opp_race=opp_race,
+        """Runs shared Spatial-Entity Encoder on N flattened frames (legacy 4-tuple return)."""
+        sp, en, reg, me, _ = self._encode_frames_with_skip(
+            scalar, spatial, entities, entity_xy, entity_mask, self_race, opp_race
         )
-        x = tokens
-        for blk in self.encoder_blocks:
-            x = blk(x, key_padding_mask=token_mask)
-        x = self.encoder_norm(x)
-
-        n_s = self.cfg.scalar_tokens
-        n_sp = self.cfg.num_spatial_tokens
-        n_e = entities.shape[1]
-
-        spatial_emb = x[:, n_s : n_s + n_sp, :]
-        entity_emb = x[:, n_s + n_sp : n_s + n_sp + n_e, :]
-        register_emb = x[:, n_s + n_sp + n_e :, :]
-        return spatial_emb, entity_emb, register_emb, matchup_emb
+        return sp, en, reg, me
 
     def _moe_aux_loss(self, metrics: MoEMetrics) -> torch.Tensor:
         return (
@@ -190,6 +213,7 @@ class SCMoEFormer(nn.Module):
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
         compute_values: bool = True,
+        return_xy_logits: bool = False,
     ) -> ModelForwardResult:
         """Standard nn.Module.forward entry point so PyTorch DDP hooks trigger properly."""
         return self.forward_sequence(
@@ -197,6 +221,7 @@ class SCMoEFormer(nn.Module):
             given_actions=given_actions,
             deterministic=deterministic,
             compute_values=compute_values,
+            return_xy_logits=return_xy_logits,
         )
 
     def forward_sequence(
@@ -205,12 +230,13 @@ class SCMoEFormer(nn.Module):
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
         compute_values: bool = True,
+        return_xy_logits: bool = False,
     ) -> ModelForwardResult:
         """100% parallel forward over (B, T, ...) trajectories for SL and RL Learner."""
         b, t_steps = seq.scalar.shape[:2]
         n_flat = b * t_steps
 
-        spatial_emb, entity_emb, reg_flat, matchup_flat = self._encode_frames(
+        spatial_emb, entity_emb, reg_flat, matchup_flat, raw_sp_patches = self._encode_frames_with_skip(
             scalar=seq.scalar.reshape(n_flat, -1),
             spatial=seq.spatial.reshape(n_flat, *seq.spatial.shape[2:]),
             entities=seq.entities.reshape(n_flat, *seq.entities.shape[2:]),
@@ -240,6 +266,8 @@ class SCMoEFormer(nn.Module):
             masks=masks_flat,
             given_actions=actions_flat,
             deterministic=deterministic,
+            raw_spatial_patches=raw_sp_patches,
+            return_xy_logits=return_xy_logits,
         )
 
         if compute_values:
@@ -264,7 +292,7 @@ class SCMoEFormer(nn.Module):
         deterministic: bool = False,
     ) -> ModelForwardResult:
         """Single-step online inference with sliding-window KV-Cache."""
-        spatial_emb, entity_emb, reg_t, matchup_emb = self._encode_frames(
+        spatial_emb, entity_emb, reg_t, matchup_emb, raw_sp_patches = self._encode_frames_with_skip(
             scalar=step.scalar,
             spatial=step.spatial,
             entities=step.entities,
@@ -285,6 +313,7 @@ class SCMoEFormer(nn.Module):
             masks=step.masks,
             given_actions=given_actions,
             deterministic=deterministic,
+            raw_spatial_patches=raw_sp_patches,
         )
         values = self.critic(moe_ctx, matchup_emb, privileged_state=step.privileged_state)
 

@@ -561,14 +561,25 @@ def _decode_batch_pysc2(
                             opp_race = p_race_map.get(3 - player_id, Race(fallback_races[2 - player_id]))
 
                             extractor = RawSC2Extractor(
-                                cfg, self_race=self_race, opp_race=opp_race, map_w=map_w, map_h=map_h
+                                cfg,
+                                self_race=self_race,
+                                opp_race=opp_race,
+                                map_w=map_w,
+                                map_h=map_h,
+                                game_info=game_info,
                             )
                             step_dicts: list[dict[str, np.ndarray]] = []
                             obs_prev = controller.observe()
                             while len(step_dicts) < max_steps_per_ep:
                                 controller.step(step_mul)
                                 obs_curr = controller.observe()
-                                step_dicts.append(extractor.extract_step(obs_prev, action_resp=obs_curr))
+                                step_dicts.append(
+                                    extractor.extract_step(
+                                        obs_prev,
+                                        action_resp=obs_curr,
+                                        compact_spatial=bool(cfg.use_v6_spatial),
+                                    )
+                                )
                                 obs_prev = obs_curr
                                 if obs_curr.player_result:
                                     break
@@ -705,7 +716,7 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, required=True, help="Input manifest.jsonl")
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory for compressed shards")
     parser.add_argument("--config", type=Path, default=Path("configs/base.yaml"))
-    parser.add_argument("--arch", choices=["yaml", "base", "tiny"], default="yaml")
+    parser.add_argument("--arch", choices=["yaml", "base", "v6", "tiny"], default="yaml")
     parser.add_argument("--backend", choices=["pysc2", "synthetic"], default="pysc2")
     parser.add_argument("--maps-dir", type=Path, default=None, help="Optional extra directory of .SC2Map files")
     parser.add_argument("--num-workers", type=int, default=min(16, os.cpu_count() or 4))
@@ -732,6 +743,8 @@ def main() -> None:
 
     if args.arch == "tiny":
         cfg = SCMoEFormerConfig.tiny()
+    elif args.arch == "v6":
+        cfg = SCMoEFormerConfig.v6_base()
     elif args.arch == "base":
         cfg = SCMoEFormerConfig.base()
     else:
@@ -935,6 +948,14 @@ def main() -> None:
     index = {
         "backend": args.backend,
         "arch": args.arch,
+        "format_version": "v6_spatial128" if cfg.use_v6_spatial else "v5_spatial64",
+        "spatial_size": cfg.spatial_size,
+        "spatial_channels": cfg.spatial_channels,
+        "vit_patch_size": cfg.vit_patch_size,
+        "num_action_types": cfg.num_action_types,
+        "use_v6_vocab": cfg.use_v6_vocab,
+        "use_v6_spatial": cfg.use_v6_spatial,
+        "monotonic_selected_units": cfg.monotonic_selected_units,
         "causal_aligned": True,
         "zero_is_selected": True,
         "num_shards": len(shard_metas),

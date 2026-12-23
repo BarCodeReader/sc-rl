@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import torch
@@ -42,15 +43,60 @@ def _round_up_multiple(val: int, mult: int = 64) -> int:
     return ((val + mult - 1) // mult) * mult
 
 
-class TransformerEncoderBlock(nn.Module):
-    """Pre-LN Transformer block with PyTorch SDPA (FlashAttention on H100)."""
+def _apply_2d_rope(
+    x: torch.Tensor,
+    pos_xy: torch.Tensor,
+    pos_mask: torch.Tensor | None,
+    freqs: torch.Tensor,
+) -> torch.Tensor:
+    """Applies continuous 2D Rotary Positional Embedding to (N, H_rope, L, D_h).
 
-    def __init__(self, d_model: int, n_heads: int, mlp_ratio: float = 2.67, dropout: float = 0.0) -> None:
+    Splits D_h into X-half (D_h/2) and Y-half (D_h/2). Tokens with `pos_mask == False`
+    (scalar/register tokens) receive angle=0 (exact identity) so they act as unrotated global anchors.
+    """
+    orig_dtype = x.dtype
+    xf = x.float()
+    xy = pos_xy.float()  # (N, L, 2)
+    if pos_mask is not None:
+        xy = xy * pos_mask.unsqueeze(-1).float()
+
+    ax = xy[..., 0:1] * freqs  # (N, L, D_h/4)
+    ay = xy[..., 1:2] * freqs  # (N, L, D_h/4)
+    angles = torch.cat([ax, ay], dim=-1).unsqueeze(1)  # (N, 1, L, D_h/2)
+    cos = torch.cos(angles)
+    sin = torch.sin(angles)
+
+    x_even = xf[..., 0::2]
+    x_odd = xf[..., 1::2]
+    out_even = x_even * cos - x_odd * sin
+    out_odd = x_even * sin + x_odd * cos
+    out = torch.stack([out_even, out_odd], dim=-1).flatten(-2)
+    return out.to(orig_dtype)
+
+
+class TransformerEncoderBlock(nn.Module):
+    """Pre-LN Transformer block with PyTorch SDPA (FlashAttention on H100) and optional Hybrid 2D RoPE + NoPE."""
+
+    def __init__(
+        self,
+        d_model: int,
+        n_heads: int,
+        mlp_ratio: float = 2.67,
+        dropout: float = 0.0,
+        rope_2d_heads: int = 0,
+    ) -> None:
         super().__init__()
         self.d_model = d_model
         self.n_heads = n_heads
         self.head_dim = d_model // n_heads
         self.dropout = dropout
+        self.rope_2d_heads = int(rope_2d_heads)
+
+        if self.rope_2d_heads > 0:
+            n_pairs = self.head_dim // 4
+            # Log-spaced frequencies spanning whole-map (1x) to sub-patch (64x) relative offsets
+            freqs = (2.0 ** torch.linspace(0.0, 6.0, n_pairs)) * math.pi
+            self.register_buffer("rope_freqs", freqs, persistent=False)
 
         self.norm1 = RMSNorm(d_model)
         self.qkv = nn.Linear(d_model, d_model * 3, bias=False)
@@ -60,7 +106,13 @@ class TransformerEncoderBlock(nn.Module):
         self.norm2 = RMSNorm(d_model)
         self.ffn = SwiGLU(d_model, hidden_dim, dropout=dropout)
 
-    def forward(self, x: torch.Tensor, key_padding_mask: torch.Tensor | None = None) -> torch.Tensor:
+    def forward(
+        self,
+        x: torch.Tensor,
+        key_padding_mask: torch.Tensor | None = None,
+        pos_xy: torch.Tensor | None = None,
+        pos_mask: torch.Tensor | None = None,
+    ) -> torch.Tensor:
         """x: (N, L, D); key_padding_mask: (N, L) bool where True = valid token."""
         n, seq_len, d = x.shape
         h = self.norm1(x)
@@ -68,6 +120,16 @@ class TransformerEncoderBlock(nn.Module):
         q = q.view(n, seq_len, self.n_heads, self.head_dim).transpose(1, 2)
         k = k.view(n, seq_len, self.n_heads, self.head_dim).transpose(1, 2)
         v = v.view(n, seq_len, self.n_heads, self.head_dim).transpose(1, 2)
+
+        if self.rope_2d_heads > 0 and pos_xy is not None:
+            rh = self.rope_2d_heads
+            q_rope = _apply_2d_rope(q[:, :rh], pos_xy, pos_mask, self.rope_freqs)
+            k_rope = _apply_2d_rope(k[:, :rh], pos_xy, pos_mask, self.rope_freqs)
+            if rh < self.n_heads:
+                q = torch.cat([q_rope, q[:, rh:]], dim=1)
+                k = torch.cat([k_rope, k[:, rh:]], dim=1)
+            else:
+                q, k = q_rope, k_rope
 
         attn_bias = None
         if key_padding_mask is not None:

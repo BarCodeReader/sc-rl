@@ -25,10 +25,21 @@ from envs.raw_extractor import (
     LiveFrameContext,
     SC2AbilityCatalog,
     SC2AbilityMeta,
+    _unpack_sc2_image,
+    pack_spatial_v6,
     translate_action_to_sc2_command,
+    unpack_spatial_v6,
+)
+from envs.sc2_vocab import (
+    RACE_ABILITY_TO_ACTION_ID,
+    SHARED_ABILITY_TO_ACTION_ID,
+    UNIT_TYPE_TO_VOCAB_ID,
+    map_ability_to_action_id_v6,
+    map_unit_type_to_vocab_id,
 )
 from envs.sc2_worker_pool import SC2WorkerPool, WorkerConfig, _record_action_response
-from algos.sl_train import _cosine_lr
+from algos.sl_train import _compute_xy_soft_nll, _cosine_lr
+from data.shard_dataset import collate_sequence_batch, make_synthetic_episode
 
 
 def _small_test_cfg() -> SCMoEFormerConfig:
@@ -256,6 +267,185 @@ class TestSCMoEFormer(unittest.TestCase):
         self.assertLess(lr_at_30k, 3.1e-5)
         self.assertGreater(lr_at_30250, lr_at_30k)
         self.assertAlmostEqual(lr_at_30500, lr_target, places=10)
+
+    def test_v6_yaml_collision_free_vocab_and_640_masks(self) -> None:
+        """Verifies v6.yaml config, zero collisions in unit/ability vocab, and strict 640-action race masks."""
+        cfg_v6 = SCMoEFormerConfig.from_yaml("configs/v6.yaml")
+        self.assertEqual(cfg_v6.spatial_size, 128)
+        self.assertEqual(cfg_v6.vit_patch_size, 8)
+        self.assertEqual(cfg_v6.num_spatial_tokens, 256)  # Same 16x16=256 encoder tokens as v5!
+        self.assertEqual(cfg_v6.num_fine_cells, 64)       # 4x sharper 8x8 fine grid!
+        self.assertEqual(cfg_v6.num_action_types, 640)
+        self.assertTrue(cfg_v6.use_v6_vocab)
+        self.assertTrue(cfg_v6.use_v6_spatial)
+        self.assertTrue(cfg_v6.use_fine_skip)
+        self.assertTrue(cfg_v6.use_hybrid_2d_rope)
+        self.assertEqual(cfg_v6.rope_2d_heads, 4)
+        self.assertTrue(cfg_v6.monotonic_selected_units)
+
+        # Zero collisions across all canonical unit types
+        unit_ids = [map_unit_type_to_vocab_id(ut) for ut in UNIT_TYPE_TO_VOCAB_ID]
+        self.assertEqual(len(unit_ids), len(set(unit_ids)))
+
+        # Zero collisions across Shared + each race's explicit abilities, and strict race isolation
+        for race in ALL_PLAYABLE_RACES:
+            mask = build_race_static_action_mask(race, num_action_types=640)
+            validate_all_race_action_masks(mask, race)
+            seen = set()
+            for ab in list(SHARED_ABILITY_TO_ACTION_ID) + list(RACE_ABILITY_TO_ACTION_ID[race]):
+                aid = map_ability_to_action_id_v6(ab, race)
+                self.assertTrue(bool(mask[aid]), f"Ability {ab} -> {aid} illegal for {race.name}")
+                seen.add(aid)
+            # Every unique ability in Shared + Race maps to a unique slot
+            expected_unique = len(set(SHARED_ABILITY_TO_ACTION_ID) | set(RACE_ABILITY_TO_ACTION_ID[race]))
+            self.assertEqual(len(seen), expected_unique)
+
+    def test_v6_1bpp_unpack_and_compact_128_spatial_roundtrip(self) -> None:
+        """Verifies 1-bpp MSB unpack + Y-flip + resize AND lossless compact bitplane+u8 128x128 roundtrip."""
+        # Build synthetic 1-bpp 8x8 bitmap with top row = 1s, bottom row = 0s
+        grid = np.zeros((8, 8), dtype=np.uint8)
+        grid[0, :] = 1
+        packed = np.packbits(grid.reshape(-1), bitorder="big").tobytes()
+
+        class _Size:
+            x = 8
+            y = 8
+
+        class _Img:
+            bits_per_pixel = 1
+            size = _Size()
+            data = packed
+
+        unpacked_flip = _unpack_sc2_image(_Img(), target_size=16, flip_y=True)
+        assert unpacked_flip is not None
+        self.assertEqual(unpacked_flip.shape, (16, 16))
+        # Top row in minimap (row 0) must flip to bottom rows (rows 14..15) in world-aligned bottom-up tensor!
+        self.assertEqual(int(unpacked_flip[0].sum()), 0)
+        self.assertEqual(int(unpacked_flip[-1].sum()), 16)
+
+        # Compact 128x128 spatial roundtrip: 144 KB/frame vs 192 KB/frame in v5
+        rng = np.random.default_rng(42)
+        sp = np.zeros((16, 128, 128), dtype=np.float32)
+        sp[:8] = (rng.random((8, 128, 128)) > 0.7).astype(np.float32)
+        sp[8:] = np.round(rng.random((8, 128, 128)) * 255.0) / 255.0
+        sb, su = pack_spatial_v6(sp)
+        self.assertEqual(sb.nbytes + su.nbytes, 128 * 128 * 9)  # 144 KB!
+        restored = unpack_spatial_v6(sb, su)
+        self.assertTrue(np.allclose(sp, restored, atol=1e-5))
+
+    def test_v6_full_stack_rope2d_fineskip_monotonic_and_softxy(self) -> None:
+        """End-to-end test of v6 model: Hybrid 2D RoPE + Fine Skip + Monotonic Pointer + KV parity + Soft XY."""
+        torch.manual_seed(2026)
+        cfg = SCMoEFormerConfig(
+            scalar_dim=128,
+            privileged_dim=128,
+            spatial_channels=16,
+            spatial_size=32,
+            vit_patch_size=4,  # 8x8=64 coarse patches, 4x4=16 fine cells
+            entity_dim=64,
+            entity_max_count=24,
+            d_model=64,
+            n_heads=4,
+            spatial_entity_layers=2,
+            temporal_layers=2,
+            temporal_window=8,
+            action_decoder_layers=1,
+            moe_num_shared=1,
+            moe_num_routed=4,
+            moe_top_k=2,
+            num_action_types=640,
+            selected_units_max_k=6,
+            unit_vocab_size=320,
+            use_v6_vocab=True,
+            use_v6_spatial=True,
+            use_fine_skip=True,
+            use_hybrid_2d_rope=True,
+            rope_2d_heads=2,
+            abs_pos_dropout=0.15,
+            monotonic_selected_units=True,
+        )
+        model = SCMoEFormer(cfg).eval()
+
+        # 1. Compact synthetic episode -> collate_sequence_batch -> forward_sequence with return_xy_logits
+        ep0 = make_synthetic_episode(cfg, self_race=0, opp_race=1, num_steps=6, seed=1)
+        ep1 = make_synthetic_episode(cfg, self_race=2, opp_race=0, num_steps=6, seed=2)
+        self.assertIn("spatial_bits", ep0)
+        self.assertIn("act_has_target_xy", ep0)
+        batch = collate_sequence_batch([ep0, ep1])
+        self.assertEqual(tuple(batch.seq.spatial.shape), (2, 6, 16, 32, 32))
+        self.assertIsNotNone(batch.seq.masks.use_target_unit)
+        self.assertIsNotNone(batch.seq.masks.use_target_xy)
+
+        # 2. Training-mode forward + 2D Gaussian soft XY loss + backward grad flow
+        model.train()
+        out_tr = model.forward_sequence(batch.seq, given_actions=batch.actions, return_xy_logits=True)
+        assert out_tr.policy.xy_coarse_logits is not None and out_tr.policy.xy_fine_logits is not None
+        has_cmd = (batch.actions.action_type != 0).reshape(-1)
+        use_xy = has_cmd & batch.seq.masks.use_target_xy.reshape(-1)  # type: ignore[union-attr]
+        xy_soft = _compute_xy_soft_nll(
+            out_tr.policy.xy_coarse_logits,
+            out_tr.policy.xy_fine_logits,
+            batch.actions.target_xy_coarse.reshape(-1),
+            batch.actions.target_xy_fine.reshape(-1),
+            use_xy,
+            cfg.coarse_grid_size,
+            cfg.fine_grid_size,
+            fine_sigma=0.8,
+            coarse_sigma=0.35,
+        )
+        # Frames with use_xy == False must have EXACT 0.0 soft XY loss!
+        if (~use_xy).any():
+            self.assertEqual(float(xy_soft[~use_xy].abs().max().item()), 0.0)
+        loss = -out_tr.policy.total_log_prob.mean() + xy_soft.mean() + out_tr.moe_aux_loss
+        loss.backward()
+        self.assertIsNotNone(model.tokenizer.unit_vocab_emb.weight.grad)  # type: ignore[union-attr]
+        self.assertIsNotNone(model.action_decoder.xy_fine_pix_proj.weight.grad)
+
+        # 3. Eval-mode Monotonic Pointer strict ascending order + teacher-forcing parity + KV-Cache parity
+        model.eval()
+        rng = np.random.default_rng(99)
+        obs_list = [make_synthetic_observation(cfg, r, Race.ZERG, rng) for r in ALL_PLAYABLE_RACES]
+        for o in obs_list:
+            o.entities[:, 22] = rng.integers(1, 100, size=cfg.entity_max_count).astype(np.float32)
+        step = collate_observations(obs_list)
+        with torch.no_grad():
+            sampled = model.act(step, deterministic=False)
+            for idx in range(len(obs_list)):
+                sel = sampled.policy.actions.selected_units[idx].tolist()
+                non_eof = [u for u in sel if u < cfg.entity_max_count]
+                self.assertEqual(non_eof, sorted(set(non_eof)), f"Non-monotonic selected_units: {non_eof}")
+            re_eval = model.act(step, given_actions=sampled.policy.actions)
+            self.assertTrue(torch.allclose(sampled.policy.total_log_prob, re_eval.policy.total_log_prob, atol=1e-5))
+
+            # Parallel sequence vs incremental KV-Cache parity under v6 Hybrid 2D RoPE + Fine Skip
+            seq_det = model.forward_sequence(batch.seq, deterministic=True)
+            kv = None
+            lps = []
+            for t in range(6):
+                st_t = collate_observations(
+                    [
+                        make_synthetic_observation(cfg, Race(0), Race(1), np.random.default_rng(0))
+                        for _ in range(2)
+                    ]
+                )
+                st_t.scalar = batch.seq.scalar[:, t]
+                st_t.spatial = batch.seq.spatial[:, t]
+                st_t.entities = batch.seq.entities[:, t]
+                st_t.entity_xy = batch.seq.entity_xy[:, t]
+                st_t.entity_mask = batch.seq.entity_mask[:, t]
+                st_t.self_race = batch.seq.self_race[:, t]
+                st_t.opp_race = batch.seq.opp_race[:, t]
+                st_t.masks.action_type = batch.seq.masks.action_type[:, t]
+                st_t.masks.selected_units = batch.seq.masks.selected_units[:, t]
+                st_t.masks.target_unit = batch.seq.masks.target_unit[:, t]
+                st_t.masks.target_xy_coarse = batch.seq.masks.target_xy_coarse[:, t]  # type: ignore[index]
+                st_t.masks.use_target_unit = batch.seq.masks.use_target_unit[:, t]  # type: ignore[index]
+                st_t.masks.use_target_xy = batch.seq.masks.use_target_xy[:, t]  # type: ignore[index]
+                res_t = model.act(st_t, kv_cache=kv, deterministic=True)
+                kv = res_t.kv_cache
+                lps.append(res_t.policy.total_log_prob)
+            stacked_lps = torch.stack(lps, dim=1).reshape(12)
+            self.assertTrue(torch.allclose(seq_det.policy.total_log_prob, stacked_lps, atol=1e-4))
 
 
 if __name__ == "__main__":
