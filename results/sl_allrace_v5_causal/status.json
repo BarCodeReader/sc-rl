@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-12-22T19:02:24+0000",
+  "elapsed_sec": 41069.6,
+  "run_id": "sl_allrace_v5_causal",
+  "phase": "phase1-sl",
+  "mode": "all-race",
+  "strategy_tag": "pure-transformer-dual-moe-causal-bc",
+  "status": "completed",
+  "gpu_count": 8,
+  "gpu_mem_peak_gb": 54.69,
+  "step": 30000,
+  "total_steps": 30000,
+  "loss": 6.8128,
+  "steps_per_sec": 0.0,
+  "val_loss": 6.8128
+}

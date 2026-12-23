@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "run_id": "sl_allrace_v5_causal",
+  "phase": "phase1-sl",
+  "mode": "all-race",
+  "strategy_tag": "pure-transformer-dual-moe-causal-bc",
+  "started_at": "2026-12-22T07:37:54+0000",
+  "hostname": "trial-305763269-trialrun-305763269-executor-0",
+  "git_commit": "unknown",
+  "hardware": {
+    "device": "NVIDIA H100 80GB HBM3",
+    "gpu_count": 8,
+    "mem_alloc_gb": 0.26,
+    "mem_reserved_gb": 0.4,
+    "mem_peak_gb": 0.26
+  },
+  "hyperparams": {
+    "arch": "yaml",
+    "batch_size_per_gpu": 16,
+    "batch_size_global": 128,
+    "unroll_length": 64,
+    "max_steps": 30000,
+    "lr": 0.0003,
+    "min_lr": 3e-05,
+    "warmup_steps": 1000,
+    "dropout": 0.1,
+    "weight_decay": 0.05,
+    "router_lr_scale": 0.1,
+    "grad_clip": 1.0,
+    "bf16": true,
+    "compile": true,
+    "world_size": 8,
+    "seed": 42,
+    "val_ratio": 0.1,
+    "eval_interval": 500,
+    "early_stop_patience": 0,
+    "causal_align": true,
+    "zero_is_selected": true,
+    "last_action_dropout": 0.5,
+    "checkpoints_dir": "checkpoints/sl/sl_allrace_v5_causal"
+  },
+  "model_params": {
+    "total": 35495943,
+    "active_per_step": 29745159,
+    "inactive_race_experts": 1769472,
+    "inactive_routed_experts": 3981312
+  },
+  "dataset_summary": {
+    "chunks_rank0": 57186,
+    "data_dir": "/dev/shm/sc_rl_shards",
+    "backend": "pysc2",
+    "num_shards": 1500,
+    "total_episodes": 23988,
+    "total_steps": 33246980,
+    "total_size_mb": 226157.32,
+    "race_totals": {
+      "zerg": 8549,
+      "terran": 9326,
+      "protoss": 6113
+    }
+  },
+  "extra": {}
+}

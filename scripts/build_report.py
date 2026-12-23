@@ -80,8 +80,9 @@ def _load_real_runs() -> list[dict[str, Any]]:
                 "events": events,
             }
         )
-    # Sort real (non-smoke) runs ahead of smoke runs, newest first
-    runs.sort(key=lambda r: (r["is_smoke"], -(len(r["history"]))))
+    # Sort real (non-smoke) runs ahead of smoke runs, newest version (v5 -> v4 -> v3 -> v2) first
+    runs.sort(key=lambda r: r["run_id"], reverse=True)
+    runs.sort(key=lambda r: (r["is_smoke"], -(len(r["history"]) >= 200)))
     return runs
 
 
