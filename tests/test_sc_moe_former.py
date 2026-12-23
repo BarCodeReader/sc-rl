@@ -38,7 +38,7 @@ from envs.sc2_vocab import (
     map_unit_type_to_vocab_id,
 )
 from envs.sc2_worker_pool import SC2WorkerPool, WorkerConfig, _record_action_response
-from algos.sl_train import _compute_xy_soft_nll, _cosine_lr
+from algos.sl_train import _cosine_lr
 from data.shard_dataset import collate_sequence_batch, make_synthetic_episode
 
 
@@ -333,8 +333,8 @@ class TestSCMoEFormer(unittest.TestCase):
         restored = unpack_spatial_v6(sb, su)
         self.assertTrue(np.allclose(sp, restored, atol=1e-5))
 
-    def test_v6_full_stack_rope2d_fineskip_monotonic_and_softxy(self) -> None:
-        """End-to-end test of v6 model: Hybrid 2D RoPE + Fine Skip + Monotonic Pointer + KV parity + Soft XY."""
+    def test_v6_full_stack_rope2d_fineskip_monotonic_and_gating(self) -> None:
+        """End-to-end test of v6 model: Hybrid 2D RoPE + Fine Skip + Monotonic Pointer + KV parity + exact target gating."""
         torch.manual_seed(2026)
         cfg = SCMoEFormerConfig(
             scalar_dim=128,
@@ -366,7 +366,7 @@ class TestSCMoEFormer(unittest.TestCase):
         )
         model = SCMoEFormer(cfg).eval()
 
-        # 1. Compact synthetic episode -> collate_sequence_batch -> forward_sequence with return_xy_logits
+        # 1. Compact synthetic episode -> collate_sequence_batch -> forward_sequence
         ep0 = make_synthetic_episode(cfg, self_race=0, opp_race=1, num_steps=6, seed=1)
         ep1 = make_synthetic_episode(cfg, self_race=2, opp_race=0, num_steps=6, seed=2)
         self.assertIn("spatial_bits", ep0)
@@ -376,27 +376,18 @@ class TestSCMoEFormer(unittest.TestCase):
         self.assertIsNotNone(batch.seq.masks.use_target_unit)
         self.assertIsNotNone(batch.seq.masks.use_target_xy)
 
-        # 2. Training-mode forward + 2D Gaussian soft XY loss + backward grad flow
+        # 2. Training-mode forward + pure exact NLL + exact Module B target gating & gradient flow
         model.train()
-        out_tr = model.forward_sequence(batch.seq, given_actions=batch.actions, return_xy_logits=True)
-        assert out_tr.policy.xy_coarse_logits is not None and out_tr.policy.xy_fine_logits is not None
+        out_tr = model.forward_sequence(batch.seq, given_actions=batch.actions)
         has_cmd = (batch.actions.action_type != 0).reshape(-1)
         use_xy = has_cmd & batch.seq.masks.use_target_xy.reshape(-1)  # type: ignore[union-attr]
-        xy_soft = _compute_xy_soft_nll(
-            out_tr.policy.xy_coarse_logits,
-            out_tr.policy.xy_fine_logits,
-            batch.actions.target_xy_coarse.reshape(-1),
-            batch.actions.target_xy_fine.reshape(-1),
-            use_xy,
-            cfg.coarse_grid_size,
-            cfg.fine_grid_size,
-            fine_sigma=0.8,
-            coarse_sigma=0.35,
-        )
-        # Frames with use_xy == False must have EXACT 0.0 soft XY loss!
+        use_tu = has_cmd & batch.seq.masks.use_target_unit.reshape(-1)  # type: ignore[union-attr]
+        # Frames without real target_xy / target_unit must have EXACT 0.0 head log_prob!
         if (~use_xy).any():
-            self.assertEqual(float(xy_soft[~use_xy].abs().max().item()), 0.0)
-        loss = -out_tr.policy.total_log_prob.mean() + xy_soft.mean() + out_tr.moe_aux_loss
+            self.assertEqual(float(out_tr.policy.head_log_probs["target_xy"][~use_xy].abs().max().item()), 0.0)
+        if (~use_tu).any():
+            self.assertEqual(float(out_tr.policy.head_log_probs["target_unit"][~use_tu].abs().max().item()), 0.0)
+        loss = -out_tr.policy.total_log_prob.mean() + out_tr.moe_aux_loss
         loss.backward()
         self.assertIsNotNone(model.tokenizer.unit_vocab_emb.weight.grad)  # type: ignore[union-attr]
         self.assertIsNotNone(model.action_decoder.xy_fine_pix_proj.weight.grad)

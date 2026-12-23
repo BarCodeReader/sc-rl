@@ -25,7 +25,7 @@
 #                   Spatial Vision 2.0 (128x128 bitplane+u8 compact, 1-bpp terrain unpack,
 #                   footprint/pylon-power/open-geyser, 8x8 Fine Skip), zero-pollution exact target
 #                   gating, collision-free 640-action & 320-unit vocab, D1 canonical monotonic
-#                   selected_units pointer, Hybrid 4-Head 2D RoPE + 2-Head NoPE, 2D Gaussian soft XY.
+#                   selected_units pointer, Hybrid 4-Head 2D RoPE + 2-Head NoPE (pure exact NLL).
 # ==============================================================================
 set -euo pipefail
 
@@ -532,14 +532,14 @@ PY
     _track_launch "sl-v6" "${RUN_ID}" "config=configs/v6.yaml shards=${V6_SHARD_DIR} max_steps=${MAX_STEPS:-30000} resume=${RESOLVED_SL_RESUME:-none}"
     echo "=== [sl-v6] Launching ${NGPUS}xH100 DDP SC-MoE-Former v6 (${RUN_ID} -> ${SL_CKPT_DIR}) ==="
     echo "  Commit   : $(_current_commit) | Launcher ${LAUNCHER_VERSION}"
-    echo "  Features : 128x128 1-bpp + FineSkip + 640-Vocab + Monotonic-Pointer + 4H-2D-RoPE/2H-NoPE + SoftXY"
+    echo "  Features : 128x128 1-bpp + FineSkip + 640-Vocab + Monotonic-Pointer + 4H-2D-RoPE/2H-NoPE (pure NLL)"
     torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
       --config configs/v6.yaml \
       --data-dir "${V6_SHARD_DIR}" \
       --run-id "${RUN_ID}" \
       --checkpoints-dir "${SL_CKPT_DIR}" \
       --mode "${TRAIN_MODE:-all-race}" \
-      --strategy-tag "${STRATEGY_TAG:-v6-spatial128-rope2d-monotonic-softxy}" \
+      --strategy-tag "${STRATEGY_TAG:-v6-spatial128-rope2d-monotonic}" \
       --batch-size "${BATCH_SIZE:-16}" \
       --unroll-length "${UNROLL_LENGTH:-64}" \
       --max-steps "${MAX_STEPS:-30000}" \

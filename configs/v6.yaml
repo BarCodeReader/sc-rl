@@ -74,16 +74,6 @@ training:
   max_policy_lag: 3
   kl_to_sl_coef: 0.05
   upgo_coef: 1.0
-  # Module F: 2D Gaussian soft target_xy + balanced head loss weights (SL training only; Val stays pure NLL)
-  xy_soft_sigma: 0.8
-  xy_coarse_sigma: 0.35
-  head_loss_weights:
-    action_type: 1.5
-    delay: 1.0
-    queued: 1.0
-    selected_units: 0.5
-    target_unit: 1.0
-    target_xy: 1.5
   eval_interval_steps: 1_000_000
   save_sc2_replay: true
 

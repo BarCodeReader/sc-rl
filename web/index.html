@@ -4452,7 +4452,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
             <tr style="background:rgba(56,189,248,0.09)">
               <td><b><code>sl_allrace_v6_spatial128</code></b><br><span class="placeholder-tag" style="background:rgba(56,189,248,0.2);border-color:rgba(56,189,248,0.55);color:#7dd3fc">🚀 全栈就绪 · 待开训</span></td>
               <td>Blizzard 3.16.1 重解<br><b>12,000 盘 · 128×128×16ch</b><br>8×1-bit + 8×u8 位打包<br><code>144 KB/帧</code>（比 v5 省 25%）</td>
-              <td><code>configs/v6.yaml</code><br><b>1-bpp 地形 + 供电圈/占地/气矿</b><br><b>8×8 Fine Skip · 仍 256 Token</b><br><b>640/320 零碰撞词表</b><br><b>D1 单调指针 · 4H 2D-RoPE</b><br><b>真目标门控 · 2D 高斯软标签</b></td>
+              <td><code>configs/v6.yaml</code><br><b>1-bpp 地形 + 供电圈/占地/气矿</b><br><b>8×8 Fine Skip · 仍 256 Token</b><br><b>640/320 零碰撞词表</b><br><b>D1 单调指针 · 4H 2D-RoPE</b><br><b>真目标门控 · 纯精确 NLL</b></td>
               <td>单测 <b>15/15 PASS</b><br>参数量 <b><code>35.57M</code> (+0.07M)</b><br>Encoder Token: <b>520 (0 增负)</b><br>目标：消除 <code>target_unit</code> 过拟合、攻克建造落地率 &amp; 神族折跃门</td>
               <td><b>一次性肃清 v5 全部 7 大根因</b>：① 解锁 1-bpp 地形并修正 Y 轴倒置；② 4× 空间精度 + 局部高频直连；③ 真实 <code>has_target_*</code> 门控清零假标签；④ 消灭技能/单位取模撞桶；⑤ 单调指针消灭 60% Loss 的 <code>K!</code> 排列熵；⑥ 4H 2D-RoPE 提升跨图泛化。</td>
             </tr>
@@ -4521,7 +4521,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
             </table>
           </div>
           <div style="margin-top:12px;font-size:12.5px;color:#cbd5e1;line-height:1.7">
-            <b>核心结论与 v6 升级动因</b>：① 6 局中 5 局打满 7.1 分钟平局截断，证明纯 SL 已掌握开多矿、升星轨、下矿骡与防守；② 全指令接受率 <b>89%–98%</b>，但建造落地率仅 <b>30%–70%</b>（神族 0 折跃门）；③ 对 <code>evals.jsonl</code> 与源码做逐头法医审计后，我们决定先打磨 <b>v6 全栈底座（A+B+C+D1+E+F）</b>再进 Phase 2 RL：
+            <b>核心结论与 v6 升级动因</b>：① 6 局中 5 局打满 7.1 分钟平局截断，证明纯 SL 已掌握开多矿、升星轨、下矿骡与防守；② 全指令接受率 <b>89%–98%</b>，但建造落地率仅 <b>30%–70%</b>（神族 0 折跃门）；③ 对 <code>evals.jsonl</code> 与源码做逐头法医审计后，我们决定先打磨 <b>v6 全栈底座（A+B+C+D1+E）</b>再进 Phase 2 RL：
           </div>
           <div class="dd-split" style="margin-top:14px">
             <div class="dd-callout warn" style="margin-top:0">
@@ -4534,13 +4534,12 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               • <b>⑥ 绝对坐标绑定 + ⑦ 缺显式科技升级标志</b>。
             </div>
             <div class="dd-callout ok" style="margin-top:0">
-              <b>🚀 v6 全栈重构方案（A+B+C+D1+E+F · 零规则补丁纯端到端）</b><br>
+              <b>🚀 v6 全栈重构方案（A+B+C+D1+E · 零规则补丁纯端到端）</b><br>
               • <b>A. 空间视觉 2.0</b>：<code>np.unpackbits</code> 解锁 1-bpp 地形 + 建筑占地/水晶供电圈/空余气矿；升至 <b>128×128 (patch=8, 仍 256 Token)</b> + <b>8×8 Fine 高频 Skip</b>，位打包至 <code>144 KB/帧</code> 反省 25% 内存；<br>
               • <b>B. 零污染门控</b>：新增 <code>has_target_unit/xy</code> 真实 bool，假标签梯度归零；<br>
               • <b>C. 零碰撞词表</b>：<code>envs/sc2_vocab.py</code> 640 动作 + 320 单位嵌入 + 32 语义类 + 16 升级标志；<br>
               • <b>D1. 单调递增指针</b>：语义+空间规范排序 + <code>idx &gt; prev_idx</code> 掩码，<code>K!</code> 熵归 1；<br>
-              • <b>E. Hybrid 4H 2D-RoPE + 2H NoPE</b> + 低频边界坐标（15% Dropout）；<br>
-              • <b>F. 2D 高斯软标签（σ=0.8）+ 头权重平衡</b>（Val 保持纯无权重 NLL）。
+              • <b>E. Hybrid 4H 2D-RoPE + 2H NoPE</b> + 低频边界坐标（15% Dropout）；全头统一保持纯精确 NLL，不用软标签模糊离散建筑落点。
             </div>
           </div>
         </div>

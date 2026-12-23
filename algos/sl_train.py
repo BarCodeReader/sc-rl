@@ -101,18 +101,12 @@ def _collate_cpu(batch: list) -> object:
 class _SLDDPWrapper(torch.nn.Module):
     """Returns a flat dict of tensors so PyTorch DDP find_unused_parameters traverses outputs cleanly."""
 
-    def __init__(self, model: torch.nn.Module, return_xy_logits: bool = False) -> None:
+    def __init__(self, model: torch.nn.Module) -> None:
         super().__init__()
         self.model = model
-        self.return_xy_logits = bool(return_xy_logits)
 
     def forward(self, seq: object, given_actions: object) -> dict[str, torch.Tensor]:
-        out = self.model(
-            seq,
-            given_actions=given_actions,
-            compute_values=False,
-            return_xy_logits=self.return_xy_logits,
-        )
+        out = self.model(seq, given_actions=given_actions, compute_values=False)
         res: dict[str, torch.Tensor] = {
             "total_log_prob": out.policy.total_log_prob,
             "moe_aux_loss": out.moe_aux_loss,
@@ -124,59 +118,8 @@ class _SLDDPWrapper(torch.nn.Module):
         if out.moe_metrics.router_probs is not None:
             res["router_probs"] = out.moe_metrics.router_probs.detach()
         for h_name, h_lp in out.policy.head_log_probs.items():
-            res[f"lp_{h_name}"] = h_lp
-        if self.return_xy_logits and out.policy.xy_coarse_logits is not None and out.policy.xy_fine_logits is not None:
-            res["xy_coarse_logits"] = out.policy.xy_coarse_logits
-            res["xy_fine_logits"] = out.policy.xy_fine_logits
+            res[f"lp_{h_name}"] = h_lp.detach()
         return res
-
-
-def _compute_xy_soft_nll(
-    coarse_logits: torch.Tensor,
-    fine_logits: torch.Tensor,
-    a_coarse: torch.Tensor,
-    a_fine: torch.Tensor,
-    use_xy_mask: torch.Tensor,
-    coarse_grid: int,
-    fine_grid: int,
-    fine_sigma: float,
-    coarse_sigma: float,
-) -> torch.Tensor:
-    """Computes 2D Gaussian soft-label cross-entropy on (target_xy_coarse, target_xy_fine) in FP32."""
-    n = a_coarse.shape[0]
-    dev = coarse_logits.device
-    lp_c = torch.log_softmax(coarse_logits.float(), dim=-1)
-    lp_f = torch.log_softmax(fine_logits.float(), dim=-1)
-
-    if coarse_sigma > 0.0:
-        gy, gx = torch.meshgrid(
-            torch.arange(coarse_grid, device=dev, dtype=torch.float32),
-            torch.arange(coarse_grid, device=dev, dtype=torch.float32),
-            indexing="ij",
-        )
-        cx = (a_coarse % coarse_grid).float().unsqueeze(1)
-        cy = (a_coarse // coarse_grid).float().unsqueeze(1)
-        d2 = (gx.reshape(1, -1) - cx).pow(2) + (gy.reshape(1, -1) - cy).pow(2)
-        tgt_c = torch.softmax(-d2 / (2.0 * coarse_sigma * coarse_sigma), dim=-1)
-        nll_c = -(tgt_c * lp_c).sum(dim=-1)
-    else:
-        nll_c = -lp_c[torch.arange(n, device=dev), a_coarse]
-
-    if fine_sigma > 0.0:
-        fy_g, fx_g = torch.meshgrid(
-            torch.arange(fine_grid, device=dev, dtype=torch.float32),
-            torch.arange(fine_grid, device=dev, dtype=torch.float32),
-            indexing="ij",
-        )
-        fx = (a_fine % fine_grid).float().unsqueeze(1)
-        fy = (a_fine // fine_grid).float().unsqueeze(1)
-        d2_f = (fx_g.reshape(1, -1) - fx).pow(2) + (fy_g.reshape(1, -1) - fy).pow(2)
-        tgt_f = torch.softmax(-d2_f / (2.0 * fine_sigma * fine_sigma), dim=-1)
-        nll_f = -(tgt_f * lp_f).sum(dim=-1)
-    else:
-        nll_f = -lp_f[torch.arange(n, device=dev), a_fine]
-
-    return (nll_c + nll_f) * use_xy_mask.float()
 
 
 def _compute_sl_breakdown(
@@ -416,12 +359,6 @@ def main() -> None:
     parser.add_argument("--causal-align", action="store_true", help="Shift legacy replay shards 1-frame (obs[t]->act[t+1]) to eliminate post-action Sim2Real leakage")
     parser.add_argument("--zero-is-selected", action="store_true", help="Zero out replay-only entities[...,12] (u.is_selected) so SL matches live Raw API 100%")
     parser.add_argument("--last-action-dropout", type=float, default=0.0, help="Randomly drop scalar[:,11] (last_action_type) during train to prevent causal confusion")
-    parser.add_argument("--xy-soft-sigma", type=float, default=None, help="2D Gaussian soft-label sigma (fine cells) on target_xy during SL train (0=hard)")
-    parser.add_argument("--xy-coarse-sigma", type=float, default=None, help="2D Gaussian soft-label sigma (coarse patches) on target_xy during SL train (0=hard)")
-    parser.add_argument("--w-action-type", type=float, default=None, help="SL loss weight for action_type head")
-    parser.add_argument("--w-selected-units", type=float, default=None, help="SL loss weight for selected_units head")
-    parser.add_argument("--w-target-unit", type=float, default=None, help="SL loss weight for target_unit head")
-    parser.add_argument("--w-target-xy", type=float, default=None, help="SL loss weight for target_xy head")
     parser.add_argument("--compile", action="store_true", help="Enable torch.compile on H100")
     parser.add_argument("--resume", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=42)
@@ -448,28 +385,6 @@ def main() -> None:
         cfg = SCMoEFormerConfig.from_yaml(args.config)
     if args.dropout is not None:
         cfg.dropout = float(args.dropout)
-
-    # Load optional Module F training loss settings from YAML config (CLI flags override YAML)
-    yaml_train: dict[str, Any] = {}
-    if args.config.exists():
-        try:
-            import yaml
-            yaml_train = (yaml.safe_load(args.config.read_text(encoding="utf-8")) or {}).get("training", {}) or {}
-        except Exception:
-            yaml_train = {}
-    yaml_hw: dict[str, Any] = yaml_train.get("head_loss_weights") or {}
-    xy_soft_sigma = float(args.xy_soft_sigma if args.xy_soft_sigma is not None else yaml_train.get("xy_soft_sigma", 0.0))
-    xy_coarse_sigma = float(args.xy_coarse_sigma if args.xy_coarse_sigma is not None else yaml_train.get("xy_coarse_sigma", 0.0))
-    head_weights: dict[str, float] = {
-        "action_type": float(args.w_action_type if args.w_action_type is not None else yaml_hw.get("action_type", 1.0)),
-        "delay": float(yaml_hw.get("delay", 1.0)),
-        "queued": float(yaml_hw.get("queued", 1.0)),
-        "selected_units": float(args.w_selected_units if args.w_selected_units is not None else yaml_hw.get("selected_units", 1.0)),
-        "target_unit": float(args.w_target_unit if args.w_target_unit is not None else yaml_hw.get("target_unit", 1.0)),
-        "target_xy": float(args.w_target_xy if args.w_target_xy is not None else yaml_hw.get("target_xy", 1.0)),
-    }
-    use_xy_soft = (xy_soft_sigma > 0.0) or (xy_coarse_sigma > 0.0)
-    use_custom_weights = any(abs(v - 1.0) > 1e-6 for v in head_weights.values())
 
     use_val = args.val_ratio > 0.0
     val_loader: DataLoader | None = None
@@ -530,7 +445,7 @@ def main() -> None:
     if args.compile and hasattr(torch, "compile") and device.type == "cuda":
         model = torch.compile(model)  # type: ignore[assignment]
 
-    sl_module: torch.nn.Module = _SLDDPWrapper(model, return_xy_logits=use_xy_soft)
+    sl_module: torch.nn.Module = _SLDDPWrapper(model)
     if world_size > 1:
         ddp_model: torch.nn.Module = DDP(
             sl_module,
@@ -624,9 +539,6 @@ def main() -> None:
                 "use_v6_spatial": cfg.use_v6_spatial,
                 "use_hybrid_2d_rope": cfg.use_hybrid_2d_rope,
                 "monotonic_selected_units": cfg.monotonic_selected_units,
-                "xy_soft_sigma": xy_soft_sigma,
-                "xy_coarse_sigma": xy_coarse_sigma,
-                "head_loss_weights": head_weights,
                 "checkpoints_dir": str(args.checkpoints_dir),
             },
             model_params=counts,
@@ -681,32 +593,7 @@ def main() -> None:
                 optimizer.zero_grad(set_to_none=True)
                 with torch.amp.autocast(device_type=device.type if device.type in ("cuda", "cpu") else "cpu", dtype=torch.bfloat16, enabled=use_bf16):
                     out = ddp_model(seq, given_actions=act)
-                    if use_xy_soft or use_custom_weights:
-                        if use_xy_soft and "xy_coarse_logits" in out and "xy_fine_logits" in out:
-                            xy_nll = _compute_xy_soft_nll(
-                                out["xy_coarse_logits"],
-                                out["xy_fine_logits"],
-                                act.target_xy_coarse.reshape(-1),
-                                act.target_xy_fine.reshape(-1),
-                                seq.masks.use_target_xy.reshape(-1),
-                                cfg.coarse_grid_size,
-                                cfg.fine_grid_size,
-                                fine_sigma=xy_soft_sigma,
-                                coarse_sigma=xy_coarse_sigma,
-                            )
-                        else:
-                            xy_nll = -out["lp_target_xy"].float()
-                        bc_per_step = (
-                            head_weights["action_type"] * (-out["lp_action_type"].float())
-                            + head_weights["delay"] * (-out["lp_delay"].float())
-                            + head_weights["queued"] * (-out["lp_queued"].float())
-                            + head_weights["selected_units"] * (-out["lp_selected_units"].float())
-                            + head_weights["target_unit"] * (-out["lp_target_unit"].float())
-                            + head_weights["target_xy"] * xy_nll
-                        )
-                        bc_loss = bc_per_step.mean()
-                    else:
-                        bc_loss = -out["total_log_prob"].mean()
+                    bc_loss = -out["total_log_prob"].mean()
                     loss = bc_loss + out["moe_aux_loss"]
 
                 if not torch.isfinite(loss):

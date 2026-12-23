@@ -55,8 +55,6 @@ class PolicyOutput:
     total_log_prob: torch.Tensor  # (N,) FP32
     head_log_probs: dict[str, torch.Tensor]  # each (N,) FP32
     entropy: torch.Tensor  # (N,) FP32
-    xy_coarse_logits: torch.Tensor | None = None  # optional (N, g*g) FP32 for v6 2D Gaussian soft label
-    xy_fine_logits: torch.Tensor | None = None    # optional (N, p*p) FP32 for v6 2D Gaussian soft label
 
 
 def _ensure_given_legal(mask: torch.Tensor | None, given: torch.Tensor | None) -> torch.Tensor | None:
@@ -192,7 +190,6 @@ class AutoregressiveActionDecoder(nn.Module):
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
         raw_spatial_patches: torch.Tensor | None = None,
-        return_xy_logits: bool = False,
     ) -> PolicyOutput:
         """Sample actions or evaluate log_prob/entropy for given_actions (Teacher-Forcing)."""
         n_batch = policy_ctx.shape[0]
@@ -409,8 +406,6 @@ class AutoregressiveActionDecoder(nn.Module):
             total_log_prob=total_log_prob,
             head_log_probs=head_log_probs,
             entropy=total_entropy,
-            xy_coarse_logits=dist_coarse.logits if return_xy_logits else None,
-            xy_fine_logits=dist_fine.logits if return_xy_logits else None,
         )
 
 

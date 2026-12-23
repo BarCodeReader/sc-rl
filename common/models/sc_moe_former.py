@@ -213,7 +213,6 @@ class SCMoEFormer(nn.Module):
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
         compute_values: bool = True,
-        return_xy_logits: bool = False,
     ) -> ModelForwardResult:
         """Standard nn.Module.forward entry point so PyTorch DDP hooks trigger properly."""
         return self.forward_sequence(
@@ -221,7 +220,6 @@ class SCMoEFormer(nn.Module):
             given_actions=given_actions,
             deterministic=deterministic,
             compute_values=compute_values,
-            return_xy_logits=return_xy_logits,
         )
 
     def forward_sequence(
@@ -230,7 +228,6 @@ class SCMoEFormer(nn.Module):
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
         compute_values: bool = True,
-        return_xy_logits: bool = False,
     ) -> ModelForwardResult:
         """100% parallel forward over (B, T, ...) trajectories for SL and RL Learner."""
         b, t_steps = seq.scalar.shape[:2]
@@ -267,7 +264,6 @@ class SCMoEFormer(nn.Module):
             given_actions=actions_flat,
             deterministic=deterministic,
             raw_spatial_patches=raw_sp_patches,
-            return_xy_logits=return_xy_logits,
         )
 
         if compute_values:
