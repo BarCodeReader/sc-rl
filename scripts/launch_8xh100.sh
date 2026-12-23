@@ -202,6 +202,7 @@ Core Workflow Commands:
   tmux <mode> [run_id] [ckpt]     ★ Run prepare-v6 / sl-v6 / sl / rl / watch-record in tmux + log
   prepare-v6                      ★ Re-decode 12k replays into compact v6 128x128 bitplane shards
   sl-v6 [run_id]                  ★ Phase 1 v6: 8xH100 DDP (128x128 + RoPE + FineSkip + Monotonic)
+  auto-v6 [run_id]                ★ Full unattended pipeline: prepare-v6 -> watch-record -> sl-v6
   sl [run_id]                     Phase 1 legacy: 8xH100 DDP Causal SL (configs/base.yaml)
   record [run_id] [ckpt]          One-shot live SC2 4.10 3-race eval -> saves .SC2Replay + 2D JSON
   watch-record [run_id] [ckpt]    Sidecar milestone recorder (cuda:7, every +5k steps -> .SC2Replay + 2D)
@@ -287,7 +288,7 @@ PY
     SUB_RUN_ID="${3:-sl_allrace_v6_spatial128}"
     SUB_EXTRA="${4:-}"
     case "${SUB_MODE}" in
-      sl|sl-v6)     DEFAULT_SESSION="scrl_sl" ;;
+      sl|sl-v6|auto-v6) DEFAULT_SESSION="scrl_sl" ;;
       prepare|prepare-v6) DEFAULT_SESSION="scrl_prep" ;;
       rl)           DEFAULT_SESSION="scrl_rl" ;;
       record|watch-record) DEFAULT_SESSION="scrl_rec" ;;
@@ -473,15 +474,37 @@ PY
       V6_SHARD_DIR="${SC_RL_STORAGE}/shards_v6"
     fi
     V6_BACKUP_DIR="${V6_BACKUP_DIR:-${SC_RL_STORAGE}/shards_backup_316_12k_v6}"
-    MANIFEST_V6="${MANIFEST_PATH:-${SC_RL_STORAGE}/manifest_blizzard-3.16_12k.jsonl}"
-    if [ ! -f "${MANIFEST_V6}" ]; then
-      MANIFEST_V6="${SC_RL_STORAGE}/manifest_blizzard-3.16.jsonl"
+    # Auto-detect the largest real manifest (>=1000 lines, e.g. 12k) under SC_RL_STORAGE unless MANIFEST_PATH is explicit
+    MANIFEST_V6="${MANIFEST_PATH:-}"
+    if [ -z "${MANIFEST_V6}" ]; then
+      MANIFEST_V6="$(python3 - "${SC_RL_STORAGE}" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+best, best_n = "", -1
+for p in sorted(root.glob("manifest*.jsonl")):
+    if "smoke" in p.name or "blind" in p.name:
+        continue
+    try:
+        n = sum(1 for line in p.open(encoding="utf-8") if line.strip())
+    except Exception:
+        continue
+    if n > best_n:
+        best_n, best = n, str(p)
+print(best)
+PY
+)"
     fi
-    _track_launch "prepare-v6" "shards_v6" "manifest=${MANIFEST_V6} out=${V6_SHARD_DIR} workers=${DECODE_WORKERS:-128}"
+    if [ -z "${MANIFEST_V6}" ] || [ ! -f "${MANIFEST_V6}" ]; then
+      echo "Error: No replay manifest found under ${SC_RL_STORAGE}/manifest*.jsonl! Pass MANIFEST_PATH=/path/to/manifest.jsonl." >&2
+      exit 1
+    fi
+    MANIFEST_LINES="$(wc -l < "${MANIFEST_V6}" | tr -d ' ')"
+    _track_launch "prepare-v6" "shards_v6" "manifest=${MANIFEST_V6} (${MANIFEST_LINES} games) out=${V6_SHARD_DIR} workers=${DECODE_WORKERS:-128}"
     echo "=== [prepare-v6] Parallel SC2 Decode (128x128 1-bpp + Power/Footprint/Geyser + Collision-Free Vocab) ==="
-    echo "  Manifest   : ${MANIFEST_V6}"
+    echo "  Manifest   : ${MANIFEST_V6} (${MANIFEST_LINES} replays)"
     echo "  Output Dir : ${V6_SHARD_DIR} (compact bitplane+u8 ~144 KB/frame)"
     echo "  NAS Backup : ${V6_BACKUP_DIR}"
+    df -h /dev/shm 2>/dev/null || true
     python3 -u scripts/prepare_dataset.py \
       --manifest "${MANIFEST_V6}" \
       --out-dir "${V6_SHARD_DIR}" \
@@ -498,6 +521,24 @@ PY
         cp -a "${V6_SHARD_DIR}/." "${V6_BACKUP_DIR}/"
       fi
     fi
+    ;;
+
+  auto-v6)
+    V6_RUN="${2:-sl_allrace_v6_spatial128}"
+    V6_SHARD_DIR="${V6_SHARD_DIR:-/dev/shm/sc_rl_shards_v6}"
+    V6_BACKUP_DIR="${V6_BACKUP_DIR:-${SC_RL_STORAGE}/shards_backup_316_12k_v6}"
+    _track_launch "auto-v6" "${V6_RUN}" "prepare-v6 -> watch-record -> sl-v6"
+    if [ ! -f "${V6_SHARD_DIR}/index.json" ] && [ ! -f "${V6_BACKUP_DIR}/index.json" ]; then
+      echo "=== [auto-v6] Step 1/3: Decoding v6 128x128 compact shards ==="
+      bash "${ROOT_DIR}/scripts/launch_8xh100.sh" prepare-v6 shards_v6
+    else
+      echo "=== [auto-v6] Step 1/3: Reusing existing v6 shards (${V6_SHARD_DIR} / ${V6_BACKUP_DIR}) ==="
+    fi
+    echo "=== [auto-v6] Step 2/3: Starting cuda:7 milestone recorder sidecar (scrl_rec) ==="
+    (tmux kill-session -t scrl_rec 2>/dev/null || true)
+    bash "${ROOT_DIR}/scripts/launch_8xh100.sh" tmux watch-record "${V6_RUN}" "checkpoints/sl/${V6_RUN}/best.pt" || true
+    echo "=== [auto-v6] Step 3/3: Starting 8xH100 DDP SL v6 (${V6_RUN}) ==="
+    bash "${ROOT_DIR}/scripts/launch_8xh100.sh" sl-v6 "${V6_RUN}"
     ;;
 
   sl-v6)
@@ -627,10 +668,18 @@ PY
     ;;
 
   record|watch-record)
-    REC_CKPT="$(_resolve_sl_ckpt "${ARG3}" "${RUN_ID}")"
+    if [ "${MODE}" = "watch-record" ] && [ -n "${ARG3}" ]; then
+      REC_CKPT="${ARG3}"
+    else
+      REC_CKPT="$(_resolve_sl_ckpt "${ARG3}" "${RUN_ID}")"
+    fi
     if [ -z "${REC_CKPT}" ]; then
       echo "Error: No SL checkpoint found for '${RUN_ID}'. Pass explicit path as 3rd arg." >&2
       exit 1
+    fi
+    REC_CFG="${REC_CONFIG:-configs/base.yaml}"
+    if [[ "${RUN_ID}" == *v6* ]] || [[ "${REC_CKPT}" == *v6* ]]; then
+      REC_CFG="${REC_CONFIG:-configs/v6.yaml}"
     fi
     REC_EXTRA=()
     if [ "${MODE}" = "watch-record" ]; then
@@ -648,12 +697,13 @@ PY
     if [ -f "/dev/shm/sc_rl_blind_test_shards/index.json" ] && [ "${MODE}" = "record" ]; then
       REC_EXTRA+=(--parity-shard-dir "/dev/shm/sc_rl_blind_test_shards")
     fi
-    _track_launch "${MODE}" "${RUN_ID}" "ckpt=${REC_CKPT} games=${REC_GAMES:-3} diff=${REC_DIFFICULTY:-2} max_steps=${REC_MAX_STEPS:-1200}"
+    _track_launch "${MODE}" "${RUN_ID}" "cfg=${REC_CFG} ckpt=${REC_CKPT} games=${REC_GAMES:-3} diff=${REC_DIFFICULTY:-2} max_steps=${REC_MAX_STEPS:-1200}"
     echo "=== [${MODE}] Live SC2 4.10 Evaluator & .SC2Replay / 2D Recorder (${RUN_ID}) ==="
+    echo "  Config     : ${REC_CFG}"
     echo "  Checkpoint : ${REC_CKPT}"
     echo "  Replays -> : results/sc2_replays/${RUN_ID}/ & results/replays_2d/"
     python3 -u scripts/eval_sl_live.py \
-      --config configs/base.yaml \
+      --config "${REC_CFG}" \
       --checkpoint "${REC_CKPT}" \
       --run-tag "${RUN_ID}" \
       --sc2-path "${SC2PATH}" \
