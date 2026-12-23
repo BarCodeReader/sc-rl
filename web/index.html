@@ -8792,7 +8792,7 @@ actions:
         if (slSeriesVis.v2_train) plotPts(sV2T, "#a855f7", 1.5, true, false);
         if (slSeriesVis.v3_train) plotPts(sV3T, "rgba(148,163,184,0.48)", 1.5, true, false);
         if (slSeriesVis.v4_train) plotPts(sV4T, "rgba(56,189,248,0.62)", 1.6, false, false);
-        if (slSeriesVis.v5_train) plotPts(sV5T, "rgba(251,146,60,0.72)", 1.8, false, false);
+        if (slSeriesVis.v5_train) plotPts(sV5T, "rgba(251,146,60,0.68)", 1.5, true, false);
         if (slSeriesVis.v3_val) {
           plotPts(sV3V, "#f87171", 2.8, false, true);
           ctx.fillStyle = "#f87171"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
@@ -8846,19 +8846,25 @@ actions:
 
         // Legend top bar
         const leg = [
-          ["#fbbf24", "v5_causal Val (60实测点 · 6.81@20k→6.89@30k)"],
-          ["#fb923c", "v5 Train"],
-          ["#22c55e", "v4 Val"],
-          ["#f87171", "v3 Val"],
-          ["#38bdf8", "v4 Train"],
-          ["#94a3b8", "v3 Train"],
-          ["#a855f7", "v2 Train"]
+          ["#fbbf24", "v5_causal Val (60实测点 · 6.81@20k→6.89@30k)", false],
+          ["#fb923c", "v5 Train (虚线)", true],
+          ["#22c55e", "v4 Val", false],
+          ["#f87171", "v3 Val", false],
+          ["#38bdf8", "v4 Train", false],
+          ["#94a3b8", "v3 Train", true],
+          ["#a855f7", "v2 Train", true]
         ];
         let lx = pad.l;
         ctx.font = "700 11.5px -apple-system, sans-serif";
-        leg.forEach(([col, txt]) => {
-          ctx.fillStyle = col; ctx.fillRect(lx, 14, 12, 8);
-          ctx.fillStyle = "#e2e8f0"; ctx.fillText(txt, lx + 16, 22);
+        leg.forEach(([col, txt, isDash]) => {
+          if (isDash) {
+            ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.setLineDash([4, 3]);
+            ctx.beginPath(); ctx.moveTo(lx, 18); ctx.lineTo(lx + 14, 18); ctx.stroke();
+            ctx.setLineDash([]);
+          } else {
+            ctx.fillStyle = col; ctx.fillRect(lx, 14, 12, 8);
+          }
+          ctx.fillStyle = "#e2e8f0"; ctx.fillText(txt, lx + 17, 22);
           lx += ctx.measureText(txt).width + 28;
         });
       }
