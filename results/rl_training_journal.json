@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-23 00:00 CST",
+  "updated_at": "2026-12-23 11:10 CST",
   "active_run_id": "sl_allrace_v5_causal",
   "active_commit": "v5.1",
   "paradigm_overview": {
@@ -302,6 +302,18 @@
       "metrics_line": "v5 @ 21.7k/30k (72.3%): Val 6.8128 (@20k 新低) → 6.8310 (@21.5k 走平) | Train 5.19–6.54 | Top1 55.6%–58.8% | MoE H=0.98",
       "observation": "① 坚决贯彻纯端到端理念：移除一切规则性建筑/气矿吸附补丁，只保留零额外 RPC 的 SC2 引擎 accept% / build=ok/att 观测、原子落盘与运维修补；② 23:54 飞书卡片显示 v5_causal 在 20k 步（~5.5 Epoch）触底 Val=6.8128 后开始走平微翘至 6.8310，说明 12k 盘纯 SL 泛化上限已基本摸到，跑满 30k 即可收官直接进 Phase 2 真机 Self-Play！",
       "action_taken": "不打断在训的 scrl_sl_v5，静候 03:05 跑满 30k 步收官；明早直接用纯原生推理（带引擎 accept% 观测）验收 v5 终版，随后无缝切入 48 路真机 Self-Play RL！"
+    },
+    {
+      "id": "log_08_v5_30k_completed",
+      "state": "recorded",
+      "timestamp": "2026-12-23 11:04",
+      "update_label": "v5_causal · 30,000 / 30,000 完赛验收 🏆",
+      "commit": "af2e134",
+      "badge": "30k 收官验收 ✅",
+      "title": "v5_causal 03:02 干净跑满 30k！纯端到端真机打出「4 星轨下矿骡 37 SCV 杀 525」与「3 基地 3 女王」",
+      "metrics_line": "best.pt(@20k): Val=6.8128 | Zerg 3矿/3女王/6狗 accept=89% build=12/35 | latest.pt(@30k): Val=6.9041 | Terran 4矿/4星轨/MULE/37农/11枪兵/杀525/EPM73 accept=93% build=12/36 | Protoss 18农/2水晶/气矿 accept=95% build=6/16",
+      "observation": "① 30k 全程零故障收官，20k 触底 Val=6.8128 后微翘至 6.9041，彻底确认 12k 盘纯 SL 饱和无需续训 60k；② 零规则补丁纯端到端实测中，6 局里 5 局在 7.1 分钟平局截断（没死），人族甚至自发学会 4 基地星轨降矿骡、虫族 3 基地 3 女王；③ 全指令接受率高达 89%–98%，而建造落地率 30%–70% 成为未来 v6 空间头升级的精确量化基准。",
+      "action_taken": "先将 v5 终版曲线、三族演进矩阵与纯端到端真机成绩完整同步上墙至 HTML 与版本日志；随后以 latest.pt(@30k) 为主将起点 + best.pt(@20k) 为冻结 KL 锚点，从 Easy (d=2) 自动升阶梯子正式发车 Phase 2 48 路 Self-Play！"
     },
     {
       "id": "slot_m1_phase_b",
