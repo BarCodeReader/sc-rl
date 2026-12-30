@@ -288,9 +288,12 @@ def _evaluate_once(
             t0 = time.perf_counter()
             done = False
             info: dict[str, Any] = {}
+            game_parity_taken = 0
+            parity_quota_per_game = max(16, 72 // max(1, int(args.games)))
             while not done:
-                if args.parity_shard_dir is not None and len(parity_obs) < 64:
+                if args.parity_shard_dir is not None and game_parity_taken < parity_quota_per_game:
                     parity_obs.append(obs)
+                    game_parity_taken += 1
                 sin = collate_observations([obs], device=device)
                 with torch.no_grad(), torch.amp.autocast(
                     device_type=device.type, dtype=torch.bfloat16, enabled=(device.type == "cuda")
@@ -300,6 +303,7 @@ def _evaluate_once(
                         kv_cache=kv,
                         deterministic=args.deterministic,
                         temperature=float(getattr(args, "temperature", 1.0)),
+                        arg_temperature=getattr(args, "arg_temperature", None),
                     )
                 kv = res.kv_cache.detach_() if res.kv_cache is not None else None
                 moe_top2: list[list[float]] = []
@@ -403,7 +407,8 @@ def main() -> None:
     parser.add_argument("--difficulty", type=int, default=2, help="SC2 AI difficulty (1=VeryEasy..7=VeryHard)")
     parser.add_argument("--max-steps", type=int, default=1200, help="Max agent steps per game (~7.1 min @ step_mul=8)")
     parser.add_argument("--deterministic", action="store_true", help="Use argmax instead of stochastic sampling")
-    parser.add_argument("--temperature", type=float, default=1.0, help="Sampling temperature (default 1.0; try 0.8 for SL)")
+    parser.add_argument("--temperature", type=float, default=1.0, help="action_type sampling temperature (keep 1.0 to avoid amplifying NO-OP)")
+    parser.add_argument("--arg-temperature", type=float, default=None, help="Optional separate temperature for argument heads (selected_units/target_unit/target_xy)")
     parser.add_argument(
         "--ablate-no-neutral-attack-hijack",
         action="store_true",

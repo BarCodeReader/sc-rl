@@ -297,33 +297,43 @@ def _query_available_abilities(
     controller: Any, obs_resp: Any, max_own_units: int = 256
 ) -> tuple[Any, dict[int, list[int]]]:
     """Exact & fast SC2 available-abilities query:
-      - Queries EVERY own structure individually (prevents full-queue / naked vs TechLab / Reactor /
-        WarpGate production buildings from masking out sibling Train/Research abilities!).
+      - Collects and queries EVERY own structure individually FIRST (including flying Terran buildings,
+        lowered Supply Depots, uprooted Crawlers, and add-on hosts) so late-game unit counts >256
+        never truncate production buildings, and full-queue/naked buildings never mask out sibling
+        Train/Research abilities!
       - Groups only large homogeneous mobile combat/worker squads by (unit_type, completed).
     """
     from s2clientprotocol import query_pb2 as q_pb
     from envs.sc2_vocab import get_building_half_width_tiles
 
+    # Extra structure unit_type IDs outside footprint map: flying Terran structures (36,43,44,46,134),
+    # lowered SupplyDepot (47), uprooted Spine/Spore Crawlers (139,140).
+    extra_struct_ids = {36, 43, 44, 46, 47, 134, 139, 140}
+
     rep_tags: list[int] = []
     rep_tag_to_group: dict[int, list[int]] = {}
-    mobile_groups: dict[tuple[int, int], list[Any]] = {}
-    cnt = 0
+    mobile_units: list[Any] = []
     for u in obs_resp.observation.raw_data.units:
         if int(u.alliance) != 1:
             continue
-        cnt += 1
-        if cnt > max_own_units:
-            break
         ut = int(u.unit_type)
-        # Query every structure & any unit with an add-on individually (~15-30 tags, <0.2ms!)
-        is_struct = get_building_half_width_tiles(ut) > 0.0 or int(getattr(u, "add_on_tag", 0)) > 0
+        is_struct = (
+            get_building_half_width_tiles(ut) > 0.0
+            or ut in extra_struct_ids
+            or int(getattr(u, "add_on_tag", 0)) > 0
+        )
         if is_struct:
             utag = int(u.tag)
             rep_tags.append(utag)
             rep_tag_to_group[utag] = [utag]
         else:
-            key = (ut, 1 if float(u.build_progress) >= 0.999 else 0)
-            mobile_groups.setdefault(key, []).append(u)
+            mobile_units.append(u)
+
+    mobile_groups: dict[tuple[int, int], list[Any]] = {}
+    rem_budget = max(0, max_own_units - len(rep_tags))
+    for u in mobile_units[:rem_budget]:
+        key = (int(u.unit_type), 1 if float(u.build_progress) >= 0.999 else 0)
+        mobile_groups.setdefault(key, []).append(u)
 
     for ulist in mobile_groups.values():
         # Pick highest-energy unit as representative so energy-gated spells (Inject, Storm, EMP) are detected

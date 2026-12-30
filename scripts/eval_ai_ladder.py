@@ -231,15 +231,17 @@ def evaluate_model_on_ladder(
     device: torch.device,
     save_replay_dir: Path | None,
     temperature: float = 1.0,
+    arg_temperature: float | None = None,
     forbid_neutral_attack_hijack: bool = False,
 ) -> dict[str, Any]:
     model, cfg, meta = _load_model_from_ckpt(ckpt_path, fallback_cfg_path, device)
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
+    eff_arg_t = temperature if arg_temperature is None else arg_temperature
     print(
         f"\n[ai_ladder] === Evaluating '{model_name}' ({ckpt_path}) ===\n"
         f"  step={meta['step']:,} | best_val={meta['best_val_loss']} | spatial={cfg.spatial_size} | "
         f"actions={cfg.num_action_types} | v6_vocab={cfg.use_v6_vocab} | rope2d={cfg.use_hybrid_2d_rope} | "
-        f"temp={temperature} | ablate_no_neut_atk={forbid_neutral_attack_hijack} | "
+        f"temp={temperature} arg_temp={eff_arg_t} | ablate_no_neut_atk={forbid_neutral_attack_hijack} | "
         f"workers={num_workers} | games/tier={games_per_diff} | max_steps={max_steps} (~{max_steps*8/22.4/60:.1f}m)",
         flush=True,
     )
@@ -279,7 +281,13 @@ def evaluate_model_on_ladder(
                     dtype=torch.bfloat16,
                     enabled=use_bf16,
                 ):
-                    res = model.act(step_in, kv_cache=kv_cache, deterministic=deterministic, temperature=temperature)
+                    res = model.act(
+                        step_in,
+                        kv_cache=kv_cache,
+                        deterministic=deterministic,
+                        temperature=temperature,
+                        arg_temperature=arg_temperature,
+                    )
                 kv_cache = res.kv_cache.detach_() if res.kv_cache is not None else None
                 act_dicts = _action_sample_to_dicts(res.policy.actions)
                 mpm_t = res.policy.masked_prob_mass
@@ -359,6 +367,7 @@ def evaluate_model_on_ladder(
         "meta": meta,
         "deterministic": bool(deterministic),
         "temperature": float(temperature),
+        "arg_temperature": float(temperature if arg_temperature is None else arg_temperature),
         "forbid_neutral_attack_hijack": bool(forbid_neutral_attack_hijack),
         "max_steps": max_steps,
         "games_per_diff": games_per_diff,
@@ -426,7 +435,8 @@ def main() -> None:
     parser.add_argument("--sc2-path", type=str, default=str(ROOT / "data" / "sc2" / "StarCraftII"))
     parser.add_argument("--backend", choices=["pysc2", "mock"], default="pysc2")
     parser.add_argument("--deterministic", action="store_true", help="Use argmax instead of stochastic sampling")
-    parser.add_argument("--temperature", type=float, default=1.0, help="Sampling temperature (e.g. 0.8 for SL calibration)")
+    parser.add_argument("--temperature", type=float, default=1.0, help="action_type temperature (keep 1.0 to avoid amplifying NO-OP)")
+    parser.add_argument("--arg-temperature", type=float, default=None, help="Optional separate temperature for argument heads (selected_units/target_unit/target_xy)")
     parser.add_argument(
         "--ablate-no-neutral-attack-hijack",
         action="store_true",
@@ -472,6 +482,7 @@ def main() -> None:
             device=device,
             save_replay_dir=None if args.no_save_replays else args.save_replay_dir,
             temperature=args.temperature,
+            arg_temperature=args.arg_temperature,
             forbid_neutral_attack_hijack=args.ablate_no_neutral_attack_hijack,
         )
         report["models"][name] = res

@@ -21,9 +21,10 @@ env:
   sc2_version: "4.10.0"
   backend: raw_alphastar
   maps:
-    - Simple64
-    - CyberForest
+    - Catalyst
     - Acropolis
+    - CyberForest
+    - KairosJunction
   step_mul: 8
   worker_restart_episodes: 200
 
