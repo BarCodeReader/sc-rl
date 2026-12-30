@@ -4671,10 +4671,11 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               • <b>④ P1 数据管线</b>：<code>raw_extractor.py:563</code> 遇首指令即 <code>break</code> 让高频 <code>Smart</code> 吞掉同帧 <code>Build/Attack</code>；<code>MMR=None</code> 未剔除且神族仅 25.5%；900 GB 节点扩量前须改流式加载器。
             </div>
             <div class="dd-callout ok" style="margin-top:0">
-              <b>🎯 v7 分阶段演进方案（先打牢 SL 过内置 Elite，再进 Phase 2 RL）</b><br>
-              • <b>Step 1（已上线 ✅）</b>：离线并行 <b>Built-in AI 天梯</b>（<code>eval_ai_ladder.py</code>，Easy/Hard/Elite 18 并发 25 分钟满局、按 Worker 配额消除快输偏差）+ <b>4 项纯观测 CT 诊断</b>（<code>ActionResult</code> 拒单码、<code>fallback_units</code>、<code>neutral_attack_hijack</code> 劫持数、<code>masked_prob_mass</code>）+ <code>eval_batches=64</code>；<br>
-              • <b>Step 2（<code>v7a</code> · 零重解数据）</b>：<code>target_unit</code> 加 <code>&lt;NO_UNIT&gt;</code> 端到端根治矿脉劫持；修 <code>sel_summary / n_picked</code> + 融合 <code>sel_hidden</code>；静态「动作→可执行单位」掩码清零 fallback；保守轻量动态 <code>action_type_mask</code> + <code>Fine 10×10</code> 局部卷积；<br>
-              • <b>Step 3（<code>v7b</code> · 流式扩量 &amp; 4.10 对齐）</b>：流式分片加载破 900 GB 上限 + 合并 <code>3.16.1↔4.10</code> 等价技能/混入 4.8–4.10 天梯包 + 拒收 <code>MMR=None</code> + 优先级指令提取 + <code>is_winner</code> 2× 软加权。
+              <b>🎯 v7 分阶段演进方案（100% 纯端到端 · 零手写过滤表 · 量化毕业红线）</b><br>
+              • <b>Step 1（已上线 ✅）</b>：离线并行 <b>Built-in AI 天梯</b>（<code>eval_ai_ladder.py</code>，<code>Easy/Medium/Hard/Elite</code> 18 并发满局、按 Worker 配额消除快输偏差）+ <b>4 项纯观测 CT 诊断</b>（<code>ActionResult</code> 拒单码、<code>fallback_units</code>、<code>neutral_attack_hijack</code> 劫持数、<code>masked_prob_mass</code>）+ <code>eval_batches=64</code>；<br>
+              • <b>Step 2（<code>v7a</code> · 零重解数据 · 零手写规则表）</b>：仅做 3 项纯端到端架构修补——① <code>target_unit</code> 加可学习 <code>&lt;NO_UNIT&gt;</code> 根治矿脉劫持；② 修 <code>sel_summary / n_picked</code> + 融合 <code>sel_hidden</code>；③ <code>Fine 10×10</code> 邻域局部卷积（<b>不手写 Python 科技树/单位过滤表</b>，动态合法掩码校准留给 RL 在 SC2 原生接口下自主学习）；<br>
+              • <b>Step 3（<code>v7b</code> · 流式扩量 &amp; 4.10 对齐）</b>：流式分片加载破 900 GB 上限 + 合并 <code>3.16.1↔4.10</code> 等价技能/混入 4.8–4.10 天梯包 + 拒收 <code>MMR=None</code> + 优先级指令提取 + <code>is_winner</code> 2× 软加权；<br>
+              • <b>Step 4（SL → RL 正式毕业红线）</b>：三族零发呆 <code>cmd_rate≥20%</code>、<code>fallback&lt;5%</code>、建造落地率 <code>≥80%</code>、<b>Built-in <code>Easy ≥ 80%</code> 且 <code>Medium ≥ 50%</code></b>（同台追踪 Hard/Elite），达标即切入 Phase 2 RL！
             </div>
           </div>
         </div>
@@ -4682,11 +4683,11 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         <!-- Standalone Offline Built-in AI Ladder Benchmark (Easy -> Hard -> Elite) -->
         <div id="ai-ladder-benchmark-card" style="margin-top:26px;padding:22px 24px;border-radius:14px;border:1px solid rgba(56,189,248,0.42);background:linear-gradient(135deg,rgba(14,165,233,0.08),rgba(15,23,42,0.88))">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
-            <h4 style="margin:0;font-size:16.5px;color:#7dd3fc">🏆 离线 Built-in AI 阶梯真机胜率榜（Easy → Hard → Elite）</h4>
+            <h4 style="margin:0;font-size:16.5px;color:#7dd3fc">🏆 离线 Built-in AI 阶梯真机胜率榜（Easy → Medium → Hard → Elite）</h4>
             <span id="aiLadderBadge" class="placeholder-tag">ARENA READY · 待同步实测 JSON</span>
           </div>
           <p style="margin:0 0 14px;font-size:13px;color:var(--text-dim);line-height:1.7">
-            进入昂贵的 Phase 2 RL 之前，我们用独立的并行离线评测器 <code>scripts/eval_ai_ladder.py</code>（18 进程并发完整 25 分钟对局、严格 <b>1:1:1 虫/人/神平衡</b>、零规则补丁）正面检验每个 SL 版本对暴雪官方 <b>Easy (d=2) → Hard (d=5) → Elite (d=7)</b> 电脑的真实胜率，同时记录 SC2 引擎的精确拒绝码（<code>ActionResult</code>）与选兵回退率，直接指导 <code>v7</code> 迭代。
+            进入昂贵的 Phase 2 RL 之前，我们用独立的并行离线评测器 <code>scripts/eval_ai_ladder.py</code>（18 进程并发完整 25 分钟对局、严格 <b>1:1:1 虫/人/神平衡</b>、100% 零规则补丁）正面检验每个 SL 版本对暴雪官方 <b>Easy (d=2) → Medium (d=3) → Hard (d=5) → Elite (d=7)</b> 电脑的真实胜率，并以 <b>Easy ≥ 80% &amp; Medium ≥ 50% &amp; 建造 ≥ 80% &amp; fallback &lt; 5%</b> 作为 SL → RL 毕业红线。
           </p>
           <div id="aiLadderContainer"></div>
         </div>
@@ -11629,7 +11630,7 @@ actions:
           container.innerHTML = `
             <div style="padding:16px 18px;border-radius:12px;border:1px dashed rgba(56,189,248,0.35);background:rgba(7,13,26,0.72);font-size:13px;color:#cbd5e1;line-height:1.75">
               <div style="margin-bottom:8px"><b>尚未导入 <code>results/ai_ladder_benchmark.json</code></b> — 在 GPU 节点一键开跑 <code>v5_best</code> vs <code>v6_best</code> 的 Easy / Hard / Elite 并行天梯评测（约 15–20 分钟），完成后重新运行 <code>python3 scripts/build_report.py</code>，此表会自动切换为真实胜率与 SC2 拒绝码诊断榜：</div>
-              <pre style="margin:8px 0 0;padding:10px 12px;border-radius:8px;background:#040812;border:1px solid rgba(148,163,184,0.2);color:#7dd3fc;font-size:12px;overflow-x:auto">ARENA_DIFFS="2,5,7" ARENA_GAMES=18 ARENA_WORKERS=18 bash scripts/launch_8xh100.sh tmux arena</pre>
+              <pre style="margin:8px 0 0;padding:10px 12px;border-radius:8px;background:#040812;border:1px solid rgba(148,163,184,0.2);color:#7dd3fc;font-size:12px;overflow-x:auto">ARENA_DIFFS="2,3,5,7" ARENA_GAMES=18 ARENA_WORKERS=18 bash scripts/launch_8xh100.sh tmux arena</pre>
             </div>
           `;
           return;
@@ -11674,16 +11675,21 @@ actions:
 
           const step = Number((m.meta && m.meta.step) || 0);
           const rowBg = idx === 0 ? "background:rgba(56,189,248,0.10)" : "";
+          const atkHij = tierVals.reduce((s, t) => s + Number(t.neutral_attack_hijack_cnt || 0), 0);
+          const gateOk = Boolean(tiers.d2 && tiers.d3 && tiers.d2.win_rate >= 0.8 && tiers.d3.win_rate >= 0.5 && (bAtt === 0 || (bOk / bAtt) >= 0.8));
+          const gateTag = (tiers.d2 && tiers.d3)
+            ? (gateOk ? `<span class="placeholder-tag real">PASS</span>` : `<span class="placeholder-tag">待达标</span>`)
+            : `<span style="color:#64748b">—</span>`;
           return `
             <tr style="${rowBg}">
               <td><b><code>${name}</code></b><br><span style="font-size:11px;color:#94a3b8">step ${step.toLocaleString()}${raceStr ? " · " + raceStr : ""}</span></td>
-              <td><b style="color:#7dd3fc;font-family:ui-monospace,monospace">${Number(m.estimated_elo || 0).toFixed(0)}</b></td>
+              <td><b style="color:#7dd3fc;font-family:ui-monospace,monospace">${Number(m.estimated_elo || 0).toFixed(0)}</b><br>${gateTag}</td>
               <td>${fmtTier(tiers.d2)}</td>
+              <td>${fmtTier(tiers.d3)}</td>
               <td>${fmtTier(tiers.d5)}</td>
               <td>${fmtTier(tiers.d7)}</td>
-              <td><b>${bPct}</b><br><span style="font-size:11px;color:#94a3b8">${bOk}/${bAtt}</span></td>
-              <td>${aPct}<br><span style="font-size:11px;color:#94a3b8">fb ${fbPct}</span></td>
-              <td style="font-size:11.5px">${topRej}</td>
+              <td><b>${bPct}</b><br><span style="font-size:11px;color:#94a3b8">${bOk}/${bAtt} · fb ${fbPct}</span></td>
+              <td style="font-size:11.5px">${topRej}${atkHij > 0 ? `<br><span style="color:#fca5a5">atk_hijack: ${atkHij}</span>` : ""}</td>
             </tr>
           `;
         }).join("");
@@ -11693,14 +11699,14 @@ actions:
             <table class="dd-table" style="margin:0">
               <thead>
                 <tr>
-                  <th style="width:19%">模型版本 / 三族分项</th>
-                  <th style="width:9%">Est. Elo</th>
-                  <th style="width:12%">Easy (d=2)</th>
-                  <th style="width:12%">Hard (d=5)</th>
-                  <th style="width:13%">Elite (d=7)</th>
-                  <th style="width:11%">建造落地率</th>
-                  <th style="width:10%">指令接受 / 回退</th>
-                  <th style="width:14%">Top 建造拒绝码</th>
+                  <th style="width:18%">模型版本 / 三族分项</th>
+                  <th style="width:9%">Elo / 毕业线</th>
+                  <th style="width:11%">Easy (d=2)</th>
+                  <th style="width:11%">Medium (d=3)</th>
+                  <th style="width:11%">Hard (d=5)</th>
+                  <th style="width:11%">Elite (d=7)</th>
+                  <th style="width:13%">建造 / 回退</th>
+                  <th style="width:16%">Top 拒单码 / 矿脉劫持</th>
                 </tr>
               </thead>
               <tbody>${rowsHtml}</tbody>

@@ -373,12 +373,12 @@ def _print_summary_table(report: dict[str, Any]) -> None:
     models = report.get("models") or {}
     if not models:
         return
-    print("\n" + "=" * 112)
+    print("\n" + "=" * 124)
     print("🏆 sc-rl Offline Built-in AI Ladder Benchmark (Pure End-to-End · Zero Rules)")
-    print("=" * 112)
-    header = f"{'Model':22s} | {'Step':>6s} | {'Est.Elo':>7s} | {'Easy(d2)':>12s} | {'Hard(d5)':>12s} | {'Elite(d7)':>12s} | {'Build%':>7s} | {'Accept%':>7s}"
+    print("=" * 124)
+    header = f"{'Model':20s} | {'Step':>6s} | {'Est.Elo':>7s} | {'Easy(d2)':>12s} | {'Med(d3)':>12s} | {'Hard(d5)':>12s} | {'Elite(d7)':>12s} | {'Build%':>7s} | {'SL->RL':>6s}"
     print(header)
-    print("-" * 112)
+    print("-" * 124)
     for mname, mdata in models.items():
         tiers = mdata.get("tiers") or {}
 
@@ -388,18 +388,25 @@ def _print_summary_table(report: dict[str, Any]) -> None:
                 return "—"
             return f"{t['win_rate']*100:5.1f}%({t['wins']}/{t['games']})"
 
-        # Average build% and accept% across evaluated tiers
+        # Average build% and check SL->RL graduation gate (Easy>=80% & Med>=50% & Build>=80%)
         ba = sum(int(t.get("build_attempts", 0) or 0) for t in tiers.values())
         bo = sum(int(t.get("build_accepted", 0) or 0) for t in tiers.values())
-        b_s = f"{bo/ba*100:5.1f}%" if ba > 0 else "n/a"
-        accs = [float(t["cmd_accept_rate"]) for t in tiers.values() if t.get("cmd_accept_rate") is not None]
-        a_s = f"{float(np.mean(accs))*100:5.1f}%" if accs else "n/a"
+        b_ratio = (bo / ba) if ba > 0 else 0.0
+        b_s = f"{b_ratio*100:5.1f}%" if ba > 0 else "n/a"
+        t2, t3 = tiers.get("d2"), tiers.get("d3")
+        gate_ok = bool(
+            t2 and t3
+            and float(t2.get("win_rate", 0.0)) >= 0.80
+            and float(t3.get("win_rate", 0.0)) >= 0.50
+            and (ba == 0 or b_ratio >= 0.80)
+        )
+        gate_s = "PASS" if gate_ok else ("—" if not (t2 and t3) else "OPEN")
         st = int((mdata.get("meta") or {}).get("step", 0))
         print(
-            f"{mname:22s} | {st:6d} | {mdata.get('estimated_elo', 0):7.1f} | "
-            f"{_fmt_wr('d2'):>12s} | {_fmt_wr('d5'):>12s} | {_fmt_wr('d7'):>12s} | {b_s:>7s} | {a_s:>7s}"
+            f"{mname:20s} | {st:6d} | {mdata.get('estimated_elo', 0):7.1f} | "
+            f"{_fmt_wr('d2'):>12s} | {_fmt_wr('d3'):>12s} | {_fmt_wr('d5'):>12s} | {_fmt_wr('d7'):>12s} | {b_s:>7s} | {gate_s:>6s}"
         )
-    print("=" * 112 + "\n")
+    print("=" * 124 + "\n")
 
 
 def main() -> None:
@@ -411,7 +418,7 @@ def main() -> None:
         help="List of `name=path/to/ckpt.pt` pairs (or bare checkpoint paths)",
     )
     parser.add_argument("--config", type=Path, default=Path("configs/base.yaml"), help="Fallback config if ckpt lacks config")
-    parser.add_argument("--difficulties", type=str, default="2,5,7", help="Comma-separated SC2 difficulties (2=Easy,3=Med,5=Hard,7=Elite)")
+    parser.add_argument("--difficulties", type=str, default="2,3,5,7", help="Comma-separated SC2 difficulties (2=Easy,3=Med,5=Hard,7=Elite)")
     parser.add_argument("--games-per-diff", type=int, default=18, help="Balanced games per difficulty (multiple of 3 -> Z/T/P)")
     parser.add_argument("--num-workers", type=int, default=18, help="Parallel SC2 processes (default 18)")
     parser.add_argument("--max-steps", type=int, default=4200, help="Max steps per game (4200 @ step_mul=8 ~= 25 min full match)")

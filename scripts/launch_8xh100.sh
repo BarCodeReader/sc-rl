@@ -765,16 +765,16 @@ PY
     if [ -n "${ARENA_DEVICE:-}" ]; then
       ARENA_EXTRA+=(--device "${ARENA_DEVICE}")
     fi
-    _track_launch "arena" "ai_ladder" "models=${ARENA_SPEC_LIST[*]} diffs=${ARENA_DIFFS:-2,5,7} games=${ARENA_GAMES:-18} workers=${ARENA_WORKERS:-18} max_steps=${ARENA_MAX_STEPS:-4200}"
-    echo "=== [arena] Offline Parallel Built-in AI Ladder (Easy -> Hard -> Elite) ==="
+    _track_launch "arena" "ai_ladder" "models=${ARENA_SPEC_LIST[*]} diffs=${ARENA_DIFFS:-2,3,5,7} games=${ARENA_GAMES:-18} workers=${ARENA_WORKERS:-18} max_steps=${ARENA_MAX_STEPS:-4200}"
+    echo "=== [arena] Offline Parallel Built-in AI Ladder (Easy -> Medium -> Hard -> Elite) ==="
     echo "  Models       : ${ARENA_SPEC_LIST[*]}"
-    echo "  Difficulties : ${ARENA_DIFFS:-2,5,7} (2=Easy, 3=Medium, 5=Hard, 7=Elite)"
+    echo "  Difficulties : ${ARENA_DIFFS:-2,3,5,7} (2=Easy, 3=Medium, 5=Hard, 7=Elite)"
     echo "  Games / Tier : ${ARENA_GAMES:-18} (strict 1:1:1 Z/T/P) | Workers: ${ARENA_WORKERS:-18}"
     echo "  Max Steps    : ${ARENA_MAX_STEPS:-4200} (~25 min full games)"
     echo "  Output JSON  : ${ARENA_OUT:-results/ai_ladder_benchmark.json}"
     python3 -u scripts/eval_ai_ladder.py \
       --models "${ARENA_SPEC_LIST[@]}" \
-      --difficulties "${ARENA_DIFFS:-2,5,7}" \
+      --difficulties "${ARENA_DIFFS:-2,3,5,7}" \
       --games-per-diff "${ARENA_GAMES:-18}" \
       --num-workers "${ARENA_WORKERS:-18}" \
       --max-steps "${ARENA_MAX_STEPS:-4200}" \

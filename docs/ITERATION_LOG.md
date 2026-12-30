@@ -15,7 +15,7 @@
 | **v5** | Phase 1 · Sim2Real 破冰基线 | 已完成 · 30k 收官（已被 v6 超越） | 现成 12,000 盘 | 20k best.pt：虫族 3基地/3女王/血池/6狗 (accept=89%, build=12/35)，人族 2兵营... | sl_allrace_v5_causal · 严格因果对齐零泄露 SL（Sim2Real 破冰基线 ✅） |
 | **v5.1** | 观测与运维加固 · 已推送 | 已推送 main · 纯端到端无补丁 | 无需重训 · 100% 透传 v5_causal 原生模型决策 | 节点 `sync` 后可零篡改实测模型真实原生 `accept%` 与 `build=ok/att` | 纯端到端零补丁原则 · 真实拒单观测与原子续训加固 |
 | **v6** | Phase 1 · 现役 SL 冠军 🏆 | 已完成 · 48k 收官 (Val 3.9669 ★) | Blizzard 3.16.1 重解 12,000 盘 → 23,990 轨 / 3,324.8 万步 | 16.5k：神族首现水晶供电圈 Gateway（build=9/10=90%，5 水晶 + 1 BG），人族 39 枪兵 ... | sl_allrace_v6_spatial128 · 全栈 A+B+C+D1+E（Val -41.8% · 真机首现神族折跃门 🏆） |
-| **v7** | Phase 1 v7 · 规划与 Step 1 工具已就绪 🎯 | Step 1 评测工具已上线 · 待 CT 体检定稿 v7a | v7a 零重解复用 334 GB v6 分片快验架构修补 → v7b 流式加载器 + 高 MMR | SL 毕业红线（纯端到端零补丁）：三族零发呆 `cmd_rate≥20%` & `fallback<5%`、建造落地率 `... | v7a/v7b · 离线 AI 天梯验收 + 消灭矿脉劫持与跨版本断层（冲刺内置 Elite） |
+| **v7** | Phase 1 v7 · 规划与 Step 1 工具已就绪 🎯 | Step 1 评测工具已上线 · 待 CT 体检定稿 v7a | v7a 零重解复用 334 GB v6 分片快验架构修补 → v7b 流式加载器 + 高 MMR | 正式 SL→RL 毕业红线（100% 纯端到端零补丁）：三族零发呆 `cmd_rate≥20%` & `fallback<... | v7a/v7b · 离线 AI 天梯验收 + 消灭矿脉劫持与跨版本断层（冲刺内置 Elite） |
 
 ---
 
@@ -264,7 +264,7 @@
 
 - **阶段 / 状态**: `Phase 1 v7 · 规划与 Step 1 工具已就绪 🎯` · **Step 1 评测工具已上线 · 待 CT 体检定稿 v7a** · 日期 `2026-12-30 ~` · Commit `a899994+`
 - **数据规模**: v7a 零重解复用 334 GB v6 分片快验架构修补 → v7b 流式加载器 + 高 MMR（≥4200，拒绝 None）+ 三族 1:1:1 + 优先级指令采样 + 4.8–4.10 对齐
-- **核心配置**: `Step 1: eval_ai_ladder.py (Easy/Hard/Elite 18并发 + CT 4项诊断 + eval_batches=64) → v7a: target_unit <NO_UNIT> + sel_summary/n_picked + action→unit 合法掩码 + 10×10 Fine Conv + 保守动态动作掩码 → v7b: 流式 Shard + 4.10 技能对齐 + 赢家加权`
+- **核心配置**: `Step 1: eval_ai_ladder.py (Easy/Med/Hard/Elite 18并发 + CT 4项诊断 + eval_batches=64) → v7a (零手写过滤表纯端到端): target_unit <NO_UNIT> + sel_summary/n_picked + Fine 10×10 卷积 → v7b: 流式 Shard + 4.10 技能对齐 + 优先级采样 + 赢家加权`
 - **一句话总结**: 不急于重资产切入 Phase 2 RL！先用独立离线 Built-in AI 天梯（Easy→Hard→Elite）量化每一代 SL 的真实胜率，再分 v7a（零重解修 P0 架构 Bug）→ v7b（流式数据 + 跨版本对齐）两步把纯 SL 底座打磨到能正面击败高难电脑！
 
 ### 🔴 发现的问题
@@ -273,14 +273,14 @@
 ### 🔧 落地的解法
 - 【Step 1 已上线】新增独立并行离线评测器 `scripts/eval_ai_ladder.py` + `launch_8xh100.sh arena`（Easy d=2 / Hard d=5 / Elite d=7，18 并发 25 分钟满局，按 Worker 配额消除快输局幸存者偏差，严格 1:1:1 三族平衡）。
 - 【Step 1 已上线】补齐 4 项纯观测 CT 诊断指标：`ActionResult` Top 拒单码、`fallback_units_rate`、`neutral_attack_hijack_cnt`（量化矿脉劫持）、`avg_masked_prob_mass`（量化动态 mask 对 NO-OP 的放大），支持 `--temperature`（如 `0.8`）与显式开关 `--ablate-no-neutral-attack-hijack` 做科学对照，同时 `sl_train.py` 默认 `--eval-batches` 扩至 64 消除验证抖动。
-- 【Step 2 · v7a 待 CT 体检后实施（零重解数据）】`target_unit` 加 `<NO_UNIT / USE_POINT>` token 端到端根治矿脉劫持；修复 `sel_summary / n_picked.clamp(min=1)` + 融合 `sel_hidden`；静态「动作→可执行单位」掩码清零 `fallback_units`；保守轻量动态 `action_type_mask` + `Fine Head 10×10` 邻域深度卷积。
+- 【Step 2 · v7a 待 CT 体检后实施（零重解数据 · 100% 零手写过滤表）】仅做纯端到端架构修补：① `target_unit` 加可学习 `<NO_UNIT / USE_POINT>` token 根治矿脉劫持；② 修复 `sel_summary / n_picked.clamp(min=1)` + 融合 GRU 终态 `sel_hidden`；③ `Fine Head` 读 `10×10` 邻域 + 轻量局部深度卷积（坚决不手写 Python 科技树/单位过滤表，把动态合法掩码校准交给 Phase 2 RL 在真实 SC2 引擎原生接口下自主学会）。
 - 【Step 3 · v7b 待 v7a 验证后实施】流式/分片轮换加载器突破 900 GB RAM 上限；合并 `3.16.1↔4.10` 等价技能 ID（如 ChronoBoost `261↔3755`）并考察混入 4.8–4.10 官方包；拒收 `MMR=None`、补齐神族 1/3、多指令按优先级（`Build/Train/Attack > Smart`）提取、保留高分双视角并引入 `is_winner` 2× 软加权/条件化。
 
 ### 📊 训练与实测效果
 - **Train Loss**: Step 1 CT 评测与离线 AI 天梯代码已落地并单测通过
 - **Val Loss**: `eval_batches` 已由 16 提升至 64（65,536 帧/次）
 - **独立盲测**: 新增离线 AI 阶梯评测、1:1:1 无偏配额、拒单码/矿脉劫持/masked_prob_mass 单测全绿
-- **真机 SC2 实测**: SL 毕业红线（纯端到端零补丁）：三族零发呆 `cmd_rate≥20%` & `fallback<5%`、建造落地率 `≥80%`、先过 Easy `≥80%` / Medium `≥50%`，持续冲刺 Hard & Elite (d=7) 真实胜率！
+- **真机 SC2 实测**: 正式 SL→RL 毕业红线（100% 纯端到端零补丁）：三族零发呆 `cmd_rate≥20%` & `fallback<5%`、三族建造落地率 `≥80%`（神族稳定折跃门+二本科技）、对 Built-in `Easy (d=2) ≥ 80%` 且 `Medium (d=3) ≥ 50%`；同台追踪 `Hard (d=5)` 与 `Elite (d=7)` 上限！
 - **吞吐 / MoE 健康度**: 18 并发离线 SC2 4.10 评测约 10–15 分钟/模型 ｜ `保持纯端到端 100% 零规则补丁`
 
 > 💡 **核心沉淀**: 先给 v6 做真机 CT 体检与 Easy/Hard/Elite 胜率标定，用引擎级数据（拒单码 + 劫持率 + masked_prob_mass）而非拍脑袋驱动 v7a/v7b，把纯 SL 打牢再进 Phase 2 RL！
