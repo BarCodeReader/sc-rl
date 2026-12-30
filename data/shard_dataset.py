@@ -680,42 +680,46 @@ class StreamingShardDataset(IterableDataset):
         if not my_shards:
             my_shards = list(self.shards)
         rng = np.random.default_rng(self.seed + self.rank * 997 + wid * 31 + int(time.time() * 10) % 10007)
-        order = list(range(len(my_shards)))
-        if self.split == "train":
-            rng.shuffle(order)
-
         t_len = self.unroll_length
-        for b_start in range(0, len(order), self.buffer_shards):
-            batch_ids = order[b_start : b_start + self.buffer_shards]
-            chunks: list[dict[str, np.ndarray]] = []
-            for s_idx in batch_ids:
-                meta = my_shards[s_idx]
-                eps = read_shard(self.shard_dir / meta["file"], meta["codec"])
-                for ep_i, ep in enumerate(eps):
-                    if self._val_mod > 0:
-                        is_val = ((s_idx * 31 + ep_i) % self._val_mod) == 0
-                        if (self.split == "val") != is_val:
-                            continue
-                    if self._need_causal_shift or self.zero_is_selected:
-                        ep = align_episode_causal(
-                            ep, shift_action=self._need_causal_shift, zero_is_selected=self.zero_is_selected
-                        )
-                    n_steps = int(ep["scalar"].shape[0])
-                    n_chunks = max(1, math.ceil(n_steps / t_len))
-                    for c in range(n_chunks):
-                        st = min(c * t_len, max(0, n_steps - t_len))
-                        chunks.append({k: np.ascontiguousarray(self._slice_pad(v, st, t_len)) for k, v in ep.items()})
-                del eps
-            if self.split == "train" and len(chunks) > 1:
-                perm = rng.permutation(len(chunks))
-                chunks = [chunks[int(i)] for i in perm]
-            for ch in chunks:
-                if self.split == "train" and self.last_action_dropout > 0.0 and "scalar" in ch:
-                    sc = ch["scalar"].copy()
-                    drop = rng.random(sc.shape[0]) < self.last_action_dropout
-                    sc[drop, 11] = 0.0
-                    ch["scalar"] = sc
-                yield ch
+        # Infinite reshuffling epoch loop for train prevents DDP rank desync when ranks hold uneven frame counts!
+        while True:
+            order = list(range(len(my_shards)))
+            if self.split == "train":
+                rng.shuffle(order)
+
+            for b_start in range(0, len(order), self.buffer_shards):
+                batch_ids = order[b_start : b_start + self.buffer_shards]
+                chunks: list[dict[str, np.ndarray]] = []
+                for s_idx in batch_ids:
+                    meta = my_shards[s_idx]
+                    eps = read_shard(self.shard_dir / meta["file"], meta["codec"])
+                    for ep_i, ep in enumerate(eps):
+                        if self._val_mod > 0:
+                            is_val = ((s_idx * 31 + ep_i) % self._val_mod) == 0
+                            if (self.split == "val") != is_val:
+                                continue
+                        if self._need_causal_shift or self.zero_is_selected:
+                            ep = align_episode_causal(
+                                ep, shift_action=self._need_causal_shift, zero_is_selected=self.zero_is_selected
+                            )
+                        n_steps = int(ep["scalar"].shape[0])
+                        n_chunks = max(1, math.ceil(n_steps / t_len))
+                        for c in range(n_chunks):
+                            st = min(c * t_len, max(0, n_steps - t_len))
+                            chunks.append({k: np.ascontiguousarray(self._slice_pad(v, st, t_len)) for k, v in ep.items()})
+                    del eps
+                if self.split == "train" and len(chunks) > 1:
+                    perm = rng.permutation(len(chunks))
+                    chunks = [chunks[int(i)] for i in perm]
+                for ch in chunks:
+                    if self.split == "train" and self.last_action_dropout > 0.0 and "scalar" in ch:
+                        sc = ch["scalar"].copy()
+                        drop = rng.random(sc.shape[0]) < self.last_action_dropout
+                        sc[drop, 11] = 0.0
+                        ch["scalar"] = sc
+                    yield ch
+            if self.split != "train":
+                break
 
 
 def collate_sequence_batch(

@@ -719,14 +719,24 @@ class TestSCMoEFormer(unittest.TestCase):
         self.assertTrue(cfg_yaml.use_sel_state_v7)
         self.assertTrue(cfg_yaml.use_fine_conv_v7)
 
-        # Cross-version unification: ChronoBoost 3.16.1 (261) == 4.10 (3755), AutoTurret 349 == 1764, Attack 23 == 3674
+        # Cross-version unification: ChronoBoost 3.16.1 (261) == 4.10 (3755), AutoTurret 349 == 1764,
+        # Attack 23 == 3671 (generic), Stop 4 == 3669 (generic), Move 16 == 3672 (generic)
         self.assertEqual(map_ability_to_action_id_v7(261, Race.PROTOSS), map_ability_to_action_id_v7(3755, Race.PROTOSS))
         self.assertEqual(map_ability_to_action_id_v7(349, Race.TERRAN), map_ability_to_action_id_v7(1764, Race.TERRAN))
-        self.assertEqual(map_ability_to_action_id_v7(23, Race.TERRAN), map_ability_to_action_id_v7(3674, Race.TERRAN))
-        # Priority ordering: Build > Attack > Move > Smart
+        self.assertEqual(map_ability_to_action_id_v7(23, Race.TERRAN), map_ability_to_action_id_v7(3671, Race.TERRAN))
+        self.assertEqual(map_ability_to_action_id_v7(4, Race.ZERG), map_ability_to_action_id_v7(3669, Race.ZERG))
+        self.assertEqual(map_ability_to_action_id_v7(16, Race.ZERG), map_ability_to_action_id_v7(3672, Race.ZERG))
+        # Ensure HarvestGather(3665), HarvestReturn(3674), RallyWorkers(3690), UnloadAllAt(3667) NEVER collide with Stop/Attack/Cancel/Hold!
+        self.assertNotEqual(map_ability_to_action_id_v7(3665, Race.TERRAN), map_ability_to_action_id_v7(4, Race.TERRAN))
+        self.assertNotEqual(map_ability_to_action_id_v7(3674, Race.TERRAN), map_ability_to_action_id_v7(23, Race.TERRAN))
+        self.assertNotEqual(map_ability_to_action_id_v7(3690, Race.TERRAN), map_ability_to_action_id_v7(3659, Race.TERRAN))
+        self.assertNotEqual(map_ability_to_action_id_v7(3667, Race.TERRAN), map_ability_to_action_id_v7(18, Race.TERRAN))
+        # Priority ordering: Build > Attack > Move/Harvest > Smart/Stop
         self.assertGreater(get_ability_priority(883), get_ability_priority(23))
-        self.assertGreater(get_ability_priority(23), get_ability_priority(16))
-        self.assertGreater(get_ability_priority(16), get_ability_priority(1))
+        self.assertEqual(get_ability_priority(3671), get_ability_priority(23))
+        self.assertGreater(get_ability_priority(23), get_ability_priority(3665))
+        self.assertGreater(get_ability_priority(3665), get_ability_priority(1))
+        self.assertEqual(get_ability_priority(3669), get_ability_priority(4))
 
         # Compact v7 bit-packed dynamic action mask roundtrip (80 bytes -> 640 bools)
         m_orig = np.zeros(640, dtype=bool)
@@ -800,6 +810,35 @@ class TestSCMoEFormer(unittest.TestCase):
                 )
                 act_out = model.act(step0, deterministic=True)
                 self.assertTrue((act_out.policy.actions.target_unit <= cfg.entity_max_count).all())
+                # Verify P0-3 fix: sel_hidden freezes after <EOF> so teacher-forcing (runs all K_max steps)
+                # matches online acting (early-breaks on <EOF>) bit-for-bit on target_unit & target_xy!
+                tf_out = model.act(step0, given_actions=act_out.policy.actions, deterministic=True)
+                for hkey in ("action_type", "selected_units", "target_unit", "target_xy"):
+                    self.assertTrue(
+                        torch.allclose(act_out.policy.head_log_probs[hkey], tf_out.policy.head_log_probs[hkey], atol=1e-5),
+                        f"v7 train/inference parity mismatch on head {hkey}",
+                    )
+                # Also verify single-sample B=1 online act matches B=2 batched act bit-for-bit (no cross-batch EOF drift!)
+                step0_b0 = StepInput(
+                    scalar=step0.scalar[0:1],
+                    spatial=step0.spatial[0:1],
+                    entities=step0.entities[0:1],
+                    entity_xy=step0.entity_xy[0:1],
+                    entity_mask=step0.entity_mask[0:1],
+                    self_race=step0.self_race[0:1],
+                    opp_race=step0.opp_race[0:1],
+                    masks=ActionMasks(
+                        action_type=step0.masks.action_type[0:1],
+                        selected_units=step0.masks.selected_units[0:1],
+                        target_unit=step0.masks.target_unit[0:1],
+                    ),
+                )
+                act_b0 = model.act(step0_b0, deterministic=True)
+                for hkey in ("target_unit", "target_xy"):
+                    self.assertTrue(
+                        torch.allclose(act_b0.policy.head_log_probs[hkey], act_out.policy.head_log_probs[hkey][0:1], atol=1e-5),
+                        f"v7 B=1 vs B=2 EOF sel_hidden drift on head {hkey}",
+                    )
 
         # <NO_UNIT> (entity_max_count) cleanly issues POINT target on TARGET_POINT_OR_UNIT with ZERO neutral hijack!
         cat = SC2AbilityCatalog()

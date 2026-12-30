@@ -188,6 +188,7 @@ def build_manifest_from_dir(
     max_replays: int | None = None,
     shuffle_seed: int | None = None,
     allow_unknown_mmr: bool = False,
+    balance_races: bool = False,
 ) -> dict[str, Any]:
     replays = sorted(replay_dir.rglob("*.SC2Replay"))
     if shuffle_seed is not None and len(replays) > 1:
@@ -202,15 +203,12 @@ def build_manifest_from_dir(
     else:
         infos = [_inspect_replay_header(rp) for rp in replays]
 
-    kept: list[dict[str, Any]] = []
+    eligible: list[dict[str, Any]] = []
     skipped_mmr = 0
     skipped_unknown_mmr = 0
     skipped_short = 0
-    version_counts: dict[str, int] = collections.Counter()
 
     for info in infos:
-        if max_replays is not None and len(kept) >= max_replays:
-            break
         if min_mmr > 0:
             if info["mmr"] is None:
                 if not allow_unknown_mmr:
@@ -225,10 +223,43 @@ def build_manifest_from_dir(
         if info["size_bytes"] < 15_000:
             skipped_short += 1
             continue
-        kept.append(info)
+        eligible.append(info)
+
+    if balance_races and max_replays is not None and len(eligible) > max_replays:
+        # Greedily balance Zerg/Terran/Protoss perspective counts toward 1:1:1!
+        target_per_race = int((max_replays * 2) / 3.0) + 1
+        r_counts: dict[str, int] = {"Zerg": 0, "Terran": 0, "Protoss": 0}
+        kept: list[dict[str, Any]] = []
+        overflow: list[dict[str, Any]] = []
+        # Pass 1: prioritize Protoss-containing games (historically rarest) & games below race quota
+        for info in eligible:
+            if len(kept) >= max_replays:
+                break
+            rs = info.get("races") or []
+            if len(rs) == 2 and all(r in r_counts for r in rs):
+                if all(r_counts[r] < target_per_race for r in rs):
+                    kept.append(info)
+                    for r in rs:
+                        r_counts[r] += 1
+                else:
+                    overflow.append(info)
+            else:
+                overflow.append(info)
+        for info in overflow:
+            if len(kept) >= max_replays:
+                break
+            kept.append(info)
+    else:
+        kept = eligible[:max_replays] if max_replays is not None else eligible
+
+    version_counts: dict[str, int] = collections.Counter()
+    race_perspectives: dict[str, int] = collections.Counter()
+    for info in kept:
         if info.get("game_version") or info.get("base_build"):
             key = f"{info.get('game_version') or '?'}(Base{info.get('base_build') or '?'})"
             version_counts[key] += 1
+        for r in info.get("races") or []:
+            race_perspectives[r] += 1
 
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     with manifest_path.open("w", encoding="utf-8") as f:
@@ -237,10 +268,12 @@ def build_manifest_from_dir(
 
     stats = {
         "total_scanned": len(replays),
+        "eligible": len(eligible),
         "kept": len(kept),
         "skipped_mmr": skipped_mmr,
         "skipped_unknown_mmr": skipped_unknown_mmr,
         "skipped_short": skipped_short,
+        "race_perspectives": dict(race_perspectives),
         "top_versions": dict(version_counts.most_common(10)),
         "manifest_path": str(manifest_path),
     }
@@ -296,6 +329,7 @@ def main() -> None:
     parser.add_argument("--local-dir", type=Path, default=None, help="Existing directory of .SC2Replay files")
     parser.add_argument("--min-mmr", type=int, default=4200)
     parser.add_argument("--allow-unknown-mmr", action="store_true", help="Keep replays with missing MMR metadata (default: reject when min-mmr > 0)")
+    parser.add_argument("--balance-races", action="store_true", help="Greedily balance Zerg/Terran/Protoss perspectives toward 1:1:1 when --max-replays caps eligible pool")
     parser.add_argument("--min-duration-sec", type=int, default=180)
     parser.add_argument("--max-replays", type=int, default=None, help="Cap kept replays (0 or omit = all)")
     parser.add_argument("--shuffle-seed", type=int, default=42, help="Shuffle replay scan order before --max-replays cap")
@@ -365,6 +399,7 @@ def main() -> None:
         max_replays=max_replays,
         shuffle_seed=args.shuffle_seed if max_replays is not None else None,
         allow_unknown_mmr=bool(args.allow_unknown_mmr),
+        balance_races=bool(args.balance_races),
     )
     if stats["kept"] == 0:
         print(

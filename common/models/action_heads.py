@@ -343,7 +343,10 @@ class AutoregressiveActionDecoder(nn.Module):
             valid_pick = active & ~is_eof
             sel_summary = sel_summary + picked_emb * valid_pick.unsqueeze(-1).to(picked_emb.dtype)
             n_picked = n_picked + valid_pick.float().unsqueeze(-1)
-            sel_hidden = self.sel_step_update(picked_emb.float(), sel_hidden)
+            next_sel_hidden = self.sel_step_update(picked_emb.float(), sel_hidden)
+            # Freeze sel_hidden once an item has emitted <EOF> so teacher-forcing (runs all K_max steps)
+            # and online acting (early-breaks when all batch items finish) match bit-for-bit!
+            sel_hidden = torch.where(active.unsqueeze(-1), next_sel_hidden, sel_hidden)
 
             # Prevent selecting the same unit twice; in v6 monotonic mode also enforce strictly ascending order
             # (idx > picked) to eliminate K! permutation entropy over unordered unit sets!

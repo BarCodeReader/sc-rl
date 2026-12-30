@@ -91,6 +91,7 @@ SYNC_FILES=(
   "algos/rl_losses.py"
   "algos/rl_league_train.py"
   "scripts/launch_8xh100.sh"
+  "scripts/download_replays.py"
   "scripts/prepare_all_data.sh"
   "scripts/prepare_dataset.py"
   "scripts/eval_sl_live.py"
@@ -384,115 +385,7 @@ PY
     TARGET="${2:-all}"
     echo "=== [stop] Stopping sc-rl target='${TARGET}' ==="
     case "${TARGET}" in
-      prepare-v7)
-    V7_SHARD_DIR="${V7_SHARD_DIR:-${SC_RL_STORAGE}/shards_v7_dynmask}"
-    V7_BACKUP_DIR="${V7_BACKUP_DIR:-${SC_RL_STORAGE}/shards_backup_v7_dynmask}"
-    MANIFEST_V7="${MANIFEST_PATH:-}"
-    if [ -z "${MANIFEST_V7}" ]; then
-      MANIFEST_V7="$(python3 - "${SC_RL_STORAGE}" <<'PY'
-import pathlib, sys
-root = pathlib.Path(sys.argv[1])
-best, best_n = "", -1
-for p in sorted(root.glob("manifest*.jsonl")):
-    if "smoke" in p.name or "blind" in p.name:
-        continue
-    try:
-        n = sum(1 for line in p.open(encoding="utf-8") if line.strip())
-    except Exception:
-        continue
-    if n > best_n:
-        best_n, best = n, str(p)
-print(best)
-PY
-)"
-    fi
-    if [ -z "${MANIFEST_V7}" ] || [ ! -f "${MANIFEST_V7}" ]; then
-      echo "Error: No replay manifest found under ${SC_RL_STORAGE}/manifest*.jsonl! Pass MANIFEST_PATH=/path/to/manifest.jsonl." >&2
-      exit 1
-    fi
-    MANIFEST_LINES="$(wc -l < "${MANIFEST_V7}" | tr -d ' ')"
-    _track_launch "prepare-v7" "shards_v7" "manifest=${MANIFEST_V7} (${MANIFEST_LINES} games) out=${V7_SHARD_DIR} workers=${DECODE_WORKERS:-96} query_abilities=1"
-    echo "=== [prepare-v7] Parallel SC2 Decode (Aspect-Cropped 128² + Auto-Polarity Pathable + Native RequestQuery Mask + Priority Cmd) ==="
-    echo "  Manifest   : ${MANIFEST_V7} (${MANIFEST_LINES} replays)"
-    echo "  Output Dir : ${V7_SHARD_DIR}"
-    python3 -u scripts/prepare_dataset.py \
-      --manifest "${MANIFEST_V7}" \
-      --out-dir "${V7_SHARD_DIR}" \
-      --config configs/v7.yaml \
-      --backend pysc2 \
-      --query-abilities \
-      --num-workers "${DECODE_WORKERS:-96}" \
-      --episodes-per-shard "${EPISODES_PER_SHARD:-16}"
-    if [ "${BACKUP_V7_SHARDS:-0}" = "1" ] && [ -f "${V7_SHARD_DIR}/index.json" ] && [ "${V7_SHARD_DIR}" != "${V7_BACKUP_DIR}" ]; then
-      mkdir -p "${V7_BACKUP_DIR}"
-      rsync -a --info=progress2 "${V7_SHARD_DIR}/" "${V7_BACKUP_DIR}/" 2>/dev/null || cp -a "${V7_SHARD_DIR}/." "${V7_BACKUP_DIR}/"
-    fi
-    ;;
-
-  sl-v7)
-    V7_SHARD_DIR="${V7_SHARD_DIR:-${SC_RL_STORAGE}/shards_v7_dynmask}"
-    if [ ! -f "${V7_SHARD_DIR}/index.json" ]; then
-      echo "Error: v7 shards not found at ${V7_SHARD_DIR}/index.json! Run: bash scripts/launch_8xh100.sh tmux prepare-v7" >&2
-      exit 1
-    fi
-    SL_CKPT_DIR="${SL_CKPT_DIR:-checkpoints/sl/${RUN_ID}}"
-    SL_EXTRA=()
-    RESOLVED_SL_RESUME="${SL_RESUME:-}"
-    if [ "${RESOLVED_SL_RESUME}" = "auto" ] || [ "${RESOLVED_SL_RESUME}" = "1" ]; then
-      if [ -f "${SL_CKPT_DIR}/latest.pt" ]; then
-        RESOLVED_SL_RESUME="${SL_CKPT_DIR}/latest.pt"
-      elif [ -f "${SL_CKPT_DIR}/best.pt" ]; then
-        RESOLVED_SL_RESUME="${SL_CKPT_DIR}/best.pt"
-      else
-        echo "Error: SL_RESUME=${SL_RESUME} requested, but no checkpoint in ${SL_CKPT_DIR}!" >&2
-        exit 1
-      fi
-    fi
-    if [ -n "${RESOLVED_SL_RESUME}" ]; then
-      [ -f "${RESOLVED_SL_RESUME}" ] || { echo "Error: SL_RESUME missing: ${RESOLVED_SL_RESUME}" >&2; exit 1; }
-      SL_EXTRA+=(--resume "${RESOLVED_SL_RESUME}")
-    fi
-    if [ "${STREAMING_SHARDS:-0}" = "1" ]; then
-      SL_EXTRA+=(--streaming-shards)
-    fi
-    if [ -n "${WINNER_WEIGHT:-}" ]; then
-      SL_EXTRA+=(--winner-weight "${WINNER_WEIGHT}")
-    fi
-    _track_launch "sl-v7" "${RUN_ID}" "config=configs/v7.yaml shards=${V7_SHARD_DIR} max_steps=${MAX_STEPS:-48000} resume=${RESOLVED_SL_RESUME:-none}"
-    echo "=== [sl-v7] Launching ${NGPUS}xGPU DDP SC-MoE-Former v7 (${RUN_ID} -> ${SL_CKPT_DIR}) ==="
-    echo "  Commit   : $(_current_commit) | Launcher ${LAUNCHER_VERSION}"
-    echo "  Features : Aspect-Crop 128² + Auto-Polarity + Native DynMask + <NO_UNIT> + SelState + 10x10 FineConv + v7-Vocab"
-    torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
-      --config configs/v7.yaml \
-      --data-dir "${V7_SHARD_DIR}" \
-      --run-id "${RUN_ID}" \
-      --checkpoints-dir "${SL_CKPT_DIR}" \
-      --mode "${TRAIN_MODE:-all-race}" \
-      --strategy-tag "${STRATEGY_TAG:-v7-sim2real-dynmask-nounit-fineconv}" \
-      --batch-size "${BATCH_SIZE:-16}" \
-      --unroll-length "${UNROLL_LENGTH:-64}" \
-      --max-steps "${MAX_STEPS:-48000}" \
-      --lr "${LR:-2.1e-4}" \
-      --min-lr "${MIN_LR:-2.1e-5}" \
-      --warmup-steps "${WARMUP_STEPS:-1200}" \
-      --dropout "${DROPOUT:-0.1}" \
-      --weight-decay "${WEIGHT_DECAY:-0.05}" \
-      --last-action-dropout "${LAST_ACTION_DROPOUT:-0.5}" \
-      --num-workers "${DATALOADER_WORKERS:-2}" \
-      --val-ratio "${VAL_RATIO:-0.1}" \
-      --eval-interval "${EVAL_INTERVAL:-500}" \
-      --eval-batches "${EVAL_BATCHES:-64}" \
-      --early-stop-patience "${EARLY_STOP_PATIENCE:-0}" \
-      --log-interval 50 \
-      --save-interval 1000 \
-      --lark-interval-sec 300 \
-      --compile \
-      --causal-align \
-      --zero-is-selected \
-      "${SL_EXTRA[@]}"
-    ;;
-
-  sl)
+      sl|sl-v6|sl-v7)
         pkill -f "algos/sl_train.py" 2>/dev/null || true
         ;;
       rl)

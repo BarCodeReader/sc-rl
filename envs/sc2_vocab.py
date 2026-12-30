@@ -822,35 +822,36 @@ def map_ability_to_action_id_v6(ability_id: int, self_race: Race) -> int:
     return ov_start + (aid % ov_span)
 
 
-# v7 Cross-Version Ability Unification (SC2 3.16.1 <-> 4.8-4.10 equivalent ability IDs)
-# Maps version-specific duplicate ability IDs onto one canonical ID so 3.16.1 replays transfer 100% to 4.10 live!
+# v7 Cross-Version Ability Unification (verified strictly against _SHARED/_PROTOSS/_TERRAN tables above!)
+# Maps version-specific duplicate ability IDs onto one canonical ID so 3.16.1 replays transfer 100% to 4.10 live.
 ABILITY_CROSS_VERSION_ALIASES: dict[int, int] = {
-    # Protoss: ChronoBoost (3.16.1=261 <-> 4.0+ EnergyCost=3755), MassRecall (MothershipCore=136 <-> Nexus=3751)
+    # Protoss: ChronoBoost (4.0+ EnergyCost=3755 -> 3.16.1=261), MassRecall (MothershipCore=136 -> Nexus=3751)
     3755: 261,
     136: 3751,
-    # Terran: Raven AutoTurret (3.16.1=349 <-> 4.0+=1764)
+    # Terran: Raven AutoTurret (3.16.1=349 -> 4.0+=1764)
     349: 1764,
-    # Shared generic remaps across SC2 builds (Attack/Move/Stop/Patrol/Hold/Harvest/Cancel)
-    3674: 23,    # Attack_Attack -> Attack
-    3794: 16,    # Move_Move -> Move
-    3675: 16,    # Move_Move (alt) -> Move
-    3665: 4,     # Stop_Stop -> Stop
-    3667: 18,    # HoldPosition_Hold -> HoldPosition
-    3669: 17,    # Patrol_Patrol -> Patrol
-    3670: 295,   # Harvest_Gather -> Harvest_Gather_SCV/generic
-    3671: 298,   # Harvest_Return -> Harvest_Return
-    3690: 3659,  # Cancel_Last -> Cancel
+    # Shared official generic remaps (exact IDs from s2clientprotocol / _SHARED_ABILITIES L355-388):
+    3669: 4,     # Stop (generic) -> Stop
+    3670: 18,    # HoldPosition (generic) -> HoldPosition
+    3671: 23,    # Attack (generic) -> Attack
+    3672: 16,    # Move (generic) -> Move
+    3675: 17,    # Patrol (generic) -> Patrol
 }
 
 _LOW_PRIORITY_ABILITIES: frozenset[int] = frozenset({
-    0, 1, 4, 3665,  # NO-OP, Smart, Stop
+    0, 1, 4, 3669,  # NO-OP, Smart, Stop
 })
 _MED_PRIORITY_ABILITIES: frozenset[int] = frozenset({
-    16, 17, 18, 295, 298, 299, 1183, 3667, 3669, 3670, 3671, 3675, 3794,  # Move/Patrol/Hold/Harvest
-    3673, 3680, 3682, 3684, 3686, 3690, 3659,  # Rally / Cancel
+    # Move / Patrol / HoldPosition
+    16, 17, 18, 3670, 3672, 3675,
+    # HarvestGather / HarvestReturn (SCV / Probe / Drone / generic)
+    295, 296, 298, 299, 1183, 1184, 3665, 3674,
+    # Rally & Cancel / Halt
+    195, 203, 207, 211, 212, 3673, 3690,
+    3659, 3660, 3661, 3662, 3663, 3683, 3684, 3685, 3686,
 })
 _ATTACK_PRIORITY_ABILITIES: frozenset[int] = frozenset({
-    23, 3674, 24,  # Attack / Attack_Attack / Scan_Move
+    19, 23, 3671,  # ScanMove, Attack, Attack (generic)
 })
 
 
