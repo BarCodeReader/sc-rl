@@ -491,16 +491,63 @@ class TestSCMoEFormer(unittest.TestCase):
                 "ability_name": "Attack",
                 "is_building": False,
                 "fallback_units": True,
+                "neutral_hijack": True,
+                "neutral_attack_hijack": True,
                 "sc2_result": 1,
                 "sc2_result_name": "Success",
                 "sc2_accepted": True,
             },
+            step_meta={"masked_prob_mass": 0.42},
         )
         summary = tracker.summarize(ctx, outcome="victory", won=True)
         self.assertAlmostEqual(summary["fallback_units_rate"], 0.5, places=4)
+        self.assertEqual(summary["neutral_hijack_cnt"], 1)
+        self.assertEqual(summary["neutral_attack_hijack_cnt"], 1)
+        self.assertAlmostEqual(summary["avg_masked_prob_mass"], 0.42, places=4)
         self.assertEqual(summary["build_attempts"], 1)
         self.assertEqual(summary["build_rejected"], 1)
         self.assertEqual(summary["top_build_reject_codes"][0][0], "CantBuildLocationInvalid")
+
+        # 1b. Verify pure end-to-end neutral hijack telemetry AND opt-in diagnostic ablation flag
+        from envs.raw_extractor import (
+            TARGET_POINT_OR_UNIT,
+            SC2AbilityCatalog,
+            SC2AbilityMeta,
+            translate_action_to_sc2_command,
+        )
+
+        cat = SC2AbilityCatalog()
+        cat.by_id[23] = SC2AbilityMeta(ability_id=23, name="Attack", target_type=TARGET_POINT_OR_UNIT, is_building=False)
+        ctx_atk = LiveFrameContext(
+            game_loop=500,
+            map_w=200.0,
+            map_h=200.0,
+            idx_to_tag=[101, 202],
+            idx_is_own=[True, False],
+            idx_alliance=[1, 3],  # idx 1 is neutral mineral patch!
+            idx_xy_world=[(20.0, 20.0), (22.0, 22.0)],
+            action_id_to_candidates={5: [(23, {101})]},
+            workers=18,
+            army_count=10,
+            minerals=200,
+            vespene=50,
+            food_used=30,
+            food_cap=40,
+            killed_value=0.0,
+            lost_value=0.0,
+            collected_value=500.0,
+            townhall_count=1,
+            own_unit_counts={"Marine": 10},
+        )
+        cfg_t = SCMoEFormerConfig.v6_base()
+        act_atk = {"action_type": 5, "selected_units": [0], "target_unit": 1, "target_xy_coarse": 120, "target_xy_fine": 20, "queued": 0}
+        cmd_raw, info_raw = translate_action_to_sc2_command(act_atk, ctx_atk, cat, cfg_t, forbid_neutral_attack_hijack=False)
+        self.assertEqual(cmd_raw["target_kind"], "unit")  # default 100% pure passthrough untouched!
+        self.assertTrue(info_raw["neutral_hijack"])
+        self.assertTrue(info_raw["neutral_attack_hijack"])
+        cmd_abl, info_abl = translate_action_to_sc2_command(act_atk, ctx_atk, cat, cfg_t, forbid_neutral_attack_hijack=True)
+        self.assertEqual(cmd_abl["target_kind"], "point")  # opt-in ablation routes Attack to (wx, wy)!
+        self.assertTrue(info_abl["neutral_attack_hijack"])
 
         # 2. Verify end-to-end offline AI Ladder evaluator on a saved v6 checkpoint (mock backend)
         cfg = SCMoEFormerConfig(

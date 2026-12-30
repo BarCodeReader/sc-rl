@@ -217,7 +217,7 @@ def _run_validation(
     val_loader: DataLoader,
     device: torch.device,
     use_bf16: bool,
-    max_batches: int = 16,
+    max_batches: int = 64,
 ) -> dict[str, Any]:
     """Evaluates held-out episode validation loss, per-race NLL, and policy entropy on rank 0."""
     was_training = raw_model.training
@@ -352,7 +352,7 @@ def main() -> None:
     parser.add_argument("--save-interval", type=int, default=1000)
     parser.add_argument("--val-ratio", type=float, default=0.1, help="Held-out episode fraction for validation (0=disable)")
     parser.add_argument("--eval-interval", type=int, default=500, help="Run held-out validation every N steps")
-    parser.add_argument("--eval-batches", type=int, default=16, help="Max validation batches per eval")
+    parser.add_argument("--eval-batches", type=int, default=64, help="Max validation batches per eval (64 ~= 65k frames)")
     parser.add_argument("--early-stop-patience", type=int, default=0, help="Stop after N evals without Val Loss gain (0=disabled, run full max_steps and keep best Val best.pt)")
     parser.add_argument("--lark-interval-sec", type=float, default=300.0)
     parser.add_argument("--num-workers", type=int, default=2)

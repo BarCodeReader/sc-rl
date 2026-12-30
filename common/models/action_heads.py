@@ -55,6 +55,7 @@ class PolicyOutput:
     total_log_prob: torch.Tensor  # (N,) FP32
     head_log_probs: dict[str, torch.Tensor]  # each (N,) FP32
     entropy: torch.Tensor  # (N,) FP32
+    masked_prob_mass: torch.Tensor | None = None  # (N,) FP32 pre-mask illegal action probability mass
 
 
 def _ensure_given_legal(mask: torch.Tensor | None, given: torch.Tensor | None) -> torch.Tensor | None:
@@ -65,9 +66,15 @@ def _ensure_given_legal(mask: torch.Tensor | None, given: torch.Tensor | None) -
     return mask.scatter(-1, idx, True)
 
 
-def _masked_categorical(logits: torch.Tensor, mask: torch.Tensor | None) -> torch.distributions.Categorical:
+def _masked_categorical(
+    logits: torch.Tensor,
+    mask: torch.Tensor | None,
+    temperature: float = 1.0,
+) -> torch.distributions.Categorical:
     """Builds a numerically safe FP32 Categorical distribution with legal-action masking."""
     logits_f = logits.float()
+    if temperature != 1.0:
+        logits_f = logits_f / max(1e-4, float(temperature))
     if mask is not None:
         # Guard against all-False edge masks by enabling index 0 as safe no-op fallback
         any_valid = mask.any(dim=-1, keepdim=True)
@@ -190,21 +197,29 @@ class AutoregressiveActionDecoder(nn.Module):
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
         raw_spatial_patches: torch.Tensor | None = None,
+        temperature: float = 1.0,
     ) -> PolicyOutput:
         """Sample actions or evaluate log_prob/entropy for given_actions (Teacher-Forcing)."""
         n_batch = policy_ctx.shape[0]
         n_ent = entity_emb.shape[1]
         device = policy_ctx.device
+        temp = 1.0 if given_actions is not None else float(temperature)
 
         # Seed autoregressive state from mean pooled policy_ctx
         ar_state = policy_ctx.mean(dim=1)  # (N, D)
 
         # 1. Action Type
         h_type = self._decode_state(ar_state, policy_ctx)
+        type_logits = self.action_type_head(h_type)
         type_mask = _ensure_given_legal(
             masks.action_type, given_actions.action_type if given_actions is not None else None
         )
-        dist_type = _masked_categorical(self.action_type_head(h_type), type_mask)
+        masked_prob_mass: torch.Tensor | None = None
+        if type_mask is not None and given_actions is None:
+            with torch.no_grad():
+                raw_probs = F.softmax(type_logits.float(), dim=-1)
+                masked_prob_mass = (raw_probs * (~type_mask.bool()).float()).sum(dim=-1)
+        dist_type = _masked_categorical(type_logits, type_mask, temperature=temp)
         if given_actions is not None:
             a_type = given_actions.action_type
         elif deterministic:
@@ -278,7 +293,7 @@ class AutoregressiveActionDecoder(nn.Module):
             step_mask = torch.cat([avail_units, eof_ok], dim=1)
             if given_actions is not None:
                 step_mask = _ensure_given_legal(step_mask, given_actions.selected_units[:, k])
-            dist_k = _masked_categorical(logits_k, step_mask)
+            dist_k = _masked_categorical(logits_k, step_mask, temperature=temp)
 
             if given_actions is not None:
                 pick = given_actions.selected_units[:, k]
@@ -330,7 +345,7 @@ class AutoregressiveActionDecoder(nn.Module):
         tgt_mask = _ensure_given_legal(
             masks.target_unit, given_actions.target_unit if given_actions is not None else None
         )
-        dist_tgt = _masked_categorical(logits_tgt, tgt_mask)
+        dist_tgt = _masked_categorical(logits_tgt, tgt_mask, temperature=temp)
         if given_actions is not None:
             a_tgt = given_actions.target_unit
         elif deterministic:
@@ -350,7 +365,7 @@ class AutoregressiveActionDecoder(nn.Module):
         xy_mask = _ensure_given_legal(
             masks.target_xy_coarse, given_actions.target_xy_coarse if given_actions is not None else None
         )
-        dist_coarse = _masked_categorical(logits_coarse, xy_mask)
+        dist_coarse = _masked_categorical(logits_coarse, xy_mask, temperature=temp)
         if given_actions is not None:
             a_coarse = given_actions.target_xy_coarse
         elif deterministic:
@@ -369,7 +384,7 @@ class AutoregressiveActionDecoder(nn.Module):
             logits_fine = self.xy_fine_scorer(g_ctx + l_ctx).squeeze(-1)  # (N, p*p)
         else:
             logits_fine = self.xy_fine_head(torch.cat([h_xy, chosen_patch], dim=-1))  # (N, p*p)
-        dist_fine = _masked_categorical(logits_fine, None)
+        dist_fine = _masked_categorical(logits_fine, None, temperature=temp)
         if given_actions is not None:
             a_fine = given_actions.target_xy_fine
         elif deterministic:
@@ -406,6 +421,7 @@ class AutoregressiveActionDecoder(nn.Module):
             total_log_prob=total_log_prob,
             head_log_probs=head_log_probs,
             entropy=total_entropy,
+            masked_prob_mass=masked_prob_mass,
         )
 
 

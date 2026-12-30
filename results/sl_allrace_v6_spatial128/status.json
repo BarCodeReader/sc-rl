@@ -1,0 +1,16 @@
+{
+  "timestamp": "2026-12-29T17:50:26+0000",
+  "elapsed_sec": 115907.8,
+  "run_id": "sl_allrace_v6_spatial128",
+  "phase": "phase1-sl",
+  "mode": "all-race",
+  "strategy_tag": "v6-spatial128-rope2d-monotonic",
+  "status": "completed",
+  "gpu_count": 4,
+  "gpu_mem_peak_gb": 61.67,
+  "step": 48000,
+  "total_steps": 48000,
+  "loss": 3.9669,
+  "steps_per_sec": 0.0,
+  "val_loss": 3.9669
+}

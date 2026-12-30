@@ -286,6 +286,7 @@ class SCMoEFormer(nn.Module):
         kv_cache: TemporalKVCache | None = None,
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
+        temperature: float = 1.0,
     ) -> ModelForwardResult:
         """Single-step online inference with sliding-window KV-Cache."""
         spatial_emb, entity_emb, reg_t, matchup_emb, raw_sp_patches = self._encode_frames_with_skip(
@@ -310,6 +311,7 @@ class SCMoEFormer(nn.Module):
             given_actions=given_actions,
             deterministic=deterministic,
             raw_spatial_patches=raw_sp_patches,
+            temperature=temperature,
         )
         values = self.critic(moe_ctx, matchup_emb, privileged_state=step.privileged_state)
 

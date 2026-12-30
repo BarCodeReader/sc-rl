@@ -93,6 +93,7 @@ class WorkerConfig:
     save_2d_replay_dir: str = ""
     record_2d_every: int = 20  # Export 1 playable 2D replay JSON every N completed games on worker 0
     balanced_races: bool = False  # Deterministic 1:1:1 Z/T/P round-robin across workers for unbiased eval
+    forbid_neutral_attack_hijack: bool = False  # Diagnostic A/B flag ONLY (default False = 100% pure end-to-end)
     pin_cpu_affinity: bool = False  # Let Linux scheduler spread 84+ multi-threaded SC2 binaries freely across 188 cores
     seed: int = 42
 
@@ -475,6 +476,10 @@ class _EpisodeTracker:
         self.build_accepted = 0
         self.build_rejected = 0
         self.fallback_units_cnt = 0
+        self.neutral_hijack_cnt = 0
+        self.neutral_attack_hijack_cnt = 0
+        self.masked_prob_mass_sum = 0.0
+        self.masked_prob_mass_steps = 0
         self.reject_codes: dict[str, int] = {}
         self.build_reject_codes: dict[str, int] = {}
         self.peak_workers = 0
@@ -518,6 +523,10 @@ class _EpisodeTracker:
             self.cmd_issued += 1
             if exec_info1.get("fallback_units"):
                 self.fallback_units_cnt += 1
+            if exec_info1.get("neutral_hijack"):
+                self.neutral_hijack_cnt += 1
+            if exec_info1.get("neutral_attack_hijack"):
+                self.neutral_attack_hijack_cnt += 1
             aname = str(exec_info1.get("ability_name") or f"ab_{exec_info1.get('ability_id', 0)}")
             self.ability_counts[aname] = self.ability_counts.get(aname, 0) + 1
             rej_name = str(
@@ -540,6 +549,10 @@ class _EpisodeTracker:
                         self.build_reject_codes[rej_name] = self.build_reject_codes.get(rej_name, 0) + 1
 
         wp = step_meta.get("win_prob") if isinstance(step_meta, dict) else None
+        mpm = step_meta.get("masked_prob_mass") if isinstance(step_meta, dict) else None
+        if mpm is not None:
+            self.masked_prob_mass_sum += float(mpm)
+            self.masked_prob_mass_steps += 1
         if wp is not None:
             wpf = float(np.clip(wp, 0.0, 1.0))
             if self.steps >= 15:  # Ignore first few frames before Critic warms up
@@ -584,6 +597,12 @@ class _EpisodeTracker:
             "build_accepted": self.build_accepted,
             "build_rejected": self.build_rejected,
             "fallback_units_rate": round(self.fallback_units_cnt / max(1, self.cmd_issued), 4),
+            "neutral_hijack_cnt": self.neutral_hijack_cnt,
+            "neutral_attack_hijack_cnt": self.neutral_attack_hijack_cnt,
+            "neutral_hijack_rate": round(self.neutral_hijack_cnt / max(1, self.cmd_issued), 4),
+            "avg_masked_prob_mass": round(
+                self.masked_prob_mass_sum / max(1, self.masked_prob_mass_steps), 4
+            ) if self.masked_prob_mass_steps > 0 else None,
             "top_reject_codes": sorted(self.reject_codes.items(), key=lambda kv: -kv[1])[:6],
             "top_build_reject_codes": sorted(self.build_reject_codes.items(), key=lambda kv: -kv[1])[:6],
             "epm": round(self.cmd_issued / dur_min, 1),
@@ -666,6 +685,10 @@ class _MockSC2Instance:
                 "build_accepted": 8,
                 "build_rejected": 2,
                 "fallback_units_rate": 0.12,
+                "neutral_hijack_cnt": 5,
+                "neutral_attack_hijack_cnt": 2,
+                "neutral_hijack_rate": 0.11,
+                "avg_masked_prob_mass": round(float((step_meta or {}).get("masked_prob_mass", 0.25)), 4),
                 "top_reject_codes": [["CantBuildLocationInvalid", 2]],
                 "top_build_reject_codes": [["CantBuildLocationInvalid", 2]],
                 "epm": 115.0,
@@ -810,7 +833,13 @@ class _PySC2BotInstance:
         _ = act_p2
         assert self.extractor is not None and self.last_ctx is not None
         act_dict = act_p1 if isinstance(act_p1, dict) else {"action_type": int(act_p1)}
-        cmd_spec, exec_info = translate_action_to_sc2_command(act_dict, self.last_ctx, self._catalog, self.cfg)
+        cmd_spec, exec_info = translate_action_to_sc2_command(
+            act_dict,
+            self.last_ctx,
+            self._catalog,
+            self.cfg,
+            forbid_neutral_attack_hijack=bool(self.wcfg.forbid_neutral_attack_hijack),
+        )
         proto_act = _pack_command_to_proto(cmd_spec)
         if proto_act is not None:
             act_resp = self._ctrl.act(proto_act)
@@ -1310,6 +1339,7 @@ class SC2WorkerPool:
                 save_2d_replay_dir=wcfg.save_2d_replay_dir,
                 record_2d_every=wcfg.record_2d_every,
                 balanced_races=wcfg.balanced_races,
+                forbid_neutral_attack_hijack=wcfg.forbid_neutral_attack_hijack,
                 pin_cpu_affinity=wcfg.pin_cpu_affinity,
                 seed=wcfg.seed,
             )

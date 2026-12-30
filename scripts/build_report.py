@@ -785,7 +785,7 @@ def _export_iteration_log_markdown(iter_log: dict[str, Any]) -> None:
         f"> **最后更新**: `{iter_log.get('updated_at', '')}`  ",
         "> **单一数据源**: `results/version_iteration_log.json`（修改该 JSON 后运行 `python3 scripts/build_report.py`，自动同步本文件与 `web/index.html`！）",
         "",
-        "## 一览总表（v1 → v5.1 → v6）",
+        "## 一览总表（v1 → v6 → v7）",
         "",
         "| 版本 | 阶段 | 状态 | 数据规模 | 关键指标 / 盲测 / 真机实测 | 核心突破 |",
         "| :--- | :--- | :--- | :--- | :--- | :--- |",

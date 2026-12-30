@@ -4362,7 +4362,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         <div>
           <div class="sec-tag">PHASE 1.3 · EXPERIMENT LOGBOOK</div>
           <h2 class="sec-title">SL 迭代实验记录</h2>
-          <p class="sec-desc">归档 v1 到 v5_causal 全 5 代实测曲线与真机验收成绩，复盘过拟合拐点、Sim2Real 因果对齐突破与纯端到端实战基线。</p>
+          <p class="sec-desc">完整归档 v1 到 v6（48k 收官）的实测曲线、版本演进差异与纯端到端真机成绩，并呈现经源码审计锁定的 v7 冲刺 Elite 路线图。</p>
         </div>
       </div>
 
@@ -4370,12 +4370,13 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         <!-- Real U-Shaped Overfitting & Multi-Run Comparison Canvas (Interactive Zoom/Pan/Brush/Toggle) -->
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
           <div>
-            <span class="placeholder-tag real">REAL 8×H100 TELEMETRY · v2 / v3 / v4 / v5_causal 全实测对比</span>
-            <span style="font-weight:800;font-size:15.5px;margin-left:8px">SL 多版本验证集曲线对比（v3 飙至 22.63 · v4 稳在 6.17–6.81 · v5_causal 无泄露稳收 6.81–6.90）</span>
+            <span class="placeholder-tag real">REAL TELEMETRY · v2 / v3 / v4 / v5_causal / v6_spatial128 全实测对比</span>
+            <span style="font-weight:800;font-size:15.5px;margin-left:8px">SL 多版本验证集曲线对比（v5 6.81 → v6 狂降至 3.9669 ★ · -41.8% 几乎零过拟合）</span>
           </div>
           <div class="tab-bar" id="slExpZoomTabs" style="margin-bottom:0">
-            <button class="tab-btn active" data-zoom="zoom" style="padding:5px 11px;font-size:12px">🔍 谷底 [0~11]</button>
-            <button class="tab-btn" data-zoom="valley" style="padding:5px 11px;font-size:12px">🎯 拐点放大 [5k~15k]</button>
+            <button class="tab-btn active" data-zoom="zoom" style="padding:5px 11px;font-size:12px">🔍 全程 [0~48k / 0~11]</button>
+            <button class="tab-btn" data-zoom="v6" style="padding:5px 11px;font-size:12px">🚀 v6 精看 [3.5~6.5]</button>
+            <button class="tab-btn" data-zoom="valley" style="padding:5px 11px;font-size:12px">🎯 v3/v4 拐点 [5k~15k]</button>
             <button class="tab-btn" data-zoom="full" style="padding:5px 11px;font-size:12px">📊 全局 [0~25]</button>
             <button class="tab-btn" id="slExpZoomIn" style="padding:5px 10px;font-size:12px">🔎 +</button>
             <button class="tab-btn" id="slExpZoomOut" style="padding:5px 10px;font-size:12px">🔍 −</button>
@@ -4385,24 +4386,26 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:12px">
           <div id="slExpSeriesToggles" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(251,191,36,0.16);border:1px solid rgba(251,191,36,0.55);color:#fde68a;cursor:pointer;font-weight:800"><input type="checkbox" data-series="v5_val" checked style="accent-color:#fbbf24"> v5_causal Val ★</label>
-            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(251,146,60,0.14);border:1px solid rgba(251,146,60,0.48);color:#fdba74;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v5_train" checked style="accent-color:#fb923c"> v5_causal Train</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,0.20);border:1px solid rgba(56,189,248,0.65);color:#7dd3fc;cursor:pointer;font-weight:800"><input type="checkbox" data-series="v6_val" checked style="accent-color:#38bdf8"> v6_spatial128 Val ★</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(103,232,249,0.14);border:1px solid rgba(103,232,249,0.48);color:#a5f3fc;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v6_train" checked style="accent-color:#67e8f9"> v6 Train</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(251,191,36,0.16);border:1px solid rgba(251,191,36,0.55);color:#fde68a;cursor:pointer;font-weight:800"><input type="checkbox" data-series="v5_val" checked style="accent-color:#fbbf24"> v5_causal Val</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(251,146,60,0.14);border:1px solid rgba(251,146,60,0.48);color:#fdba74;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v5_train" checked style="accent-color:#fb923c"> v5 Train</label>
             <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.45);color:#86efac;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v4_val" checked style="accent-color:#22c55e"> v4 Val</label>
             <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.45);color:#fca5a5;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v3_val" checked style="accent-color:#f87171"> v3 Val</label>
-            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v4_train" checked style="accent-color:#38bdf8"> v4 Train</label>
-            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(148,163,184,0.12);border:1px solid rgba(148,163,184,0.35);color:#cbd5e1;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v3_train" checked style="accent-color:#94a3b8"> v3 Train</label>
-            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.4);color:#d8b4fe;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v2_train" checked style="accent-color:#a855f7"> v2 Train</label>
-            <button class="tab-btn" id="slExpValOnly" style="padding:3px 9px;font-size:11.5px;border-color:rgba(251,191,36,0.5);color:#fde68a">👁 只看 Val 对比</button>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.38);color:#6ee7b7;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v4_train" style="accent-color:#34d399"> v4 Train</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(148,163,184,0.12);border:1px solid rgba(148,163,184,0.35);color:#cbd5e1;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v3_train" style="accent-color:#94a3b8"> v3 Train</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.4);color:#d8b4fe;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v2_train" style="accent-color:#a855f7"> v2 Train</label>
+            <button class="tab-btn" id="slExpValOnly" style="padding:3px 9px;font-size:11.5px;border-color:rgba(56,189,248,0.5);color:#7dd3fc">👁 只看 Val 对比</button>
           </div>
-          <span id="slExpRangeBadge" style="color:var(--text-dim);font-family:ui-monospace,monospace">视图: Step 0 ~ 30,000 | Y: 0 ~ 11.0（滚轮缩放 / 拖拽框选 / 双击复位）</span>
+          <span id="slExpRangeBadge" style="color:var(--text-dim);font-family:ui-monospace,monospace">视图: Step 0 ~ 48,000 | Y: 0 ~ 11.0（滚轮缩放 / 拖拽框选 / 双击复位）</span>
         </div>
         <div id="slExpWrap" style="position:relative">
           <canvas id="slExpCompareCanvas" width="1240" height="460" style="display:block;width:100%;border-radius:12px;border:1px solid rgba(56,189,248,0.28);background:#040812;cursor:crosshair"></canvas>
           <div class="chart-tooltip" id="slExpTooltip" style="display:none"></div>
         </div>
 
-        <!-- 5-Generation Experiment Comparison Table -->
-        <h4 style="margin:26px 0 12px;font-size:16px;color:#7dd3fc">Phase 1 全三族 SL 实验档案总表（v1 → v5_causal）</h4>
+        <!-- 6-Generation Experiment Comparison Table -->
+        <h4 style="margin:26px 0 12px;font-size:16px;color:#7dd3fc">Phase 1 全三族 SL 实验档案总表（v1 → v6 · 48k 收官）</h4>
         <table class="dd-table" style="margin-top:0">
           <thead>
             <tr>
@@ -4453,8 +4456,8 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               <td><b><code>sl_allrace_v6_spatial128</code></b><br><span class="placeholder-tag real" style="background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.6);color:#7dd3fc">🏆 48k 收官 · Best Val 3.9669 ★</span></td>
               <td>Blizzard 3.16.1 重解<br><b>23,990 轨 / 3,325 万步</b><br>128×128×16ch 位打包<br><code>334 GB</code> (99.96% 解码)</td>
               <td><code>configs/v6.yaml</code> (4×A100)<br><code>B=16×4, LR=2.1e-4→2.1e-5</code><br><b>1-bpp 地形 + 供电/占地/气矿</b><br><b>8×8 Fine Skip · 640/320 词表</b><br><b>D1 单调指针 · 4H 2D-RoPE</b></td>
-              <td><b>Best Val: <code>3.9669 ★</code> (-41.8%!)</b><br><code>sel 4.08→1.63 (-60%)</code><br><code>tgt_u 0.66→0.10 (-85%)</code><br>VRAM <code>61.7 GB×4</code> · <code>H=0.99</code><br>真机建造率 <b>69%–90%</b></td>
-              <td><b>全栈突破！零规则补丁真机首现神族折跃门！</b>① <b>神族 PvZ</b> 首次在水晶供电圈造出 <b>Gateway</b>，建造率 <b><code>9/10 (90%)</code></b>；② <b>人族 TvP</b> 建造率翻倍至 <b><code>69%–79%</code></b>，打出 <b>39 枪兵 + 7 兵营 + 矿骡</b> 及 <b>重工/科技实验室/防空塔</b>；③ <b>虫族 ZvT</b> 解锁 <b>蟑螂巢 + 女王</b>；④ 下一步先跑 <b>Easy→Hard→Elite 离线胜率榜</b> 再定 <code>v7</code>！</td>
+              <td><b>Best Val: <code>3.9669 ★</code> @45.5k (-41.8%!)</b><br>Train 46k–48k: <code>3.6805</code> (Gap <b>0.29</b>)<br><code>sel 4.08→1.61 (-60.5%)</code><br><code>tgt_u 0.66→0.10 (-85.3%)</code><br>VRAM <code>61.67 GB×4</code> · 32.2h · <code>H=0.995</code></td>
+              <td><b>全栈突破！零规则补丁真机首现神族折跃门！</b>① <b>神族 PvZ</b> 首次在水晶供电圈造出 <b>Gateway</b>，建造率 <b><code>9/10 (90%)</code></b>；② <b>人族 TvP</b> 建造率翻倍至 <b><code>69%–79%</code></b>，打出 <b>39 枪兵 + 7 兵营 + 矿骡</b> 及 <b>重工/科技实验室/防空塔</b>；③ <b>虫族 ZvT</b> 解锁 <b>蟑螂巢 + 女王</b>；④ 同行源码审计定位 P0 <b>矿脉劫持 Bug</b> 与 <code>3.16.1→4.10</code> 断层，直指 <code>v7</code>！</td>
             </tr>
           </tbody>
         </table>
@@ -4540,6 +4543,138 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               • <b>C. 零碰撞词表</b>：<code>envs/sc2_vocab.py</code> 640 动作 + 320 单位嵌入 + 32 语义类 + 16 升级标志；<br>
               • <b>D1. 单调递增指针</b>：语义+空间规范排序 + <code>idx &gt; prev_idx</code> 掩码，<code>K!</code> 熵归 1；<br>
               • <b>E. Hybrid 4H 2D-RoPE + 2H NoPE</b> + 低频边界坐标（15% Dropout）；全头统一保持纯精确 NLL，不用软标签模糊离散建筑落点。
+            </div>
+          </div>
+        </div>
+
+        <!-- v6 48k Per-Head Quantitative Leap & Version Evolution (v1 -> v6 -> v7) -->
+        <div style="margin-top:26px;padding:22px 24px;border-radius:14px;border:1px solid rgba(56,189,248,0.45);background:linear-gradient(135deg,rgba(14,165,233,0.10),rgba(15,23,42,0.88))">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+            <h4 style="margin:0;font-size:16.5px;color:#7dd3fc">🚀 v5 → v6 实测逐头大跃迁（48k 收官）&amp; 全版本演进脉络（v1 → v6 → v7）</h4>
+            <span class="placeholder-tag real">v6 BEST @45.5k · Val 3.9669 (-41.8%) · Train-Val Gap 0.29</span>
+          </div>
+
+          <div style="overflow-x:auto;margin-bottom:16px">
+            <table class="dd-table" style="margin:0">
+              <thead>
+                <tr>
+                  <th style="width:18%">核心维度 / 动作头</th>
+                  <th style="width:19%">v5_causal best (@20k)</th>
+                  <th style="width:21%">v6_spatial128 best (@45.5k)</th>
+                  <th style="width:15%">量化变化</th>
+                  <th style="width:27%">对应的架构/数据改进归因</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="background:rgba(56,189,248,0.08)">
+                  <td><b>Held-out 总 Val Loss</b></td>
+                  <td><code>6.8128</code> (30k→<code>6.8937</code>)</td>
+                  <td><b style="color:#4ade80"><code>3.9669 ★</code></b> (48k→<code>3.9703</code>)</td>
+                  <td><b style="color:#4ade80">−41.8%</b></td>
+                  <td>5 大模块 A+B+C+D1+E 联合落地；<b>Train-Val Gap 由 2.50 压至 0.29</b>，几乎零过拟合</td>
+                </tr>
+                <tr>
+                  <td><b><code>selected_units</code>（选兵指针）</b></td>
+                  <td><code>4.080</code>（占总 Loss 60%）</td>
+                  <td><b style="color:#4ade80"><code>1.6107</code></b></td>
+                  <td><b style="color:#4ade80">−60.5%</b></td>
+                  <td><b>D1 规范排序 + 严格单调指针（<code>idx &gt; prev_idx</code>）</b>直接消灭 <code>K!</code> 无序排列熵</td>
+                </tr>
+                <tr>
+                  <td><b><code>target_unit</code>（目标单位）</b></td>
+                  <td><code>0.656</code>（30k 过拟合至 <code>0.751</code>）</td>
+                  <td><b style="color:#4ade80"><code>0.0965</code></b></td>
+                  <td><b style="color:#4ade80">−85.3%</b></td>
+                  <td><b>B 真实目标门控（<code>act_has_target_unit</code>）</b>彻底清零 81.2% 假 <code>0</code> 标签污染</td>
+                </tr>
+                <tr>
+                  <td><b><code>target_xy</code>（二维落点）</b></td>
+                  <td><code>1.080</code>（64×64 = 4,096 格）</td>
+                  <td><b style="color:#7dd3fc"><code>1.2854</code></b>（128×128 = 16,384 格）</td>
+                  <td><b style="color:#4ade80">等价 +1.18 nats</b></td>
+                  <td><b>A 128×128 空间 + 1-bpp 地形/供电/占地 + 8×8 Fine Skip + E 2D-RoPE</b>：4× 格子数下 NLL 仅 +0.205（理论均匀 +1.386），真机精升 <b>3.25×</b></td>
+                </tr>
+                <tr>
+                  <td><b><code>action_type</code>（技能预测）</b></td>
+                  <td><code>0.954</code>（564 槽取模撞桶）</td>
+                  <td><b style="color:#4ade80"><code>0.9441</code></b>（640 槽零碰撞）</td>
+                  <td><b style="color:#4ade80">−1.0% (更大词表!)</b></td>
+                  <td><b>C 640 零碰撞技能分区 + 320 单位嵌入 + 16 科技标志</b>：词表扩 13% 反降 Loss</td>
+                </tr>
+                <tr>
+                  <td><b>纯端到端真机建造落地率</b></td>
+                  <td>Z <code>34%</code> · T <code>33%–70%</code> · P <code>38% (0 BG)</code></td>
+                  <td><b style="color:#4ade80">T <code>69%–79%</code> · P <code>90% (9/10, 首现 BG!)</code></b></td>
+                  <td><b style="color:#4ade80">最高翻倍+</b></td>
+                  <td>1-bpp <code>buildable</code> + Y 轴翻转 + <code>pylon_power_field</code> + <code>building_footprint</code> 彻底治好盲人摸象</td>
+                </tr>
+                <tr>
+                  <td><b>三族 Val / MoE 路由健康度</b></td>
+                  <td><code>H = 0.99</code> · 8×H100 54.7 GB</td>
+                  <td>Z <code>4.74</code> · T <code>3.13</code> · P <code>3.80</code> · <code>H = 0.995</code></td>
+                  <td><b style="color:#4ade80">全程零崩塌</b></td>
+                  <td>4×A100 满载 32.2h、VRAM <code>61.67 GB×4</code>、<code>bal = 1.004</code>、Encoder 仍锁定 520 Token</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h5 style="margin:14px 0 8px;font-size:14px;color:#fde68a">v6 真机 SC2 4.10 演进里程碑（零规则补丁 · vs Easy AI）</h5>
+          <div style="overflow-x:auto;margin-bottom:14px">
+            <table class="dd-table" style="margin:0">
+              <thead>
+                <tr>
+                  <th style="width:16%">检查点 / 步数</th>
+                  <th style="width:12%">Held-out Val</th>
+                  <th style="width:24%">🟣 虫族 ZvT</th>
+                  <th style="width:26%">🔵 人族 TvP</th>
+                  <th style="width:22%">🟡 神族 PvZ</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><b>v6 @ 500 步</b><br><span style="font-size:11px;color:#7dd3fc">仅 1% 进度</span></td>
+                  <td><code>5.9081</code></td>
+                  <td>34 农 · 4 房子 · BE 进化腔 · <code>accept=91%</code></td>
+                  <td>24 SCV · 气矿×2 · 补给×4 · 兵营 · <code>build=11/14 (79%)</code></td>
+                  <td>23 探机 · 水晶 · <code>accept=92%</code></td>
+                </tr>
+                <tr style="background:rgba(34,197,94,0.08)">
+                  <td><b>v6 @ 16,500 步</b><br><span class="placeholder-tag real">神族首现折跃门!</span></td>
+                  <td><code>4.1417</code></td>
+                  <td>16 农 · 血池 · <b>蟑螂巢 (RoachWarren)</b> · 女王 · <code>build=13/31</code></td>
+                  <td><b>🔥 39 枪兵 + 34 SCV + 7 兵营 + 7 补给 + 星轨矿骡</b> · <code>build=20/29 (69%)</code></td>
+                  <td><b>🔥 5 水晶 + 首座 Gateway 折跃门落地！</b> · <code>build=9/10 (90%!)</code></td>
+                </tr>
+                <tr>
+                  <td><b>v6 @ 24,500 步</b></td>
+                  <td><code>4.0564</code></td>
+                  <td>19 农 · 血池 · 6 狗 · 杀 50 · <code>accept=83%</code></td>
+                  <td><b>2 基地 + 2 科技实验室 + 重工 Factory + BE + 3 防空塔</b> · <code>build=22/30 (73%)</code></td>
+                  <td>15 探机（暴露边缘态 <code>cmd=3.2%</code>，倒逼动态掩码审计）</td>
+                </tr>
+                <tr style="background:rgba(56,189,248,0.09)">
+                  <td><b>v6 best.pt (@45,500)</b><br><span class="placeholder-tag real">48k 收官锁存</span></td>
+                  <td><b style="color:#4ade80"><code>3.9669 ★</code></b></td>
+                  <td colspan="3">进入下方 <b>Built-in AI 阶梯离线胜率榜（Easy d=2 / Hard d=5 / Elite d=7 · 18 并发满局 + CT 4 项诊断）</b>，与 <code>v5_best</code> 正面 PK！</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="dd-split" style="margin-top:14px">
+            <div class="dd-callout warn" style="margin-top:0">
+              <b>🔬 独立同行源码审计：v6 仍藏着的 4 大 P0/P1 暗坑（直接解释「39 枪兵却 killed=0」）</b><br>
+              • <b>① P0 核弹 Bug · <code>TARGET_POINT_OR_UNIT</code> 矿脉劫持</b>：<code>target_unit</code> 无 <code>&lt;NO_UNIT&gt;</code> 选项且仅在 18.8% 目标单位帧监督；真机 <code>raw_extractor.py:840</code> 见 <code>tgt_alliance∈{3,4}</code> 就扔掉 <code>(wx,wy)</code>，导致 <code>Attack/Move</code> 高概率被劫持去“打晶体矿”遭拒单！<br>
+              • <b>② P0 跨版本断层（3.16.1 → 4.10.0）</b>：<code>sc2_vocab.py</code> 把 3.16.1 星空加速 <code>261</code> 与 4.10 能量版 <code>3755</code> 分在两槽，神族星空加速真机 0% 迁移，且缺护盾电池/渡鸦新技能；<br>
+              • <b>③ P1 架构/掩码</b>：<code>sel_summary / 16.0</code> 把单农民信号稀释 16× 且丢弃 GRU <code>sel_hidden</code>；训练静态全开掩码 vs 真机动态掩码放大 <code>NO-OP</code>；未按动作过滤可选单位致 <code>fallback_units</code> 派 16 农造同一建筑；Fine Head 仅 1×1 视野；<br>
+              • <b>④ P1 数据管线</b>：<code>raw_extractor.py:563</code> 遇首指令即 <code>break</code> 让高频 <code>Smart</code> 吞掉同帧 <code>Build/Attack</code>；<code>MMR=None</code> 未剔除且神族仅 25.5%；900 GB 节点扩量前须改流式加载器。
+            </div>
+            <div class="dd-callout ok" style="margin-top:0">
+              <b>🎯 v7 分阶段演进方案（先打牢 SL 过内置 Elite，再进 Phase 2 RL）</b><br>
+              • <b>Step 1（已上线 ✅）</b>：离线并行 <b>Built-in AI 天梯</b>（<code>eval_ai_ladder.py</code>，Easy/Hard/Elite 18 并发 25 分钟满局、按 Worker 配额消除快输偏差）+ <b>4 项纯观测 CT 诊断</b>（<code>ActionResult</code> 拒单码、<code>fallback_units</code>、<code>neutral_attack_hijack</code> 劫持数、<code>masked_prob_mass</code>）+ <code>eval_batches=64</code>；<br>
+              • <b>Step 2（<code>v7a</code> · 零重解数据）</b>：<code>target_unit</code> 加 <code>&lt;NO_UNIT&gt;</code> 端到端根治矿脉劫持；修 <code>sel_summary / n_picked</code> + 融合 <code>sel_hidden</code>；静态「动作→可执行单位」掩码清零 fallback；保守轻量动态 <code>action_type_mask</code> + <code>Fine 10×10</code> 局部卷积；<br>
+              • <b>Step 3（<code>v7b</code> · 流式扩量 &amp; 4.10 对齐）</b>：流式分片加载破 900 GB 上限 + 合并 <code>3.16.1↔4.10</code> 等价技能/混入 4.8–4.10 天梯包 + 拒收 <code>MMR=None</code> + 优先级指令提取 + <code>is_winner</code> 2× 软加权。
             </div>
           </div>
         </div>
@@ -5407,7 +5542,7 @@ bash scripts/launch_8xh100.sh stop rec</div>
   </main>
   </div>
 
-  <script src="report_data.js?v=20261230_v6_ai_ladder"></script>
+  <script src="report_data.js?v=20261230_v6_48k_full"></script>
   <script>
     (() => {
       const DATA = window.SC_RL_DATA || {};
@@ -8656,14 +8791,14 @@ actions:
       drawMetricChart();
 
       // =========================
-      // 6B. PHASE 1 SL EXPERIMENT LOGBOOK COMPARISON CHART (REAL v2 vs v3 vs v4 · INTERACTIVE ZOOM/PAN/TOOLTIP)
+      // 6B. PHASE 1 SL EXPERIMENT LOGBOOK COMPARISON CHART (REAL v2..v6 · INTERACTIVE ZOOM/PAN/TOOLTIP)
       // =========================
-      let slXMin = 0, slXMax = 30000;
+      let slXMin = 0, slXMax = 48000;
       let slYMin = 0, slYMax = 11.0;
       let slExpH = 460;
       let slHoverStep = null;
       let slBrushX0 = null, slBrushX1 = null;
-      const slSeriesVis = { v5_val: true, v5_train: true, v4_val: true, v3_val: true, v4_train: true, v3_train: true, v2_train: true };
+      const slSeriesVis = { v6_val: true, v6_train: true, v5_val: true, v5_train: true, v4_val: true, v3_val: true, v4_train: false, v3_train: false, v2_train: false };
       const _extractEvalPts = (run) => {
         if (!run) return [];
         if (run.evals && run.evals.length) {
@@ -8779,17 +8914,28 @@ actions:
         }
 
         if (20000 >= slXMin && 20000 <= slXMax) {
-          ctx.strokeStyle = "rgba(251,191,36,0.78)";
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = "rgba(251,191,36,0.72)";
+          ctx.lineWidth = 1.4;
           ctx.setLineDash([6, 4]);
           ctx.beginPath(); ctx.moveTo(xAt(20000), pad.t); ctx.lineTo(xAt(20000), pad.t + ch); ctx.stroke();
           ctx.setLineDash([]);
           ctx.fillStyle = "#fde68a";
           ctx.font = "800 11px -apple-system, sans-serif";
-          ctx.fillText("★ v5_causal Best=6.81 @20k (零泄露真机 4 星轨!)", xAt(20000) - 245, pad.t + 48);
+          ctx.fillText("v5 Best=6.81 @20k", xAt(20000) + 6, pad.t + 48);
+        }
+        if (45500 >= slXMin && 45500 <= slXMax) {
+          ctx.strokeStyle = "rgba(56,189,248,0.88)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(xAt(45500), pad.t); ctx.lineTo(xAt(45500), pad.t + ch); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#7dd3fc";
+          ctx.font = "800 11.5px -apple-system, sans-serif";
+          ctx.fillText("★ v6 Best=3.97 @45.5k (-41.8%!)", xAt(45500) - 205, pad.t + 66);
         }
 
         const runs = DATA.real_runs || [];
+        const v6 = runs.find(r => r.run_id === "sl_allrace_v6_spatial128");
         const v5 = runs.find(r => r.run_id === "sl_allrace_v5_causal");
         const v4 = runs.find(r => r.run_id === "sl_allrace_v4_12k_reg");
         const v3 = runs.find(r => r.run_id === "sl_allrace_v3_blizz316");
@@ -8802,6 +8948,8 @@ actions:
         const sV4V = _extractEvalPts(v4);
         const sV5T = _extractTrainPts(v5);
         const sV5V = _extractEvalPts(v5);
+        const sV6T = _extractTrainPts(v6);
+        const sV6V = _extractEvalPts(v6);
 
         function plotPts(pts, color, width, dashed, markers) {
           if (!pts.length) return;
@@ -8829,22 +8977,28 @@ actions:
 
         if (slSeriesVis.v2_train) plotPts(sV2T, "#a855f7", 1.5, true, false);
         if (slSeriesVis.v3_train) plotPts(sV3T, "rgba(148,163,184,0.48)", 1.5, true, false);
-        if (slSeriesVis.v4_train) plotPts(sV4T, "rgba(56,189,248,0.62)", 1.6, false, false);
-        if (slSeriesVis.v5_train) plotPts(sV5T, "rgba(251,146,60,0.68)", 1.5, true, false);
+        if (slSeriesVis.v4_train) plotPts(sV4T, "rgba(52,211,153,0.55)", 1.5, true, false);
+        if (slSeriesVis.v5_train) plotPts(sV5T, "rgba(251,146,60,0.62)", 1.5, true, false);
+        if (slSeriesVis.v6_train) plotPts(sV6T, "rgba(103,232,249,0.58)", 1.5, true, false);
         if (slSeriesVis.v3_val) {
-          plotPts(sV3V, "#f87171", 2.8, false, true);
-          ctx.fillStyle = "#f87171"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(xAt(6250), yAt(5.7195), 6.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          plotPts(sV3V, "#f87171", 2.6, false, true);
+          ctx.fillStyle = "#f87171"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.arc(xAt(6250), yAt(5.7195), 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
         if (slSeriesVis.v4_val) {
-          plotPts(sV4V, "#22c55e", 3.0, false, true);
-          ctx.fillStyle = "#22c55e"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.0;
-          ctx.beginPath(); ctx.arc(xAt(9950), yAt(6.1655), 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          plotPts(sV4V, "#22c55e", 2.8, false, true);
+          ctx.fillStyle = "#22c55e"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.arc(xAt(9950), yAt(6.1655), 5.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
         if (slSeriesVis.v5_val) {
-          plotPts(sV5V, "#fbbf24", 3.6, false, true);
-          ctx.fillStyle = "#fbbf24"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.2;
-          ctx.beginPath(); ctx.arc(xAt(20000), yAt(6.8128), 7.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          plotPts(sV5V, "#fbbf24", 3.0, false, true);
+          ctx.fillStyle = "#fbbf24"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.0;
+          ctx.beginPath(); ctx.arc(xAt(20000), yAt(6.8128), 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        if (slSeriesVis.v6_val) {
+          plotPts(sV6V, "#38bdf8", 3.8, false, true);
+          ctx.fillStyle = "#38bdf8"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.arc(xAt(45500), yAt(3.9669), 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
 
         // Brush selection box
@@ -8865,16 +9019,18 @@ actions:
           ctx.lineWidth = 1.2;
           ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + ch); ctx.stroke();
           [
+            [slSeriesVis.v6_val, sV6V, "#38bdf8"],
+            [slSeriesVis.v6_train, sV6T, "#67e8f9"],
             [slSeriesVis.v5_val, sV5V, "#fbbf24"],
             [slSeriesVis.v5_train, sV5T, "#fb923c"],
             [slSeriesVis.v4_val, sV4V, "#22c55e"],
             [slSeriesVis.v3_val, sV3V, "#f87171"],
-            [slSeriesVis.v4_train, sV4T, "#38bdf8"],
+            [slSeriesVis.v4_train, sV4T, "#34d399"],
             [slSeriesVis.v3_train, sV3T, "#94a3b8"],
             [slSeriesVis.v2_train, sV2T, "#a855f7"],
           ].forEach(([on, pts, col]) => {
             if (!on) return;
-            const p = _nearestVal(pts, slHoverStep, 600);
+            const p = _nearestVal(pts, slHoverStep, 700);
             if (!p) return;
             ctx.fillStyle = col; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
             ctx.beginPath(); ctx.arc(xAt(p[0]), yAt(p[1]), 5.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -8884,13 +9040,12 @@ actions:
 
         // Legend top bar
         const leg = [
-          ["#fbbf24", "v5_causal Val (60实测点 · 6.81@20k→6.89@30k)", false],
-          ["#fb923c", "v5 Train (虚线)", true],
+          ["#38bdf8", "v6_spatial128 Val (96实测点 · 3.97@45.5k ★)", false],
+          ["#67e8f9", "v6 Train (虚线)", true],
+          ["#fbbf24", "v5_causal Val (6.81@20k)", false],
+          ["#fb923c", "v5 Train", true],
           ["#22c55e", "v4 Val", false],
-          ["#f87171", "v3 Val", false],
-          ["#38bdf8", "v4 Train", false],
-          ["#94a3b8", "v3 Train", true],
-          ["#a855f7", "v2 Train", true]
+          ["#f87171", "v3 Val", false]
         ];
         let lx = pad.l;
         ctx.font = "700 11.5px -apple-system, sans-serif";
@@ -8909,14 +9064,14 @@ actions:
 
       function zoomSLExp(factor, anchorRel) {
         const curSpan = slXMax - slXMin;
-        const newSpan = Math.max(1500, Math.min(30000, curSpan * factor));
+        const newSpan = Math.max(1500, Math.min(48000, curSpan * factor));
         const anchor = slXMin + curSpan * anchorRel;
         let ns = anchor - newSpan * anchorRel;
         let ne = ns + newSpan;
         if (ns < 0) { ne -= ns; ns = 0; }
-        if (ne > 30000) { ns -= (ne - 30000); ne = 30000; }
+        if (ne > 48000) { ns -= (ne - 48000); ne = 48000; }
         slXMin = Math.max(0, ns);
-        slXMax = Math.min(30000, ne);
+        slXMax = Math.min(48000, ne);
         drawSLExpCompare();
       }
 
@@ -8953,7 +9108,7 @@ actions:
           drawSLExpCompare();
         });
         slCanvas.addEventListener("dblclick", () => {
-          slXMin = 0; slXMax = 30000; slYMin = 0; slYMax = 11.0;
+          slXMin = 0; slXMax = 48000; slYMin = 0; slYMax = 11.0;
           drawSLExpCompare();
         });
         slCanvas.addEventListener("mousemove", e => {
@@ -8971,10 +9126,13 @@ actions:
 
           if (slTooltip) {
             const runs = DATA.real_runs || [];
+            const v6 = runs.find(r => r.run_id === "sl_allrace_v6_spatial128");
             const v5 = runs.find(r => r.run_id === "sl_allrace_v5_causal");
             const v4 = runs.find(r => r.run_id === "sl_allrace_v4_12k_reg");
             const v3 = runs.find(r => r.run_id === "sl_allrace_v3_blizz316");
             const v2 = runs.find(r => r.run_id === "sl_allrace_v2");
+            const p6v = _nearestVal(_extractEvalPts(v6), slHoverStep, 700);
+            const p6t = _nearestVal(_extractTrainPts(v6), slHoverStep, 450);
             const p5v = _nearestVal(_extractEvalPts(v5), slHoverStep, 600);
             const p5t = _nearestVal(_extractTrainPts(v5), slHoverStep, 400);
             const p4v = _nearestVal(_extractEvalPts(v4), slHoverStep, 600);
@@ -8983,15 +9141,17 @@ actions:
             const p3t = _nearestVal(_extractTrainPts(v3), slHoverStep, 400);
             const p2t = _nearestVal(_extractTrainPts(v2), slHoverStep, 600);
             const rows = [];
-            if (slSeriesVis.v5_val) rows.push(["#fbbf24", "v5_causal Val ★", p5v ? `${p5v[1].toFixed(4)} (@${p5v[0]})` : "—"]);
+            if (slSeriesVis.v6_val) rows.push(["#38bdf8", "v6_spatial128 Val ★", p6v ? `${p6v[1].toFixed(4)} (@${p6v[0]})` : "—"]);
+            if (slSeriesVis.v6_train) rows.push(["#67e8f9", "v6_spatial128 Train", p6t ? p6t[1].toFixed(4) : "—"]);
+            if (slSeriesVis.v5_val) rows.push(["#fbbf24", "v5_causal Val", p5v ? `${p5v[1].toFixed(4)} (@${p5v[0]})` : "—"]);
+            if (p6v && p5v && slSeriesVis.v6_val && slSeriesVis.v5_val) {
+              const diff65 = p6v[1] - p5v[1];
+              rows.push(["#4ade80", "v6 − v5 Val 降幅", `${diff65.toFixed(3)} (${((diff65 / p5v[1]) * 100).toFixed(1)}%)`]);
+            }
             if (slSeriesVis.v5_train) rows.push(["#fb923c", "v5_causal Train", p5t ? p5t[1].toFixed(4) : "—"]);
             if (slSeriesVis.v4_val) rows.push(["#22c55e", "v4 Val Loss", p4v ? `${p4v[1].toFixed(4)} (@${p4v[0]})` : "—"]);
             if (slSeriesVis.v3_val) rows.push(["#f87171", "v3 Val Loss", p3v ? `${p3v[1].toFixed(4)} (@${p3v[0]})` : "—"]);
-            if (p4v && p3v && slSeriesVis.v4_val && slSeriesVis.v3_val) {
-              const diff = p4v[1] - p3v[1];
-              rows.push([diff <= 0 ? "#4ade80" : "#fbbf24", "v4 − v3 Val 差值", (diff <= 0 ? "" : "+") + diff.toFixed(3)]);
-            }
-            if (slSeriesVis.v4_train) rows.push(["#38bdf8", "v4 Train", p4t ? p4t[1].toFixed(4) : "—"]);
+            if (slSeriesVis.v4_train) rows.push(["#34d399", "v4 Train", p4t ? p4t[1].toFixed(4) : "—"]);
             if (slSeriesVis.v3_train) rows.push(["#94a3b8", "v3 Train", p3t ? p3t[1].toFixed(4) : "—"]);
             if (slSeriesVis.v2_train) rows.push(["#a855f7", "v2 Train", p2t ? p2t[1].toFixed(4) : "—"]);
             slTooltip.style.display = "block";
@@ -9013,9 +9173,10 @@ actions:
           document.querySelectorAll("#slExpZoomTabs .tab-btn[data-zoom]").forEach(x => x.classList.remove("active"));
           b.classList.add("active");
           const z = b.dataset.zoom;
-          if (z === "zoom") { slXMin = 0; slXMax = 30000; slYMin = 0; slYMax = 11.0; }
-          else if (z === "valley") { slXMin = 4500; slXMax = 15500; slYMin = 4.5; slYMax = 9.5; }
-          else { slXMin = 0; slXMax = 30000; slYMin = 0; slYMax = 25.0; }
+          if (z === "zoom") { slXMin = 0; slXMax = 48000; slYMin = 0; slYMax = 11.0; }
+          else if (z === "v6") { slXMin = 0; slXMax = 48000; slYMin = 3.5; slYMax = 6.5; }
+          else if (z === "valley") { slXMin = 4500; slXMax = 15500; slYMin = 3.8; slYMax = 9.5; }
+          else { slXMin = 0; slXMax = 48000; slYMin = 0; slYMax = 25.0; }
           drawSLExpCompare();
         };
       });
@@ -9025,7 +9186,7 @@ actions:
       const slFs = document.getElementById("slExpFullscreen");
       if (slIn) slIn.onclick = () => zoomSLExp(0.7, 0.5);
       if (slOut) slOut.onclick = () => zoomSLExp(1.4, 0.5);
-      if (slRst) slRst.onclick = () => { slXMin = 0; slXMax = 30000; slYMin = 0; slYMax = 11.0; drawSLExpCompare(); };
+      if (slRst) slRst.onclick = () => { slXMin = 0; slXMax = 48000; slYMin = 0; slYMax = 11.0; drawSLExpCompare(); };
       if (slFs) slFs.onclick = () => {
         slExpH = slExpH === 460 ? 700 : 460;
         slFs.textContent = slExpH === 700 ? "↙ 还原高度" : "⛶ 加高视图";
@@ -9039,8 +9200,8 @@ actions:
         let onlyVal = false;
         valOnlyBtn.onclick = () => {
           onlyVal = !onlyVal;
-          slSeriesVis.v5_val = true; slSeriesVis.v4_val = true; slSeriesVis.v3_val = true;
-          slSeriesVis.v5_train = !onlyVal; slSeriesVis.v4_train = !onlyVal; slSeriesVis.v3_train = !onlyVal; slSeriesVis.v2_train = !onlyVal;
+          slSeriesVis.v6_val = true; slSeriesVis.v5_val = true; slSeriesVis.v4_val = true; slSeriesVis.v3_val = true;
+          slSeriesVis.v6_train = !onlyVal; slSeriesVis.v5_train = !onlyVal; slSeriesVis.v4_train = false; slSeriesVis.v3_train = false; slSeriesVis.v2_train = false;
           document.querySelectorAll("#slExpSeriesToggles input[data-series]").forEach(cb => {
             cb.checked = slSeriesVis[cb.dataset.series];
           });
@@ -11076,7 +11237,7 @@ actions:
           bd: "rgba(74,222,128,0.44)",
           items: [
             ["archive-ops", "A0", "归档与运维总览", false],
-            ["version-iteration-log", "A1", "版本迭代总日志 (v1→v6)", false],
+            ["version-iteration-log", "A1", "版本迭代总日志 (v1→v7)", false],
             ["rl-postmortem-panel", "A2", "🔧 8×H100 工程排坑实录", false],
             ["lark-ops", "A3", "飞书监控 & 一键开跑", false]
           ]

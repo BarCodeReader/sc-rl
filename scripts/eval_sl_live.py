@@ -261,6 +261,7 @@ def _evaluate_once(
         sc2_path=args.sc2_path,
         bot_difficulty=args.difficulty,
         max_episode_steps=args.max_steps,
+        forbid_neutral_attack_hijack=bool(getattr(args, "ablate_no_neutral_attack_hijack", False)),
     )
     env = _PySC2BotInstance(cfg, wcfg, worker_id=0)
     race_filter = str(getattr(args, "race", "all") or "all").lower()
@@ -292,7 +293,12 @@ def _evaluate_once(
                 with torch.no_grad(), torch.amp.autocast(
                     device_type=device.type, dtype=torch.bfloat16, enabled=(device.type == "cuda")
                 ):
-                    res = model.act(sin, kv_cache=kv, deterministic=args.deterministic)
+                    res = model.act(
+                        sin,
+                        kv_cache=kv,
+                        deterministic=args.deterministic,
+                        temperature=float(getattr(args, "temperature", 1.0)),
+                    )
                 kv = res.kv_cache.detach_() if res.kv_cache is not None else None
                 moe_top2: list[list[float]] = []
                 if res.moe_metrics.router_probs is not None:
@@ -300,7 +306,10 @@ def _evaluate_once(
                     tv, ti = torch.topk(rp, k=min(2, rp.numel()))
                     moe_top2 = [[int(ti[k]), round(float(tv[k]), 2)] for k in range(tv.numel())]
                 act_dict = _action_sample_to_dicts(res.policy.actions)[0]
-                obs, _, _, done, info = env.step(act_dict, step_meta={"win_prob": 0.5, "moe_top2": moe_top2})
+                mpm = float(res.policy.masked_prob_mass[0].item()) if res.policy.masked_prob_mass is not None else None
+                obs, _, _, done, info = env.step(
+                    act_dict, step_meta={"win_prob": 0.5, "moe_top2": moe_top2, "masked_prob_mass": mpm}
+                )
 
             dt = time.perf_counter() - t0
             ep = info.get("episode_stats") or {}
@@ -352,14 +361,23 @@ def _evaluate_once(
             b_att = int(ep.get("build_attempts", 0) or 0)
             b_ok = int(ep.get("build_accepted", 0) or 0)
             b_str = f" build={b_ok}/{b_att}" if b_att > 0 else ""
+            fb_r = ep.get("fallback_units_rate")
+            fb_str = f" fb={fb_r*100:.0f}%" if fb_r is not None else ""
+            ah_c = int(ep.get("neutral_attack_hijack_cnt", 0) or 0)
+            mpm_v = ep.get("avg_masked_prob_mass")
+            mpm_str = f" masked_p={mpm_v*100:.0f}%" if mpm_v is not None else ""
             print(
                 f"  Game {gi + 1}/{args.games} [{r_self.name} vs {r_opp.name} d={args.difficulty}] "
-                f"outcome={ep.get('outcome')} ({dt:.1f}s) | cmd_rate={ep.get('cmd_rate', 0)*100:.1f}%{acc_str}{b_str} "
-                f"epm={ep.get('epm', 0):.0f} | workers={ep.get('peak_workers')} army={ep.get('peak_army')} "
+                f"outcome={ep.get('outcome')} ({dt:.1f}s) | cmd_rate={ep.get('cmd_rate', 0)*100:.1f}%{acc_str}{b_str}{fb_str} "
+                f"atk_hijack={ah_c}{mpm_str} epm={ep.get('epm', 0):.0f} | workers={ep.get('peak_workers')} army={ep.get('peak_army')} "
                 f"bases={ep.get('expansions')} min={ep.get('avg_minerals', 0):.0f} killed={ep.get('killed_value', 0):.0f}",
                 flush=True,
             )
-            print(f"    units={ep.get('unit_comp')} | top_abilities={ep.get('top_abilities')}", flush=True)
+            print(
+                f"    units={ep.get('unit_comp')} | top_abilities={ep.get('top_abilities')} | "
+                f"top_rej={ep.get('top_reject_codes', [])[:4]}",
+                flush=True,
+            )
             if saved_sc2 or saved_2d:
                 print(f"    💾 saved: .SC2Replay={saved_sc2 or '-'} | 2D_JSON={saved_2d or '-'}", flush=True)
     finally:
@@ -383,6 +401,12 @@ def main() -> None:
     parser.add_argument("--difficulty", type=int, default=2, help="SC2 AI difficulty (1=VeryEasy..7=VeryHard)")
     parser.add_argument("--max-steps", type=int, default=1200, help="Max agent steps per game (~7.1 min @ step_mul=8)")
     parser.add_argument("--deterministic", action="store_true", help="Use argmax instead of stochastic sampling")
+    parser.add_argument("--temperature", type=float, default=1.0, help="Sampling temperature (default 1.0; try 0.8 for SL)")
+    parser.add_argument(
+        "--ablate-no-neutral-attack-hijack",
+        action="store_true",
+        help="Diagnostic A/B ablation ONLY: prevent Attack/Move/Patrol from targeting neutral alliance==3 units",
+    )
     parser.add_argument("--save-replay-dir", type=Path, default=None, help="Output dir for native .SC2Replay files")
     parser.add_argument("--save-2d-dir", type=Path, default=Path("results/replays_2d"), help="Output dir for playable 2D JSONs")
     parser.add_argument("--no-save-2d", action="store_true", help="Disable 2D JSON export")

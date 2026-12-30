@@ -743,6 +743,7 @@ def translate_action_to_sc2_command(
     frame_ctx: LiveFrameContext,
     catalog: SC2AbilityCatalog,
     cfg: SCMoEFormerConfig,
+    forbid_neutral_attack_hijack: bool = False,
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """Translates a 6-head SC-MoE-Former action dict into a concrete SC2 Raw UnitCommand spec.
 
@@ -818,6 +819,8 @@ def translate_action_to_sc2_command(
         "target_kind": "none",
     }
 
+    neutral_hijack = False
+    neutral_attack_hijack = False
     if meta.target_type == TARGET_NONE:
         cmd["target_kind"] = "none"
     elif meta.target_type in (TARGET_POINT, TARGET_POINT_OR_NONE):
@@ -836,8 +839,15 @@ def translate_action_to_sc2_command(
             cmd["target_kind"] = "unit"
             cmd["target_unit_tag"] = tgt_tag
     else:
-        # TARGET_POINT_OR_UNIT: prefer unit target if pointer picked an enemy/mineral/neutral unit
-        if tgt_tag > 0 and tgt_alliance in (3, 4):
+        # TARGET_POINT_OR_UNIT: prefer unit target if pointer picked an enemy/mineral/neutral unit.
+        # Pure diagnostic telemetry: detect neutral mineral/geyser hijack on Attack/Move/Patrol!
+        aname_low = meta.name.lower()
+        is_atk_or_move = any(tok in aname_low for tok in ("attack", "move", "patrol"))
+        if tgt_tag > 0 and tgt_alliance == 3:
+            neutral_hijack = True
+            if is_atk_or_move:
+                neutral_attack_hijack = True
+        if tgt_tag > 0 and tgt_alliance in (3, 4) and not (forbid_neutral_attack_hijack and neutral_attack_hijack):
             cmd["target_kind"] = "unit"
             cmd["target_unit_tag"] = tgt_tag
         else:
@@ -852,5 +862,7 @@ def translate_action_to_sc2_command(
         "is_building": bool(meta.is_building),
         "n_units": len(best_exec_tags),
         "fallback_units": fallback_used,
+        "neutral_hijack": neutral_hijack,
+        "neutral_attack_hijack": neutral_attack_hijack,
         "target_kind": cmd["target_kind"],
     }

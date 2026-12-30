@@ -199,6 +199,10 @@ def _aggregate_games(games: list[dict[str, Any]], diff_id: int) -> dict[str, Any
         "build_accepted": b_ok,
         "build_accept_rate": round(b_ok / b_att, 4) if b_att > 0 else None,
         "fallback_units_rate": _mean("fallback_units_rate"),
+        "neutral_hijack_cnt": sum(int(g.get("neutral_hijack_cnt", 0) or 0) for g in games),
+        "neutral_attack_hijack_cnt": sum(int(g.get("neutral_attack_hijack_cnt", 0) or 0) for g in games),
+        "neutral_hijack_rate": _mean("neutral_hijack_rate"),
+        "avg_masked_prob_mass": _mean("avg_masked_prob_mass"),
         "epm": round(_mean("epm"), 1),
         "peak_workers": round(_mean("peak_workers"), 1),
         "peak_army": round(_mean("peak_army"), 1),
@@ -226,6 +230,8 @@ def evaluate_model_on_ladder(
     fallback_cfg_path: Path,
     device: torch.device,
     save_replay_dir: Path | None,
+    temperature: float = 1.0,
+    forbid_neutral_attack_hijack: bool = False,
 ) -> dict[str, Any]:
     model, cfg, meta = _load_model_from_ckpt(ckpt_path, fallback_cfg_path, device)
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
@@ -233,6 +239,7 @@ def evaluate_model_on_ladder(
         f"\n[ai_ladder] === Evaluating '{model_name}' ({ckpt_path}) ===\n"
         f"  step={meta['step']:,} | best_val={meta['best_val_loss']} | spatial={cfg.spatial_size} | "
         f"actions={cfg.num_action_types} | v6_vocab={cfg.use_v6_vocab} | rope2d={cfg.use_hybrid_2d_rope} | "
+        f"temp={temperature} | ablate_no_neut_atk={forbid_neutral_attack_hijack} | "
         f"workers={num_workers} | games/tier={games_per_diff} | max_steps={max_steps} (~{max_steps*8/22.4/60:.1f}m)",
         flush=True,
     )
@@ -251,6 +258,7 @@ def evaluate_model_on_ladder(
             bot_difficulty=diff_id,
             max_episode_steps=max_steps,
             balanced_races=True,
+            forbid_neutral_attack_hijack=bool(forbid_neutral_attack_hijack),
             pin_cpu_affinity=False,
             seed=42 + diff_id * 100,
         )
@@ -271,10 +279,16 @@ def evaluate_model_on_ladder(
                     dtype=torch.bfloat16,
                     enabled=use_bf16,
                 ):
-                    res = model.act(step_in, kv_cache=kv_cache, deterministic=deterministic)
+                    res = model.act(step_in, kv_cache=kv_cache, deterministic=deterministic, temperature=temperature)
                 kv_cache = res.kv_cache.detach_() if res.kv_cache is not None else None
                 act_dicts = _action_sample_to_dicts(res.policy.actions)
-                obs1_list, _, _, dones, infos = pool.step(act_dicts, [None] * n_w)
+                mpm_t = res.policy.masked_prob_mass
+                step_metas = (
+                    [{"masked_prob_mass": float(mpm_t[i].item())} for i in range(n_w)]
+                    if mpm_t is not None
+                    else None
+                )
+                obs1_list, _, _, dones, infos = pool.step(act_dicts, [None] * n_w, step_metas=step_metas)
 
                 done_ids = [i for i, d in enumerate(dones) if bool(d)]
                 if done_ids and kv_cache is not None:
@@ -333,8 +347,9 @@ def evaluate_model_on_ladder(
             f"  => [{model_name} vs {d_name}(d={diff_id})] "
             f"Win={tier_stat['win_rate']*100:.1f}% ({tier_stat['wins']}W/{tier_stat['losses']}L/{tier_stat['ties']}T) | "
             f"accept={tier_stat['cmd_accept_rate']*100:.1f}% build={b_pct} ({tier_stat['build_accepted']}/{tier_stat['build_attempts']}) "
-            f"fallback={tier_stat['fallback_units_rate']*100:.1f}% | EPM={tier_stat['epm']} army={tier_stat['peak_army']} "
-            f"dur={tier_stat['avg_duration_min']}m | top_build_rej={tier_stat['top_build_reject_codes'][:3]}",
+            f"fb={tier_stat['fallback_units_rate']*100:.1f}% atk_hijack={tier_stat['neutral_attack_hijack_cnt']} "
+            f"masked_p={tier_stat['avg_masked_prob_mass']*100:.1f}% | EPM={tier_stat['epm']} army={tier_stat['peak_army']} "
+            f"kill={tier_stat['killed_value']} dur={tier_stat['avg_duration_min']}m | top_build_rej={tier_stat['top_build_reject_codes'][:3]}",
             flush=True,
         )
 
@@ -343,6 +358,8 @@ def evaluate_model_on_ladder(
         "checkpoint": str(ckpt_path),
         "meta": meta,
         "deterministic": bool(deterministic),
+        "temperature": float(temperature),
+        "forbid_neutral_attack_hijack": bool(forbid_neutral_attack_hijack),
         "max_steps": max_steps,
         "games_per_diff": games_per_diff,
         "estimated_elo": _estimate_ladder_elo(tiers),
@@ -402,6 +419,12 @@ def main() -> None:
     parser.add_argument("--sc2-path", type=str, default=str(ROOT / "data" / "sc2" / "StarCraftII"))
     parser.add_argument("--backend", choices=["pysc2", "mock"], default="pysc2")
     parser.add_argument("--deterministic", action="store_true", help="Use argmax instead of stochastic sampling")
+    parser.add_argument("--temperature", type=float, default=1.0, help="Sampling temperature (e.g. 0.8 for SL calibration)")
+    parser.add_argument(
+        "--ablate-no-neutral-attack-hijack",
+        action="store_true",
+        help="Diagnostic A/B ablation ONLY: prevent Attack/Move/Patrol from targeting neutral alliance==3 units",
+    )
     parser.add_argument("--device", type=str, default="", help="Torch device (default: cuda:0 if available else cpu)")
     parser.add_argument("--out", type=Path, default=Path("results/ai_ladder_benchmark.json"))
     parser.add_argument("--save-replay-dir", type=Path, default=Path("results/sc2_replays/ai_ladder"))
@@ -441,6 +464,8 @@ def main() -> None:
             fallback_cfg_path=args.config,
             device=device,
             save_replay_dir=None if args.no_save_replays else args.save_replay_dir,
+            temperature=args.temperature,
+            forbid_neutral_attack_hijack=args.ablate_no_neutral_attack_hijack,
         )
         report["models"][name] = res
         report["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
