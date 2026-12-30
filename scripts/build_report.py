@@ -850,6 +850,15 @@ def _load_ai_ladder_benchmark() -> dict[str, Any]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(data, dict) and data.get("models"):
+                # Normalize displayed Elo with monotonic Bradley-Terry MLE so partial-tier runs
+                # (e.g. d2-only) are fairly comparable to multi-tier runs without mutating raw JSON.
+                import sys
+                if str(ROOT) not in sys.path:
+                    sys.path.insert(0, str(ROOT))
+                from scripts.eval_ai_ladder import _estimate_ladder_elo
+                for m in data["models"].values():
+                    if isinstance(m, dict) and isinstance(m.get("tiers"), dict):
+                        m["estimated_elo"] = _estimate_ladder_elo(m["tiers"])
                 data["is_placeholder"] = False
                 return data
         except Exception:

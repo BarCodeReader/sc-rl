@@ -116,21 +116,43 @@ def _parse_model_specs(raw_specs: list[str]) -> list[tuple[str, Path]]:
 
 
 def _estimate_ladder_elo(tier_results: dict[str, dict[str, Any]]) -> float:
-    """Computes a smooth Elo estimate from winrates across evaluated Built-in AI difficulty tiers."""
-    num, den = 0.0, 0.0
+    """Computes a monotonic Bradley-Terry MLE Elo from winrates across evaluated tiers.
+
+    Unlike naive per-tier logit averaging (where losing 0/18 to Elite artificially raised
+    Elo above losing 0/18 only to Easy), MLE with a weak prior ensures that losing to a
+    harder opponent never inflates Elo and scoring a tie/win always increases Elo.
+    """
+    obs: list[tuple[float, float, float]] = []
     for d_key, stat in tier_results.items():
         diff_id = int(stat.get("difficulty", d_key.lstrip("d")))
-        n_g = int(stat.get("games", 0))
+        n_g = float(stat.get("games", 0))
         if n_g <= 0:
             continue
         anchor = DIFF_ELO_ANCHOR.get(diff_id, 1500.0)
-        # Treat ties as 0.5 score; clamp [0.03, 0.97] for bounded logistic inversion
-        score = (float(stat.get("wins", 0)) + 0.5 * float(stat.get("ties", 0))) / float(n_g)
-        score_c = float(np.clip(score, 0.03, 0.97))
-        elo_d = anchor + 400.0 * float(np.log10(score_c / (1.0 - score_c)))
-        num += elo_d * n_g
-        den += n_g
-    return round(num / max(1.0, den), 1)
+        score = float(stat.get("wins", 0)) + 0.5 * float(stat.get("ties", 0))
+        obs.append((anchor, n_g, score))
+    if not obs:
+        return 0.0
+
+    # Weak Gaussian prior centered at 900 (sigma=350) keeps 0% / 100% runs bounded & monotonic
+    prior_mu, prior_inv_var = 900.0, 1.0 / (350.0 ** 2)
+    scale = float(np.log(10.0) / 400.0)
+
+    def _grad(theta: float) -> float:
+        g = -(theta - prior_mu) * prior_inv_var
+        for anchor, n_g, score in obs:
+            p = 1.0 / (1.0 + float(np.exp(-scale * (theta - anchor))))
+            g += scale * (score - n_g * p)
+        return g
+
+    lo, hi = 400.0, 2600.0
+    for _ in range(50):
+        mid = 0.5 * (lo + hi)
+        if _grad(mid) > 0.0:
+            lo = mid
+        else:
+            hi = mid
+    return round(0.5 * (lo + hi), 1)
 
 
 def _aggregate_games(games: list[dict[str, Any]], diff_id: int) -> dict[str, Any]:

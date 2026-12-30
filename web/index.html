@@ -11641,13 +11641,30 @@ actions:
           badge.textContent = `LIVE BENCHMARK · ${entries.length} 个模型 · 更新 ${bench.updated_at || ""}`;
         }
 
-        entries.sort((a, b) => (Number(b[1].estimated_elo || 0) - Number(a[1].estimated_elo || 0)));
+        const _easyScore = (m) => {
+          const d2 = (m.tiers || {}).d2;
+          if (!d2 || !d2.games) return -1;
+          return (Number(d2.wins || 0) + 0.5 * Number(d2.ties || 0)) / Number(d2.games);
+        };
+        const _buildRate = (m) => {
+          const tv = Object.values(m.tiers || {});
+          const att = tv.reduce((s, t) => s + Number(t.build_attempts || 0), 0);
+          const ok = tv.reduce((s, t) => s + Number(t.build_accepted || 0), 0);
+          return att > 0 ? ok / att : 0;
+        };
+        entries.sort((a, b) => {
+          const sDiff = _easyScore(b[1]) - _easyScore(a[1]);
+          if (Math.abs(sDiff) > 1e-6) return sDiff;
+          const bDiff = _buildRate(b[1]) - _buildRate(a[1]);
+          if (Math.abs(bDiff) > 1e-6) return bDiff;
+          return Number(b[1].estimated_elo || 0) - Number(a[1].estimated_elo || 0);
+        });
 
         const fmtTier = (t) => {
           if (!t || !t.games) return `<span style="color:#64748b">—</span>`;
           const pct = (Number(t.win_rate || 0) * 100).toFixed(1);
-          const col = t.win_rate >= 0.65 ? "#4ade80" : t.win_rate >= 0.35 ? "#fde047" : "#fca5a5";
-          return `<b style="color:${col}">${pct}%</b><br><span style="font-size:11px;color:#94a3b8">${t.wins}W/${t.losses}L/${t.ties}T</span>`;
+          const col = t.win_rate >= 0.65 ? "#4ade80" : t.win_rate >= 0.35 ? "#fde047" : (t.ties > 0 ? "#fbbf24" : "#fca5a5");
+          return `<b style="color:${col}">${pct}%</b><br><span style="font-size:11px;color:#94a3b8">${t.wins}W/${t.losses}L/${t.ties}T · ${Number(t.avg_duration_min || 0).toFixed(1)}m</span>`;
         };
 
         const rowsHtml = entries.map(([name, m], idx) => {
@@ -11656,8 +11673,6 @@ actions:
           const bAtt = tierVals.reduce((s, t) => s + Number(t.build_attempts || 0), 0);
           const bOk = tierVals.reduce((s, t) => s + Number(t.build_accepted || 0), 0);
           const bPct = bAtt > 0 ? ((bOk / bAtt) * 100).toFixed(1) + "%" : "n/a";
-          const accs = tierVals.map(t => t.cmd_accept_rate).filter(v => v !== null && v !== undefined);
-          const aPct = accs.length ? ((accs.reduce((s, v) => s + Number(v), 0) / accs.length) * 100).toFixed(1) + "%" : "n/a";
           const fbs = tierVals.map(t => t.fallback_units_rate).filter(v => v !== null && v !== undefined);
           const fbPct = fbs.length ? ((fbs.reduce((s, v) => s + Number(v), 0) / fbs.length) * 100).toFixed(1) + "%" : "n/a";
 
@@ -11666,30 +11681,30 @@ actions:
           const topRej = Object.entries(rejMap).sort((a, b) => b[1] - a[1]).slice(0, 2)
             .map(([k, c]) => `<code>${k}</code>(${c})`).join(" · ") || "<span style='color:#64748b'>无</span>";
 
-          const topTierKey = tiers.d7 ? "d7" : (tiers.d5 ? "d5" : (tiers.d2 ? "d2" : Object.keys(tiers)[0]));
-          const pr = (topTierKey && tiers[topTierKey] && tiers[topTierKey].per_race) || {};
-          const raceStr = ["zerg", "terran", "protoss"]
-            .filter(r => pr[r])
-            .map(r => `${r[0].toUpperCase()}:${(pr[r].win_rate * 100).toFixed(0)}%`)
-            .join(" ");
+          const refTier = tiers.d2 || tiers.d3 || tiers.d5 || tiers.d7 || tierVals[0] || {};
+          const cmdPct = (Number(refTier.cmd_rate || 0) * 100).toFixed(1);
+          const wkAvg = Number(refTier.peak_workers || 0).toFixed(1);
+          const armyAvg = Number(refTier.peak_army || 0).toFixed(1);
+          const tempTag = m.temperature !== undefined ? `T=${m.temperature}${m.arg_temperature !== undefined && m.arg_temperature !== null ? `/a${m.arg_temperature}` : ""}` : "";
 
           const step = Number((m.meta && m.meta.step) || 0);
           const rowBg = idx === 0 ? "background:rgba(56,189,248,0.10)" : "";
           const atkHij = tierVals.reduce((s, t) => s + Number(t.neutral_attack_hijack_cnt || 0), 0);
+          const neutHijRate = (Number(refTier.neutral_hijack_rate || 0) * 100).toFixed(0);
           const gateOk = Boolean(tiers.d2 && tiers.d3 && tiers.d2.win_rate >= 0.8 && tiers.d3.win_rate >= 0.5 && (bAtt === 0 || (bOk / bAtt) >= 0.8));
           const gateTag = (tiers.d2 && tiers.d3)
             ? (gateOk ? `<span class="placeholder-tag real">PASS</span>` : `<span class="placeholder-tag">待达标</span>`)
-            : `<span style="color:#64748b">—</span>`;
+            : `<span class="placeholder-tag">d2 诊断</span>`;
           return `
             <tr style="${rowBg}">
-              <td><b><code>${name}</code></b><br><span style="font-size:11px;color:#94a3b8">step ${step.toLocaleString()}${raceStr ? " · " + raceStr : ""}</span></td>
+              <td><b><code>${name}</code></b><br><span style="font-size:11px;color:#94a3b8">step ${step.toLocaleString()} · ${tempTag} · cmd ${cmdPct}% · 农${wkAvg}/兵${armyAvg}</span></td>
               <td><b style="color:#7dd3fc;font-family:ui-monospace,monospace">${Number(m.estimated_elo || 0).toFixed(0)}</b><br>${gateTag}</td>
               <td>${fmtTier(tiers.d2)}</td>
               <td>${fmtTier(tiers.d3)}</td>
               <td>${fmtTier(tiers.d5)}</td>
               <td>${fmtTier(tiers.d7)}</td>
               <td><b>${bPct}</b><br><span style="font-size:11px;color:#94a3b8">${bOk}/${bAtt} · fb ${fbPct}</span></td>
-              <td style="font-size:11.5px">${topRej}${atkHij > 0 ? `<br><span style="color:#fca5a5">atk_hijack: ${atkHij}</span>` : ""}</td>
+              <td style="font-size:11.5px">${topRej}${atkHij > 0 ? `<br><span style="color:#fca5a5">atk_hijack: ${atkHij} · neut ${neutHijRate}%</span>` : `<br><span style="color:#94a3b8">neut ${neutHijRate}%</span>`}</td>
             </tr>
           `;
         }).join("");

@@ -621,6 +621,23 @@ class TestSCMoEFormer(unittest.TestCase):
             out_cont1, _ = temp.forward_step(r_next[1:2], kv_cache=kv1)
             self.assertTrue(torch.allclose(out_batched[1:2], out_cont1, atol=1e-5))
 
+    def test_ladder_elo_monotonic_mle(self) -> None:
+        """Losing to harder tiers must never inflate Elo; scoring a tie/win must increase Elo."""
+        from scripts.eval_ai_ladder import _estimate_ladder_elo
+
+        elo_d2_loss = _estimate_ladder_elo({"d2": {"difficulty": 2, "games": 18, "wins": 0, "ties": 0}})
+        elo_d2_d5_d7_loss = _estimate_ladder_elo({
+            "d2": {"difficulty": 2, "games": 18, "wins": 0, "ties": 0},
+            "d5": {"difficulty": 5, "games": 18, "wins": 0, "ties": 0},
+            "d7": {"difficulty": 7, "games": 18, "wins": 0, "ties": 0},
+        })
+        elo_d2_tie = _estimate_ladder_elo({"d2": {"difficulty": 2, "games": 18, "wins": 0, "ties": 1}})
+        elo_d2_win = _estimate_ladder_elo({"d2": {"difficulty": 2, "games": 18, "wins": 9, "ties": 0}})
+        self.assertLessEqual(elo_d2_d5_d7_loss, elo_d2_loss)
+        self.assertGreater(elo_d2_tie, elo_d2_loss)
+        self.assertGreater(elo_d2_win, elo_d2_tie)
+        self.assertGreater(elo_d2_win, 1000.0)
+
 
 if __name__ == "__main__":
     unittest.main()
