@@ -844,6 +844,24 @@ def _export_iteration_log_markdown(iter_log: dict[str, Any]) -> None:
     out_md.write_text("\n".join(lines), encoding="utf-8")
 
 
+def _load_ai_ladder_benchmark() -> dict[str, Any]:
+    path = RESULTS_DIR / "ai_ladder_benchmark.json"
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("models"):
+                data["is_placeholder"] = False
+                return data
+        except Exception:
+            pass
+    return {
+        "schema_version": 1,
+        "is_placeholder": True,
+        "updated_at": "",
+        "models": {},
+    }
+
+
 def build_report() -> None:
     real_runs = _load_real_runs()
     video_slots = _load_video_slots()
@@ -855,6 +873,7 @@ def build_report() -> None:
     selfplay_showcase = _load_selfplay_showcase()
     rl_journal = _load_rl_journal()
     version_iteration_log = _load_version_iteration_log()
+    ai_ladder_benchmark = _load_ai_ladder_benchmark()
     _export_iteration_log_markdown(version_iteration_log)
 
     payload = {
@@ -883,6 +902,7 @@ def build_report() -> None:
         },
         "dataset_profile": dataset_profile,
         "blind_test": blind_test,
+        "ai_ladder_benchmark": ai_ladder_benchmark,
         "selfplay_showcase": selfplay_showcase,
         "rl_journal": rl_journal,
         "version_iteration_log": version_iteration_log,

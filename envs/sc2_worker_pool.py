@@ -92,6 +92,7 @@ class WorkerConfig:
     save_replay_dir: str = ""
     save_2d_replay_dir: str = ""
     record_2d_every: int = 20  # Export 1 playable 2D replay JSON every N completed games on worker 0
+    balanced_races: bool = False  # Deterministic 1:1:1 Z/T/P round-robin across workers for unbiased eval
     pin_cpu_affinity: bool = False  # Let Linux scheduler spread 84+ multi-threaded SC2 binaries freely across 188 cores
     seed: int = 42
 
@@ -234,6 +235,25 @@ def discover_sc2_root_and_maps(
     return chosen_root, selected
 
 
+_ACTION_RESULT_NAME_CACHE: dict[int, str] | None = None
+
+
+def _action_result_name(code: int) -> str:
+    """Maps SC2 `error_pb2.ActionResult` integer code to its human-readable enum name."""
+    global _ACTION_RESULT_NAME_CACHE
+    if _ACTION_RESULT_NAME_CACHE is None:
+        mapping: dict[int, str] = {1: "Success"}
+        try:
+            from s2clientprotocol import error_pb2 as err_pb
+
+            for name, val in err_pb.ActionResult.items():
+                mapping[int(val)] = str(name)
+        except Exception:
+            pass
+        _ACTION_RESULT_NAME_CACHE = mapping
+    return _ACTION_RESULT_NAME_CACHE.get(int(code), f"Code{int(code)}")
+
+
 def _record_action_response(exec_info: dict[str, Any], act_resp: Any) -> dict[str, Any]:
     """Reads SC2 ResponseAction.result (ActionResult.Success == 1) at zero extra RPC cost."""
     if act_resp is None:
@@ -244,6 +264,7 @@ def _record_action_response(exec_info: dict[str, Any], act_resp: Any) -> dict[st
     code = int(res_list[0])
     out = dict(exec_info)
     out["sc2_result"] = code
+    out["sc2_result_name"] = _action_result_name(code)
     out["sc2_accepted"] = code == 1
     return out
 
@@ -453,6 +474,9 @@ class _EpisodeTracker:
         self.build_attempts = 0
         self.build_accepted = 0
         self.build_rejected = 0
+        self.fallback_units_cnt = 0
+        self.reject_codes: dict[str, int] = {}
+        self.build_reject_codes: dict[str, int] = {}
         self.peak_workers = 0
         self.peak_army = 0
         self.minerals_sum = 0.0
@@ -492,13 +516,20 @@ class _EpisodeTracker:
 
         if exec_info1.get("issued"):
             self.cmd_issued += 1
+            if exec_info1.get("fallback_units"):
+                self.fallback_units_cnt += 1
             aname = str(exec_info1.get("ability_name") or f"ab_{exec_info1.get('ability_id', 0)}")
             self.ability_counts[aname] = self.ability_counts.get(aname, 0) + 1
+            rej_name = str(
+                exec_info1.get("sc2_result_name")
+                or _action_result_name(int(exec_info1.get("sc2_result", 0)))
+            )
             if "sc2_accepted" in exec_info1:
                 if exec_info1["sc2_accepted"]:
                     self.cmd_accepted += 1
                 else:
                     self.cmd_rejected += 1
+                    self.reject_codes[rej_name] = self.reject_codes.get(rej_name, 0) + 1
             if exec_info1.get("is_building"):
                 self.build_attempts += 1
                 if "sc2_accepted" in exec_info1:
@@ -506,6 +537,7 @@ class _EpisodeTracker:
                         self.build_accepted += 1
                     else:
                         self.build_rejected += 1
+                        self.build_reject_codes[rej_name] = self.build_reject_codes.get(rej_name, 0) + 1
 
         wp = step_meta.get("win_prob") if isinstance(step_meta, dict) else None
         if wp is not None:
@@ -551,6 +583,9 @@ class _EpisodeTracker:
             "build_attempts": self.build_attempts,
             "build_accepted": self.build_accepted,
             "build_rejected": self.build_rejected,
+            "fallback_units_rate": round(self.fallback_units_cnt / max(1, self.cmd_issued), 4),
+            "top_reject_codes": sorted(self.reject_codes.items(), key=lambda kv: -kv[1])[:6],
+            "top_build_reject_codes": sorted(self.build_reject_codes.items(), key=lambda kv: -kv[1])[:6],
             "epm": round(self.cmd_issued / dur_min, 1),
             "peak_workers": self.peak_workers,
             "peak_army": self.peak_army,
@@ -586,7 +621,11 @@ class _MockSC2Instance:
         self.ep_count = 0
 
     def reset(self, self_race: Race | None = None, opp_race: Race | None = None) -> tuple[RawObservation, RawObservation | None]:
-        r1, r2 = sample_matchup(self.rng)
+        if self.wcfg.balanced_races:
+            r1 = Race(self.worker_id % 3)
+            r2 = Race((self.worker_id + self.ep_count) % 3)
+        else:
+            r1, r2 = sample_matchup(self.rng)
         self.self_race = self_race if self_race is not None else r1
         self.opp_race = opp_race if opp_race is not None else r2
         self.step_idx = 0
@@ -622,6 +661,13 @@ class _MockSC2Instance:
                 "outcome": "victory" if reward > 0 else "defeat",
                 "won": reward > 0,
                 "cmd_rate": 0.68,
+                "cmd_accept_rate": 0.94,
+                "build_attempts": 10,
+                "build_accepted": 8,
+                "build_rejected": 2,
+                "fallback_units_rate": 0.12,
+                "top_reject_codes": [["CantBuildLocationInvalid", 2]],
+                "top_build_reject_codes": [["CantBuildLocationInvalid", 2]],
                 "epm": 115.0,
                 "peak_workers": 42,
                 "peak_army": 24,
@@ -643,6 +689,8 @@ class _MockSC2Instance:
             "step": self.step_idx,
             "race": int(self.self_race),
             "opp_race": int(self.opp_race),
+            "self_race": RACE_NAME_MAP.get(int(self.self_race), "Zerg").lower(),
+            "opp_race_name": RACE_NAME_MAP.get(int(self.opp_race), "Terran").lower(),
             "map": "MockMap64",
             "cmd_issued": a1 > 0,
             "outcome": ("victory" if reward > 0 else "defeat") if done else "",
@@ -699,7 +747,11 @@ class _PySC2BotInstance:
     def reset(self, self_race: Race | None = None, opp_race: Race | None = None) -> tuple[RawObservation, RawObservation | None]:
         from s2clientprotocol import sc2api_pb2 as sc_pb
 
-        r1, r2 = sample_matchup(self.rng)
+        if self.wcfg.balanced_races:
+            r1 = Race(self.worker_id % 3)
+            r2 = Race((self.worker_id + self.ep_count) % 3)
+        else:
+            r1, r2 = sample_matchup(self.rng)
         self.self_race = self_race if self_race is not None else r1
         self.opp_race = opp_race if opp_race is not None else r2
         map_path = self.map_paths[int(self.rng.integers(0, len(self.map_paths)))]
@@ -813,6 +865,8 @@ class _PySC2BotInstance:
             "step": self.step_idx,
             "race": int(self.self_race),
             "opp_race": int(self.opp_race),
+            "self_race": RACE_NAME_MAP.get(int(self.self_race), "Zerg").lower(),
+            "opp_race_name": RACE_NAME_MAP.get(int(self.opp_race), "Terran").lower(),
             "map": self._last_map_name,
             "cmd_issued": bool(exec_info.get("issued")),
             "ability_id": int(exec_info.get("ability_id", 0)),
@@ -1048,6 +1102,8 @@ class _PySC2SelfPlayInstance:
             "step": self.step_idx,
             "race": int(self.self_race),
             "opp_race": int(self.opp_race),
+            "self_race": RACE_NAME_MAP.get(int(self.self_race), "Zerg").lower(),
+            "opp_race_name": RACE_NAME_MAP.get(int(self.opp_race), "Terran").lower(),
             "map": self._last_map_name,
             "cmd_issued": bool(ex1.get("issued")),
             "p2_cmd_issued": bool(ex2.get("issued")),
@@ -1253,6 +1309,7 @@ class SC2WorkerPool:
                 save_replay_dir=wcfg.save_replay_dir,
                 save_2d_replay_dir=wcfg.save_2d_replay_dir,
                 record_2d_every=wcfg.record_2d_every,
+                balanced_races=wcfg.balanced_races,
                 pin_cpu_affinity=wcfg.pin_cpu_affinity,
                 seed=wcfg.seed,
             )

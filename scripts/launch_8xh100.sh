@@ -2,8 +2,8 @@
 # ==============================================================================
 # sc-rl Unified Operations & Experiment Launcher (Single Source of Truth)
 # ==============================================================================
-# Launcher Version : v6.0 (2026-12-24)
-# Tracking Ledger  : results/launch_history.jsonl (every sync/prepare/sl/rl/record/stop logged!)
+# Launcher Version : v6.1 (2026-12-30)
+# Tracking Ledger  : results/launch_history.jsonl (every sync/prepare/sl/arena/rl/record/stop logged!)
 # Persistent Config: .env.local (gitignored, auto-loaded):
 #     export SC_RL_STORAGE="/mnt/bn/bytenas-yunyike/sc-rl-main/data"
 #     export LARK_WEBHOOK_URL="https://open.larkoffice.com/open-apis/bot/v2/hook/xxxx"
@@ -26,10 +26,13 @@
 #                   footprint/pylon-power/open-geyser, 8x8 Fine Skip), zero-pollution exact target
 #                   gating, collision-free 640-action & 320-unit vocab, D1 canonical monotonic
 #                   selected_units pointer, Hybrid 4-Head 2D RoPE + 2-Head NoPE (pure exact NLL).
+#   v6.1 (Dec 30) : Standalone Offline Built-in AI Ladder Arena (`arena` mode, Easy/Hard/Elite d=2/5/7)
+#                   with 18-worker parallel SC2 4.10 full games, strict 1:1:1 race balance,
+#                   SC2 ActionResult rejection code diagnostics, and HTML Leaderboard export.
 # ==============================================================================
 set -euo pipefail
 
-LAUNCHER_VERSION="v6.0-20261224"
+LAUNCHER_VERSION="v6.1-20261230"
 REPO_SLUG="${SC_RL_REPO:-BarCodeReader/sc-rl}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
@@ -85,6 +88,7 @@ SYNC_FILES=(
   "scripts/prepare_all_data.sh"
   "scripts/prepare_dataset.py"
   "scripts/eval_sl_live.py"
+  "scripts/eval_ai_ladder.py"
   "scripts/blind_test_sl.py"
   "scripts/build_report.py"
   "scripts/inspect_dataset.py"
@@ -203,6 +207,7 @@ Core Workflow Commands:
   prepare-v6                      ★ Re-decode 12k replays into compact v6 128x128 bitplane shards
   sl-v6 [run_id]                  ★ Phase 1 v6: 8xH100 DDP (128x128 + RoPE + FineSkip + Monotonic)
   auto-v6 [run_id]                ★ Full unattended pipeline: prepare-v6 -> watch-record -> sl-v6
+  arena [models...]               ★ Offline Built-in AI Ladder (Easy/Hard/Elite d=2,5,7 -> real WR + Elo)
   sl [run_id]                     Phase 1 legacy: 8xH100 DDP Causal SL (configs/base.yaml)
   record [run_id] [ckpt]          One-shot live SC2 4.10 3-race eval -> saves .SC2Replay + 2D JSON
   watch-record [run_id] [ckpt]    Sidecar milestone recorder (cuda:7, every +5k steps -> .SC2Replay + 2D)
@@ -254,7 +259,7 @@ PY
       curl -fsSL "https://raw.githubusercontent.com/${REPO_SLUG}/${RESOLVED_SHA}/${f}" -o "${f}.sync_tmp"
       mv "${f}.sync_tmp" "${f}"
     done
-    chmod +x scripts/launch_8xh100.sh scripts/prepare_all_data.sh scripts/eval_sl_live.py scripts/render_3d_replay.py 2>/dev/null || true
+    chmod +x scripts/launch_8xh100.sh scripts/prepare_all_data.sh scripts/eval_sl_live.py scripts/eval_ai_ladder.py scripts/render_3d_replay.py 2>/dev/null || true
     echo "${RESOLVED_SHA}" > "${ROOT_DIR}/.synced_commit"
     _track_launch "sync" "${RESOLVED_SHA}" "synced ${#SYNC_FILES[@]} files from ${REPO_SLUG}@${RESOLVED_SHA}"
     echo "✅ Synced cleanly to commit ${RESOLVED_SHA} (recorded in .synced_commit & results/launch_history.jsonl)"
@@ -291,6 +296,7 @@ PY
       sl|sl-v6|auto-v6) DEFAULT_SESSION="scrl_sl" ;;
       prepare|prepare-v6) DEFAULT_SESSION="scrl_prep" ;;
       rl)           DEFAULT_SESSION="scrl_rl" ;;
+      arena)        DEFAULT_SESSION="scrl_arena" ;;
       record|watch-record) DEFAULT_SESSION="scrl_rec" ;;
       *)            DEFAULT_SESSION="scrl" ;;
     esac
@@ -315,6 +321,7 @@ PY
       NUM_ENVS BOT_ENVS BOT_DIFFICULTY MAX_UPDATES MAX_EP_STEPS KL_COEF CRITIC_LR CRITIC_WARMUP \
       ACTOR_LR_WARMUP ROUTER_WARMUP_FREEZE RL_RESUME RL_CKPT_DIR SL_ANCHOR_CKPT RL_MAPS \
       LOG_INTERVAL SNAPSHOT_INTERVAL \
+      ARENA_MODELS ARENA_DIFFS ARENA_GAMES ARENA_WORKERS ARENA_MAX_STEPS ARENA_MAPS ARENA_DEVICE ARENA_DETERMINISTIC ARENA_OUT \
       REC_GAMES REC_RACE REC_DIFFICULTY REC_MAX_STEPS REC_DEVICE WATCH_EVERY_STEPS STOP_AT_STEP REC_DETERMINISTIC; do
       if [ -n "${!K+x}" ]; then
         ENV_PREFIX="${ENV_PREFIX}${K}=$(printf '%q' "${!K}") "
@@ -353,6 +360,7 @@ PY
     echo "sl_train         : $(_pgrep_count 'algos/sl_train\.py')"
     echo "rl_league_train  : $(_pgrep_count 'algos/rl_league_train\.py')"
     echo "eval_sl_live rec : $(_pgrep_count 'scripts/eval_sl_live\.py')"
+    echo "eval_ai_ladder   : $(_pgrep_count 'scripts/eval_ai_ladder\.py')"
     SC2_REP_CNT=$( (find "${ROOT_DIR}/results/sc2_replays" -name "*.SC2Replay" 2>/dev/null || true) | wc -l | tr -d ' ')
     REP2D_CNT=$( (find "${ROOT_DIR}/results/replays_2d" -name "*.json" ! -name "index.json" 2>/dev/null || true) | wc -l | tr -d ' ')
     echo "Archived Replays : ${SC2_REP_CNT} native .SC2Replay | ${REP2D_CNT} playable 2D JSON"
@@ -382,11 +390,17 @@ PY
         pkill -f "scripts/eval_sl_live.py" 2>/dev/null || true
         (tmux kill-session -t scrl_rec 2>/dev/null || true)
         ;;
+      arena)
+        pkill -f "scripts/eval_ai_ladder.py|SC2_x64" 2>/dev/null || true
+        sleep 2
+        pkill -9 -f "SC2_x64" 2>/dev/null || true
+        (tmux kill-session -t scrl_arena 2>/dev/null || true)
+        ;;
       data)
         pkill -f "prepare_all_data.sh|prepare_dataset.py" 2>/dev/null || true
         ;;
       all|*)
-        pkill -f "prepare_all_data.sh|prepare_dataset.py|algos/sl_train.py|algos/rl_league_train.py|scripts/eval_sl_live.py|SC2_x64" 2>/dev/null || true
+        pkill -f "prepare_all_data.sh|prepare_dataset.py|algos/sl_train.py|algos/rl_league_train.py|scripts/eval_sl_live.py|scripts/eval_ai_ladder.py|SC2_x64" 2>/dev/null || true
         sleep 2
         pkill -9 -f "SC2_x64" 2>/dev/null || true
         ;;
@@ -711,6 +725,57 @@ PY
       --difficulty "${REC_DIFFICULTY:-2}" \
       --max-steps "${REC_MAX_STEPS:-1200}" \
       "${REC_EXTRA[@]}"
+    ;;
+
+  arena)
+    # Offline Parallel Built-in AI Ladder Benchmark (Easy d=2 -> Hard d=5 -> Elite d=7)
+    ARENA_SPEC_LIST=()
+    if [ -n "${ARENA_MODELS:-}" ]; then
+      read -r -a ARENA_SPEC_LIST <<< "${ARENA_MODELS}"
+    elif [ "$#" -ge 2 ] && [ "${2}" != "all" ] && [ "${2}" != "default" ] && [[ "${2}" == *=* || -f "${2}" ]]; then
+      shift || true
+      ARENA_SPEC_LIST=("$@")
+    else
+      # Auto-discover canonical milestone checkpoints present on ByteNAS
+      for PAIR in \
+        "v4_latest=checkpoints/sl/sl_allrace_v4_12k_reg/latest.pt" \
+        "v5_best=checkpoints/sl/sl_allrace_v5_causal/best.pt" \
+        "v6_best=checkpoints/sl/sl_allrace_v6_spatial128/best.pt" \
+        "v7_best=checkpoints/sl/sl_allrace_v7/best.pt"; do
+        P_PATH="${PAIR#*=}"
+        if [ -f "${P_PATH}" ]; then
+          ARENA_SPEC_LIST+=("${PAIR}")
+        fi
+      done
+    fi
+    if [ "${#ARENA_SPEC_LIST[@]}" -eq 0 ]; then
+      echo "Error: No checkpoints found for 'arena'! Pass ARENA_MODELS='v5=ckpt1.pt v6=ckpt2.pt'." >&2
+      exit 1
+    fi
+    ARENA_EXTRA=()
+    if [ "${ARENA_DETERMINISTIC:-0}" = "1" ]; then
+      ARENA_EXTRA+=(--deterministic)
+    fi
+    if [ -n "${ARENA_DEVICE:-}" ]; then
+      ARENA_EXTRA+=(--device "${ARENA_DEVICE}")
+    fi
+    _track_launch "arena" "ai_ladder" "models=${ARENA_SPEC_LIST[*]} diffs=${ARENA_DIFFS:-2,5,7} games=${ARENA_GAMES:-18} workers=${ARENA_WORKERS:-18} max_steps=${ARENA_MAX_STEPS:-4200}"
+    echo "=== [arena] Offline Parallel Built-in AI Ladder (Easy -> Hard -> Elite) ==="
+    echo "  Models       : ${ARENA_SPEC_LIST[*]}"
+    echo "  Difficulties : ${ARENA_DIFFS:-2,5,7} (2=Easy, 3=Medium, 5=Hard, 7=Elite)"
+    echo "  Games / Tier : ${ARENA_GAMES:-18} (strict 1:1:1 Z/T/P) | Workers: ${ARENA_WORKERS:-18}"
+    echo "  Max Steps    : ${ARENA_MAX_STEPS:-4200} (~25 min full games)"
+    echo "  Output JSON  : ${ARENA_OUT:-results/ai_ladder_benchmark.json}"
+    python3 -u scripts/eval_ai_ladder.py \
+      --models "${ARENA_SPEC_LIST[@]}" \
+      --difficulties "${ARENA_DIFFS:-2,5,7}" \
+      --games-per-diff "${ARENA_GAMES:-18}" \
+      --num-workers "${ARENA_WORKERS:-18}" \
+      --max-steps "${ARENA_MAX_STEPS:-4200}" \
+      --maps "${ARENA_MAPS:-Simple64,Catalyst,Acropolis,CyberForest}" \
+      --sc2-path "${SC2PATH}" \
+      --out "${ARENA_OUT:-results/ai_ladder_benchmark.json}" \
+      "${ARENA_EXTRA[@]}"
     ;;
 
   rl)

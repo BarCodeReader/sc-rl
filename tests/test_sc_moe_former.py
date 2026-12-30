@@ -438,6 +438,115 @@ class TestSCMoEFormer(unittest.TestCase):
             stacked_lps = torch.stack(lps, dim=1).reshape(12)
             self.assertTrue(torch.allclose(seq_det.policy.total_log_prob, stacked_lps, atol=1e-4))
 
+    def test_ai_ladder_offline_eval_mock_and_rejection_diagnostics(self) -> None:
+        from dataclasses import asdict
+        import tempfile
+        from pathlib import Path
+
+        from envs.raw_extractor import LiveFrameContext
+        from envs.sc2_worker_pool import _EpisodeTracker
+        from scripts.eval_ai_ladder import evaluate_model_on_ladder
+
+        # 1. Verify _EpisodeTracker rejection-code & fallback_units_rate diagnostics
+        tracker = _EpisodeTracker(record_2d=False)
+        ctx = LiveFrameContext(
+            game_loop=224,
+            map_w=200.0,
+            map_h=200.0,
+            idx_to_tag=[],
+            idx_is_own=[],
+            idx_alliance=[],
+            idx_xy_world=[],
+            action_id_to_candidates={},
+            workers=18,
+            army_count=6,
+            minerals=200,
+            vespene=50,
+            food_used=24,
+            food_cap=30,
+            killed_value=100.0,
+            lost_value=50.0,
+            collected_value=500.0,
+            townhall_count=2,
+            own_unit_counts={"Marine": 6, "SCV": 18},
+        )
+        tracker.update(
+            ctx,
+            {
+                "issued": True,
+                "ability_id": 318,
+                "ability_name": "Build_SupplyDepot",
+                "is_building": True,
+                "fallback_units": False,
+                "sc2_result": 64,
+                "sc2_result_name": "CantBuildLocationInvalid",
+                "sc2_accepted": False,
+            },
+        )
+        tracker.update(
+            ctx,
+            {
+                "issued": True,
+                "ability_id": 23,
+                "ability_name": "Attack",
+                "is_building": False,
+                "fallback_units": True,
+                "sc2_result": 1,
+                "sc2_result_name": "Success",
+                "sc2_accepted": True,
+            },
+        )
+        summary = tracker.summarize(ctx, outcome="victory", won=True)
+        self.assertAlmostEqual(summary["fallback_units_rate"], 0.5, places=4)
+        self.assertEqual(summary["build_attempts"], 1)
+        self.assertEqual(summary["build_rejected"], 1)
+        self.assertEqual(summary["top_build_reject_codes"][0][0], "CantBuildLocationInvalid")
+
+        # 2. Verify end-to-end offline AI Ladder evaluator on a saved v6 checkpoint (mock backend)
+        cfg = SCMoEFormerConfig(
+            d_model=64,
+            n_heads=4,
+            spatial_size=32,
+            vit_patch_size=8,
+            entity_max_count=32,
+            temporal_window=8,
+            num_action_types=640,
+            use_v6_vocab=True,
+            use_v6_spatial=True,
+            use_fine_skip=True,
+            use_hybrid_2d_rope=True,
+            rope_2d_heads=2,
+            monotonic_selected_units=True,
+        )
+        model = SCMoEFormer(cfg).eval()
+        with tempfile.TemporaryDirectory() as tmp:
+            ckpt_p = Path(tmp) / "v6_mock.pt"
+            torch.save({"model": model.state_dict(), "config": asdict(cfg), "step": 48000, "best_val_loss": 3.9669}, ckpt_p)
+            res = evaluate_model_on_ladder(
+                model_name="v6_mock",
+                ckpt_path=ckpt_p,
+                difficulties=[2, 7],
+                games_per_diff=6,
+                num_workers=3,
+                max_steps=96,
+                maps=("Simple64",),
+                sc2_path="",
+                backend="mock",
+                deterministic=True,
+                fallback_cfg_path=Path("configs/v6.yaml"),
+                device=torch.device("cpu"),
+                save_replay_dir=None,
+            )
+            self.assertIn("d2", res["tiers"])
+            self.assertIn("d7", res["tiers"])
+            self.assertEqual(res["tiers"]["d7"]["difficulty_name"], "Elite")
+            self.assertEqual(res["tiers"]["d7"]["games"], 6)
+            # Strict 1:1:1 race balance across 3 workers -> Zerg:2, Terran:2, Protoss:2 (zero fast-game bias!)
+            self.assertEqual(set(res["tiers"]["d7"]["per_race"].keys()), {"zerg", "terran", "protoss"})
+            for rname in ("zerg", "terran", "protoss"):
+                self.assertEqual(res["tiers"]["d7"]["per_race"][rname]["games"], 2)
+            self.assertGreater(res["estimated_elo"], 600.0)
+
 
 if __name__ == "__main__":
     unittest.main()
