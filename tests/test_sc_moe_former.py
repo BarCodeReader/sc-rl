@@ -719,24 +719,29 @@ class TestSCMoEFormer(unittest.TestCase):
         self.assertTrue(cfg_yaml.use_sel_state_v7)
         self.assertTrue(cfg_yaml.use_fine_conv_v7)
 
-        # Cross-version unification: ChronoBoost 3.16.1 (261) == 4.10 (3755), AutoTurret 349 == 1764,
-        # Attack 23 == 3671 (generic), Stop 4 == 3669 (generic), Move 16 == 3672 (generic)
+        # Cross-version unification (verified directly against SC2 4.10 data_raw!):
+        # ChronoBoost 3.16.1 (261) == 4.10 (3755), AutoTurret 349 == 1764, Stop 4 == 3665, Attack 23 == 3674
         self.assertEqual(map_ability_to_action_id_v7(261, Race.PROTOSS), map_ability_to_action_id_v7(3755, Race.PROTOSS))
         self.assertEqual(map_ability_to_action_id_v7(349, Race.TERRAN), map_ability_to_action_id_v7(1764, Race.TERRAN))
-        self.assertEqual(map_ability_to_action_id_v7(23, Race.TERRAN), map_ability_to_action_id_v7(3671, Race.TERRAN))
-        self.assertEqual(map_ability_to_action_id_v7(4, Race.ZERG), map_ability_to_action_id_v7(3669, Race.ZERG))
-        self.assertEqual(map_ability_to_action_id_v7(16, Race.ZERG), map_ability_to_action_id_v7(3672, Race.ZERG))
-        # Ensure HarvestGather(3665), HarvestReturn(3674), RallyWorkers(3690), UnloadAllAt(3667) NEVER collide with Stop/Attack/Cancel/Hold!
-        self.assertNotEqual(map_ability_to_action_id_v7(3665, Race.TERRAN), map_ability_to_action_id_v7(4, Race.TERRAN))
-        self.assertNotEqual(map_ability_to_action_id_v7(3674, Race.TERRAN), map_ability_to_action_id_v7(23, Race.TERRAN))
-        self.assertNotEqual(map_ability_to_action_id_v7(3690, Race.TERRAN), map_ability_to_action_id_v7(3659, Race.TERRAN))
+        self.assertEqual(map_ability_to_action_id_v7(4, Race.ZERG), map_ability_to_action_id_v7(3665, Race.ZERG))
+        self.assertEqual(map_ability_to_action_id_v7(23, Race.TERRAN), map_ability_to_action_id_v7(3674, Race.TERRAN))
+        # Ensure real SC2 4.10 abilities NEVER collide with unrelated slots:
+        # 136=TrainMothership != 3751=RepairDrone, 3667=HarvestReturn != Hold(18), 3669=UnloadAt != Stop(4),
+        # 3671=CancelLast != Attack(23), 3675=Stimpack != Patrol(17), 3690=RallyWorkers != Cancel(3659)
+        self.assertNotEqual(map_ability_to_action_id_v7(136, Race.PROTOSS), map_ability_to_action_id_v7(3751, Race.PROTOSS))
         self.assertNotEqual(map_ability_to_action_id_v7(3667, Race.TERRAN), map_ability_to_action_id_v7(18, Race.TERRAN))
-        # Priority ordering: Build > Attack > Move/Harvest > Smart/Stop
+        self.assertNotEqual(map_ability_to_action_id_v7(3669, Race.TERRAN), map_ability_to_action_id_v7(4, Race.TERRAN))
+        self.assertNotEqual(map_ability_to_action_id_v7(3671, Race.TERRAN), map_ability_to_action_id_v7(23, Race.TERRAN))
+        self.assertNotEqual(map_ability_to_action_id_v7(3675, Race.TERRAN), map_ability_to_action_id_v7(17, Race.TERRAN))
+        self.assertNotEqual(map_ability_to_action_id_v7(3690, Race.TERRAN), map_ability_to_action_id_v7(3659, Race.TERRAN))
+        # Priority ordering: Build/Stimpack(3675)/Unload(3669) > Attack(23/3674) > HarvestReturn(3667)/Move(16) > Smart(1)/Stop(4/3665)
         self.assertGreater(get_ability_priority(883), get_ability_priority(23))
-        self.assertEqual(get_ability_priority(3671), get_ability_priority(23))
-        self.assertGreater(get_ability_priority(23), get_ability_priority(3665))
-        self.assertGreater(get_ability_priority(3665), get_ability_priority(1))
-        self.assertEqual(get_ability_priority(3669), get_ability_priority(4))
+        self.assertGreater(get_ability_priority(3675), get_ability_priority(23))
+        self.assertGreater(get_ability_priority(3669), get_ability_priority(23))
+        self.assertEqual(get_ability_priority(3674), get_ability_priority(23))
+        self.assertGreater(get_ability_priority(23), get_ability_priority(3667))
+        self.assertGreater(get_ability_priority(3667), get_ability_priority(1))
+        self.assertEqual(get_ability_priority(3665), get_ability_priority(4))
 
         # Compact v7 bit-packed dynamic action mask roundtrip (80 bytes -> 640 bools)
         m_orig = np.zeros(640, dtype=bool)

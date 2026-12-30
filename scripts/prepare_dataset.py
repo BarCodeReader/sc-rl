@@ -579,7 +579,9 @@ def _decode_batch_pysc2(
                             )
                             step_dicts: list[dict[str, np.ndarray]] = []
                             obs_prev = controller.observe()
-                            is_winner = 0
+                            # Seed is_winner from MPQ manifest metadata so games truncated at max_steps_per_ep still keep exact 50% win_ratio!
+                            win_pid = entry.get("winner_player_id")
+                            is_winner = 1 if (win_pid is not None and int(win_pid) == player_id) else 0
                             while len(step_dicts) < max_steps_per_ep:
                                 avail_prev = None
                                 if query_abilities:

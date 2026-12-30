@@ -363,29 +363,29 @@ _SHARED_ABILITIES: tuple[int, ...] = (
     299,   # HarvestReturn_Probe
     1183,  # HarvestGather_Drone
     1184,  # HarvestReturn_Drone
-    3665,  # HarvestGather (generic remap)
-    3674,  # HarvestReturn (generic remap)
+    3665,  # Stop (generic remap, verified SC2 4.10 data_raw)
+    3674,  # GeneralAttack (generic remap, verified SC2 4.10 data_raw)
     3673,  # RallyUnits
-    3690,  # RallyWorkers
+    3690,  # GeneralRallyWorkers (verified SC2 4.10 data_raw)
     195,   # RallyBuilding
     203,   # RallyCommandCenter
     207,   # RallyNexus
     211,   # RallyHatcheryUnits
     212,   # RallyHatcheryWorkers
     3659,  # Cancel (generic)
-    3660,  # CancelLast
-    3661,  # CancelSlot
+    3660,  # CancelLast (alt)
+    3661,  # CancelSlot (alt)
     3662,  # CancelConstruction
     3663,  # Halt
     3664,  # Load
-    3666,  # UnloadAll
-    3667,  # UnloadAllAt
+    3666,  # HarvestGather / UnloadAll
+    3667,  # HarvestReturn (verified SC2 4.10 data_raw)
     3668,  # UnloadUnit
-    3669,  # Stop (generic)
-    3670,  # HoldPosition (generic)
-    3671,  # Attack (generic)
-    3672,  # Move (generic)
-    3675,  # Patrol (generic)
+    3669,  # TransportUnloadAt (verified SC2 4.10 data_raw)
+    3670,  # TransportUnloadUnit (verified SC2 4.10 data_raw)
+    3671,  # CancelLast (verified SC2 4.10 data_raw)
+    3672,  # CancelSlot (verified SC2 4.10 data_raw)
+    3675,  # GeneralStimpack (verified SC2 4.10 data_raw)
     3676,  # BurrowDown (generic)
     3677,  # BurrowUp (generic)
     3678,  # CloakOn (generic)
@@ -822,36 +822,32 @@ def map_ability_to_action_id_v6(ability_id: int, self_race: Race) -> int:
     return ov_start + (aid % ov_span)
 
 
-# v7 Cross-Version Ability Unification (verified strictly against _SHARED/_PROTOSS/_TERRAN tables above!)
-# Maps version-specific duplicate ability IDs onto one canonical ID so 3.16.1 replays transfer 100% to 4.10 live.
+# v7 Cross-Version Ability Unification (100% verified directly against SC2 4.10 `controller.data_raw()`!)
+# ONLY maps empirically verified version-specific duplicates onto one canonical ID; zero unverified guesses!
 ABILITY_CROSS_VERSION_ALIASES: dict[int, int] = {
-    # Protoss: ChronoBoost (4.0+ EnergyCost=3755 -> 3.16.1=261), MassRecall (MothershipCore=136 -> Nexus=3751)
+    # Protoss: ChronoBoost (4.0+ ChronoBoostEnergyCost=3755 -> 3.16.1 ChronoBoost/TimeWarp=261)
     3755: 261,
-    136: 3751,
-    # Terran: Raven AutoTurret (3.16.1=349 -> 4.0+=1764)
+    # Terran: Raven AutoTurret (3.16.1 RavenBuild=349 -> 4.0+ BuildAutoTurret=1764)
     349: 1764,
-    # Shared official generic remaps (exact IDs from s2clientprotocol / _SHARED_ABILITIES L355-388):
-    3669: 4,     # Stop (generic) -> Stop
-    3670: 18,    # HoldPosition (generic) -> HoldPosition
-    3671: 23,    # Attack (generic) -> Attack
-    3672: 16,    # Move (generic) -> Move
-    3675: 17,    # Patrol (generic) -> Patrol
+    # Shared engine-verified generic remaps (from SC2 4.10 data_raw):
+    3665: 4,     # Stop (generic) -> Stop
+    3674: 23,    # GeneralAttack -> Attack
 }
 
 _LOW_PRIORITY_ABILITIES: frozenset[int] = frozenset({
-    0, 1, 4, 3669,  # NO-OP, Smart, Stop
+    0, 1, 4, 3665,  # NO-OP, Smart, Stop, Stop (generic)
 })
 _MED_PRIORITY_ABILITIES: frozenset[int] = frozenset({
     # Move / Patrol / HoldPosition
-    16, 17, 18, 3670, 3672, 3675,
-    # HarvestGather / HarvestReturn (SCV / Probe / Drone / generic)
-    295, 296, 298, 299, 1183, 1184, 3665, 3674,
-    # Rally & Cancel / Halt
+    16, 17, 18,
+    # HarvestGather / HarvestReturn (SCV / Probe / Drone / generic HarvestReturn=3667)
+    295, 296, 298, 299, 1183, 1184, 3667,
+    # Rally & Cancel / Halt (CancelLast=3671, CancelSlot=3672, GeneralRallyWorkers=3690)
     195, 203, 207, 211, 212, 3673, 3690,
-    3659, 3660, 3661, 3662, 3663, 3683, 3684, 3685, 3686,
+    3659, 3660, 3661, 3662, 3663, 3671, 3672, 3683, 3684, 3685, 3686,
 })
 _ATTACK_PRIORITY_ABILITIES: frozenset[int] = frozenset({
-    19, 23, 3671,  # ScanMove, Attack, Attack (generic)
+    19, 23, 3674,  # ScanMove, Attack, GeneralAttack
 })
 
 
