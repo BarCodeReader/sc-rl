@@ -37,9 +37,10 @@ from envs.raw_extractor import (
     translate_action_to_sc2_command,
 )
 
-# Standard 1v1 competitive melee maps (checked in priority order against installed SC2 Maps/)
+# Standard full-size 1v1 competitive melee maps (checked in priority order against installed SC2 Maps/)
+# NOTE: Simple64 (64x64 practice mini-map) is kept ONLY as last-resort fallback so 176x176-200x200
+# ladder models (especially 2D-RoPE v6) are never distorted by a 3x map-scale mismatch!
 PREFERRED_1V1_MAPS: tuple[str, ...] = (
-    "Simple64",
     "Catalyst",
     "Acropolis",
     "CyberForest",
@@ -71,6 +72,7 @@ PREFERRED_1V1_MAPS: tuple[str, ...] = (
     "Fracture",
     "LostandFound",
     "Redshift",
+    "Simple64",
 )
 
 RACE_NAME_MAP = {0: "Zerg", 1: "Terran", 2: "Protoss"}
@@ -80,7 +82,7 @@ RACE_NAME_MAP = {0: "Zerg", 1: "Terran", 2: "Protoss"}
 class WorkerConfig:
     backend: str = "mock"  # "mock" | "pysc2"
     match_mode: str = "selfplay"  # "selfplay" (P1 vs P2 neural) | "bot" (P1 vs SC2 built-in AI)
-    map_names: tuple[str, ...] = ("Simple64", "Catalyst", "Acropolis", "CyberForest")
+    map_names: tuple[str, ...] = ("Catalyst", "Acropolis", "CyberForest", "KairosJunction")
     sc2_path: str = ""
     bot_difficulty: int = 4  # SC2 Difficulty enum: 1=VeryEasy, 2=Easy, 3=Medium, 4=MediumHard, 5=Hard, 6=Harder, 7=VeryHard
     step_mul: int = 8
@@ -294,14 +296,17 @@ def _pack_command_to_proto(cmd_spec: dict[str, Any] | None) -> Any:
 def _query_available_abilities(
     controller: Any, obs_resp: Any, max_own_units: int = 256
 ) -> tuple[Any, dict[int, list[int]]]:
-    """Fast SC2 available-abilities query: queries 1 max-energy representative per (unit_type, completed) group!
-
-    Reduces SC2 C++ query work by 5-15x in mid/late game (5-15 tags instead of 200+ identical units),
-    and returns `rep_tag_to_group` so abilities propagate back to every own unit of the same type.
+    """Exact & fast SC2 available-abilities query:
+      - Queries EVERY own structure individually (prevents full-queue / naked vs TechLab / Reactor /
+        WarpGate production buildings from masking out sibling Train/Research abilities!).
+      - Groups only large homogeneous mobile combat/worker squads by (unit_type, completed).
     """
     from s2clientprotocol import query_pb2 as q_pb
+    from envs.sc2_vocab import get_building_half_width_tiles
 
-    groups: dict[tuple[int, int], list[Any]] = {}
+    rep_tags: list[int] = []
+    rep_tag_to_group: dict[int, list[int]] = {}
+    mobile_groups: dict[tuple[int, int], list[Any]] = {}
     cnt = 0
     for u in obs_resp.observation.raw_data.units:
         if int(u.alliance) != 1:
@@ -309,20 +314,26 @@ def _query_available_abilities(
         cnt += 1
         if cnt > max_own_units:
             break
-        key = (int(u.unit_type), 1 if float(u.build_progress) >= 0.999 else 0)
-        groups.setdefault(key, []).append(u)
+        ut = int(u.unit_type)
+        # Query every structure & any unit with an add-on individually (~15-30 tags, <0.2ms!)
+        is_struct = get_building_half_width_tiles(ut) > 0.0 or int(getattr(u, "add_on_tag", 0)) > 0
+        if is_struct:
+            utag = int(u.tag)
+            rep_tags.append(utag)
+            rep_tag_to_group[utag] = [utag]
+        else:
+            key = (ut, 1 if float(u.build_progress) >= 0.999 else 0)
+            mobile_groups.setdefault(key, []).append(u)
 
-    if not groups:
-        return None, {}
-
-    rep_tags: list[int] = []
-    rep_tag_to_group: dict[int, list[int]] = {}
-    for ulist in groups.values():
+    for ulist in mobile_groups.values():
         # Pick highest-energy unit as representative so energy-gated spells (Inject, Storm, EMP) are detected
         rep = max(ulist, key=lambda x: (float(x.energy), int(x.tag)))
         rtag = int(rep.tag)
         rep_tags.append(rtag)
         rep_tag_to_group[rtag] = [int(x.tag) for x in ulist]
+
+    if not rep_tags:
+        return None, {}
 
     req = q_pb.RequestQuery(
         abilities=[q_pb.RequestQueryAvailableAbilities(unit_tag=t) for t in rep_tags],

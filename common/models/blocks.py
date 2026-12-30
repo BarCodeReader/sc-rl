@@ -160,17 +160,22 @@ class TemporalKVCache:
     keys: list[torch.Tensor]  # each: (B, H, L_cached, head_dim)
     values: list[torch.Tensor]  # each: (B, H, L_cached, head_dim)
     step_count: int = 0
+    valid_mask: torch.Tensor | None = None  # optional (B, L_cached) bool; False = cleared after episode reset
 
     def detach_(self) -> "TemporalKVCache":
         self.keys = [k.detach() for k in self.keys]
         self.values = [v.detach() for v in self.values]
+        if self.valid_mask is not None:
+            self.valid_mask = self.valid_mask.detach()
         return self
 
     def reset_envs_(self, done_indices: list[int]) -> "TemporalKVCache":
-        """Zeroes cached K/V slots for environments that just finished an episode."""
+        """Clears cached K/V slots AND masks them out of attention for environments that finished an episode."""
         if not done_indices or not self.keys:
             return self
-        idx = torch.tensor(done_indices, dtype=torch.long, device=self.keys[0].device)
+        dev = self.keys[0].device
+        b, _, l_cached, _ = self.keys[0].shape
+        idx = torch.tensor(done_indices, dtype=torch.long, device=dev)
         for i in range(len(self.keys)):
             k = self.keys[i].clone()
             v = self.values[i].clone()
@@ -178,6 +183,12 @@ class TemporalKVCache:
             v.index_fill_(0, idx, 0.0)
             self.keys[i] = k
             self.values[i] = v
+        if self.valid_mask is None:
+            vm = torch.ones((b, l_cached), dtype=torch.bool, device=dev)
+        else:
+            vm = self.valid_mask.clone()
+        vm.index_fill_(0, idx, False)
+        self.valid_mask = vm
         return self
 
 
@@ -230,8 +241,9 @@ class CausalTemporalBlock(nn.Module):
         past_k: torch.Tensor | None,
         past_v: torch.Tensor | None,
         max_kv_tokens: int,
+        kv_valid_mask: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """x_step: (B, R, D). Appends to sliding KV-Cache and attends to all cached tokens."""
+        """x_step: (B, R, D). Appends to sliding KV-Cache and attends to all valid cached tokens."""
         b, r, d = x_step.shape
         h = self.norm1(x_step)
         q, k_new, v_new = self.qkv(h).chunk(3, dim=-1)
@@ -249,8 +261,15 @@ class CausalTemporalBlock(nn.Module):
             k_all = k_all[:, :, -max_kv_tokens:, :]
             v_all = v_all[:, :, -max_kv_tokens:, :]
 
-        # All R registers in the current step attend to each other and all past steps in window.
-        attn_out = F.scaled_dot_product_attention(q, k_all, v_all, is_causal=False)
+        # All R registers in the current step attend to each other and all valid past steps in window.
+        if kv_valid_mask is not None:
+            mask_val = -1e4 if q.dtype == torch.float16 else -1e9
+            attn_bias = torch.zeros(
+                (b, 1, 1, k_all.shape[2]), dtype=q.dtype, device=q.device
+            ).masked_fill(~kv_valid_mask[:, None, None, :], mask_val)
+            attn_out = F.scaled_dot_product_attention(q, k_all, v_all, attn_mask=attn_bias, is_causal=False)
+        else:
+            attn_out = F.scaled_dot_product_attention(q, k_all, v_all, is_causal=False)
         attn_out = attn_out.transpose(1, 2).contiguous().view(b, r, d)
         x_step = x_step + self.out_proj(attn_out)
         x_step = x_step + self.ffn(self.norm2(x_step))
@@ -309,6 +328,16 @@ class BottleneckTemporalTransformer(nn.Module):
     ) -> tuple[torch.Tensor, TemporalKVCache]:
         """register_t: (B, R, D) -> returns (ctx_t: (B, R, D), next_kv_cache)."""
         max_kv = self.window_steps * self.num_registers
+        b, r = register_t.shape[0], register_t.shape[1]
+        kv_valid: torch.Tensor | None = None
+        if kv_cache is not None and kv_cache.valid_mask is not None:
+            cur_valid = torch.ones((b, r), dtype=torch.bool, device=register_t.device)
+            kv_valid = torch.cat([kv_cache.valid_mask, cur_valid], dim=1)
+            if kv_valid.shape[1] > max_kv:
+                kv_valid = kv_valid[:, -max_kv:]
+            if bool(kv_valid.all()):
+                kv_valid = None
+
         x = register_t
         new_keys: list[torch.Tensor] = []
         new_vals: list[torch.Tensor] = []
@@ -316,10 +345,10 @@ class BottleneckTemporalTransformer(nn.Module):
         for idx, blk in enumerate(self.blocks):
             pk = kv_cache.keys[idx] if kv_cache is not None else None
             pv = kv_cache.values[idx] if kv_cache is not None else None
-            x, k_all, v_all = blk.forward_step(x, pk, pv, max_kv_tokens=max_kv)
+            x, k_all, v_all = blk.forward_step(x, pk, pv, max_kv_tokens=max_kv, kv_valid_mask=kv_valid)
             new_keys.append(k_all)
             new_vals.append(v_all)
 
         x = self.final_norm(x)
         next_step = (kv_cache.step_count + 1) if kv_cache is not None else 1
-        return x, TemporalKVCache(keys=new_keys, values=new_vals, step_count=next_step)
+        return x, TemporalKVCache(keys=new_keys, values=new_vals, step_count=next_step, valid_mask=kv_valid)

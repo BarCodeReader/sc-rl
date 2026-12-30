@@ -229,11 +229,13 @@ def _run_parity_check(shard_dir: Path, live_obs_list: list[RawObservation]) -> N
     print("\n=== Sim2Real Feature Parity Audit (Aligned 3.16.1 Replay vs Live 4.10 SC2) ===")
     print(f"  entities[...,12] (is_selected) : replay_max={rep_en[...,12].max():.4f} | live_max={liv_en[...,12].max():.4f}")
     print(f"  entities[...,16] (len orders)  : replay_mean={rep_en[...,16].mean():.4f} | live_mean={liv_en[...,16].mean():.4f}")
-    print(f"  scalar[0:6] (econ/food)        : replay={np.round(rep_sc[:,:6].mean(0), 3).tolist()}")
-    print(f"                                   live  ={np.round(liv_sc[:,:6].mean(0), 3).tolist()}")
-    print(f"  spatial[0:7] (unit raster)     : replay_nz={(rep_sp[:,:7]>0).mean()*100:.2f}% | live_nz={(liv_sp[:,:7]>0).mean()*100:.2f}%")
-    print(f"  spatial[8:15] (minimap layers) : replay_ch_mean={np.round(rep_sp[:,8:15].mean((0,2,3)), 3).tolist()}")
-    print(f"                                   live_ch_mean  ={np.round(liv_sp[:,8:15].mean((0,2,3)), 3).tolist()}")
+    print(f"  entities[...,22] (v6 vocab id) : replay_max={rep_en[...,22].max():.1f} nz={(rep_en[...,22]>0).mean()*100:.2f}% | live_max={liv_en[...,22].max():.1f} nz={(liv_en[...,22]>0).mean()*100:.2f}%")
+    print(f"  scalar[0:12]                   : replay={np.round(rep_sc[:,:12].mean(0), 3).tolist()}")
+    print(f"                                   live  ={np.round(liv_sc[:,:12].mean(0), 3).tolist()}")
+    print(f"  spatial[0:8]  (ch0..7 mean)    : replay={np.round(rep_sp[:,:8].mean((0,2,3)), 4).tolist()}")
+    print(f"                                   live  ={np.round(liv_sp[:,:8].mean((0,2,3)), 4).tolist()}")
+    print(f"  spatial[8:16] (ch8..15 mean)   : replay={np.round(rep_sp[:,8:16].mean((0,2,3)), 4).tolist()}")
+    print(f"                                   live  ={np.round(liv_sp[:,8:16].mean((0,2,3)), 4).tolist()}")
 
 
 def _evaluate_once(

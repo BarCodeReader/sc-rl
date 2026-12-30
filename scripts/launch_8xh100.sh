@@ -778,7 +778,7 @@ PY
       --games-per-diff "${ARENA_GAMES:-18}" \
       --num-workers "${ARENA_WORKERS:-18}" \
       --max-steps "${ARENA_MAX_STEPS:-4200}" \
-      --maps "${ARENA_MAPS:-Simple64,Catalyst,Acropolis,CyberForest}" \
+      --maps "${ARENA_MAPS:-Catalyst,Acropolis,CyberForest,KairosJunction}" \
       --sc2-path "${SC2PATH}" \
       --out "${ARENA_OUT:-results/ai_ladder_benchmark.json}" \
       "${ARENA_EXTRA[@]}"
@@ -837,7 +837,7 @@ PY
       --num-envs "${NUM_ENVS:-48}" \
       --bot-envs "${BOT_ENVS:-12}" \
       --bot-difficulty "${BOT_DIFFICULTY:-4}" \
-      --maps "${RL_MAPS:-Simple64,Catalyst,Acropolis,CyberForest}" \
+      --maps "${RL_MAPS:-Catalyst,Acropolis,CyberForest,KairosJunction}" \
       --max-episode-steps "${MAX_EP_STEPS:-1400}" \
       --shaping-coef "${SHAPING_COEF:-0.001}" \
       --unroll-length "${UNROLL_LENGTH:-64}" \

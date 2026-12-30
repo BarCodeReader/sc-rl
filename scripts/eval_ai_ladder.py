@@ -422,7 +422,7 @@ def main() -> None:
     parser.add_argument("--games-per-diff", type=int, default=18, help="Balanced games per difficulty (multiple of 3 -> Z/T/P)")
     parser.add_argument("--num-workers", type=int, default=18, help="Parallel SC2 processes (default 18)")
     parser.add_argument("--max-steps", type=int, default=4200, help="Max steps per game (4200 @ step_mul=8 ~= 25 min full match)")
-    parser.add_argument("--maps", type=str, default="Simple64,Catalyst,Acropolis,CyberForest")
+    parser.add_argument("--maps", type=str, default="Catalyst,Acropolis,CyberForest,KairosJunction")
     parser.add_argument("--sc2-path", type=str, default=str(ROOT / "data" / "sc2" / "StarCraftII"))
     parser.add_argument("--backend", choices=["pysc2", "mock"], default="pysc2")
     parser.add_argument("--deterministic", action="store_true", help="Use argmax instead of stochastic sampling")

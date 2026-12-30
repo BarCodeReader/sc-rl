@@ -594,6 +594,33 @@ class TestSCMoEFormer(unittest.TestCase):
                 self.assertEqual(res["tiers"]["d7"]["per_race"][rname]["games"], 2)
             self.assertGreater(res["estimated_elo"], 600.0)
 
+    def test_kv_cache_reset_envs_exact_attention_isolation(self) -> None:
+        """Resetting env 0 in a batched TemporalKVCache must match a fresh kv_cache=None bit-for-bit."""
+        from common.models.blocks import BottleneckTemporalTransformer
+
+        torch.manual_seed(7)
+        temp = BottleneckTemporalTransformer(
+            d_model=32, n_heads=4, n_layers=2, num_registers=4, window_steps=6
+        ).eval()
+        r_hist = [torch.randn(2, 4, 32) for _ in range(3)]
+        r_next = torch.randn(2, 4, 32)
+        with torch.no_grad():
+            kv = None
+            for rt in r_hist:
+                _, kv = temp.forward_step(rt, kv_cache=kv)
+            assert kv is not None
+            kv.reset_envs_([0])
+            out_batched, _ = temp.forward_step(r_next, kv_cache=kv)
+            # Env 0 must match a completely fresh episode (no zero-slot softmax dilution!)
+            out_fresh0, _ = temp.forward_step(r_next[0:1], kv_cache=None)
+            self.assertTrue(torch.allclose(out_batched[0:1], out_fresh0, atol=1e-5))
+            # Env 1 must match an unreset single-env trajectory
+            kv1 = None
+            for rt in r_hist:
+                _, kv1 = temp.forward_step(rt[1:2], kv_cache=kv1)
+            out_cont1, _ = temp.forward_step(r_next[1:2], kv_cache=kv1)
+            self.assertTrue(torch.allclose(out_batched[1:2], out_cont1, atol=1e-5))
+
 
 if __name__ == "__main__":
     unittest.main()
