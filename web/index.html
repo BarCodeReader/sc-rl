@@ -2102,9 +2102,9 @@
     <section id="deep-dive">
       <div class="sec-head">
         <div>
-          <div class="sec-tag">TECHNICAL DEEP-DIVE · 12 CHAPTERS</div>
+          <div class="sec-tag">TECHNICAL DEEP-DIVE · 13 CHAPTERS</div>
           <h2 class="sec-title">核心技术原理深潜</h2>
-          <p class="sec-desc">按「数据 → 观测编码 → 架构 → 动作解码 → 训练算法 → 联盟自博弈 → 部署」完整展开，配有矢量架构图与交互实验室。</p>
+          <p class="sec-desc">按「数据 → 观测编码 → 架构 → 动作解码 → 训练算法 → 联盟自博弈 → 部署 → v6→v7 实战复盘」完整展开，配有矢量架构图与交互实验室。</p>
         </div>
       </div>
 
@@ -2122,6 +2122,7 @@
         <a href="#dd-league"><span class="dd-toc-num">3.9</span><span>全三族 Self-Play 与 PFSP 联盟进化</span></a>
         <a href="#dd-reward"><span class="dd-toc-num">3.10</span><span>Reward 设计思辨与 PBRS 势能塑形</span></a>
         <a href="#dd-infer"><span class="dd-toc-num">3.11</span><span>知识蒸馏与 AI Arena 纯 CPU 毫秒级部署</span></a>
+        <a href="#v6-v7-postmortem-lab"><span class="dd-toc-num">3.12</span><span>v6→v7 Sim2Real 实战复盘与 5 大可视化深潜</span></a>
       </div>
 
       <!-- ================================================================ -->
@@ -4191,11 +4192,12 @@ def sample_opponent(self, rng, mode="hard", race_weights=(1,1,1)):
       <div class="ch-scrim">
         <span class="ch-eyebrow">CHAPTER II · PHASE 1 SUPERVISED LEARNING</span>
         <h2 class="ch-title">Phase 1 · 有监督学习</h2>
-        <p class="ch-desc">从 12,000 盘暴雪官方录像构建全三族策略基座，历经 v1 到 v5 因果对齐与真机验收。</p>
+        <p class="ch-desc">从 12,000 盘暴雪官方录像构建全三族策略基座，历经 v1 到 v7 因果对齐、128² 空间升级与全套 Sim2Real 实机验收。</p>
         <div class="ch-pills">
           <a href="#data-compute">数据管线与算力</a>
           <a href="#curves">训练曲线</a>
           <a href="#sl-experiments">SL 实验记录</a>
+          <a href="#v6-v7-postmortem-lab">v6→v7 复盘与可视化</a>
           <a href="#blind-test">同卷盲测</a>
         </div>
       </div>
@@ -4754,6 +4756,934 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
             进入昂贵的 Phase 2 RL 之前，我们用独立的并行离线评测器 <code>scripts/eval_ai_ladder.py</code>（18 进程并发完整 25 分钟对局、严格 <b>1:1:1 虫/人/神平衡</b>、100% 零规则补丁）正面检验每个 SL 版本对暴雪官方 <b>Easy (d=2) → Medium (d=3) → Hard (d=5) → Elite (d=7)</b> 电脑的真实胜率，并以 <b>Easy ≥ 80% &amp; Medium ≥ 50% &amp; 建造 ≥ 80% &amp; fallback &lt; 5%</b> 作为 SL → RL 毕业红线。
           </p>
           <div id="aiLadderContainer"></div>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- V6 -> V7 DEEP ENGINEERING POSTMORTEM & 5 VISUALIZATION LABS      -->
+        <!-- ================================================================ -->
+        <div id="v6-v7-postmortem-lab" style="margin-top:32px;padding:28px 28px 30px;border-radius:16px;border:1px solid rgba(56,189,248,0.48);background:linear-gradient(180deg,rgba(14,165,233,0.10) 0%,rgba(15,23,42,0.92) 22%,rgba(9,14,28,0.96) 100%);box-shadow:0 18px 48px rgba(2,6,23,0.45)">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:14px">
+            <div>
+              <div style="font-size:11.5px;font-weight:800;letter-spacing:0.14em;color:#38bdf8;text-transform:uppercase;margin-bottom:4px">PHASE 1.3B · V6 → V7 SIM2REAL POSTMORTEM &amp; METHODOLOGY DEEP-DIVE</div>
+              <h3 style="margin:0;font-size:21px;color:#f8fafc;line-height:1.3">🧪 v6 实战教训全景复盘：5 大硬核发现、可视化图解与 v7 根治方案</h3>
+            </div>
+            <span class="placeholder-tag real">100% 实机引擎探针实锤 · 5 张定制 SVG 剖面图 · 零规则补丁</span>
+          </div>
+          <p class="dd-prose" style="margin-bottom:16px">
+            <code>v6_spatial128</code> 把 Held-out Val Loss 一举压低 <b>−41.8%</b>（<code>6.8128 → 3.9669 ★</code>，Train-Val Gap 仅 <code>0.29</code>），却在离线 Built-in AI 天梯上打出 <b>0 胜</b>——这并不是一次失败的实验，而是整个项目含金量最高的一次「<b>深度 CT 体检</b>」。下面用 <b>5 个完整专题 + 5 张高精度矢量剖面图 + 数学证明 + 全量实测对照表</b>，把我们在 <code>v6 → v7</code> 踩透的每一条工程规律、每一处隐蔽 Sim2Real 断层与根治逻辑彻底讲清。
+          </p>
+
+          <!-- Quick Jump Strip for the 5 Modules -->
+          <div class="dd-toc-box" style="margin-bottom:24px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+            <a href="#v6-mod-spatial"><span class="dd-toc-num">01</span><span>非方图 20px 黑边错位 &amp; pathable 极性反转</span></a>
+            <a href="#v6-mod-temp"><span class="dd-toc-num">02</span><span>稀疏动作温度解耦定律 (T_action vs T_args)</span></a>
+            <a href="#v6-mod-illusions"><span class="dd-toc-num">03</span><span>离线 Val -41.8% 仍 0 胜：模仿学习三大幻觉</span></a>
+            <a href="#v6-mod-probes"><span class="dd-toc-num">04</span><span>15 秒探针 4 次救命实录 &amp; Pointer &lt;EOF&gt; 漂移</span></a>
+            <a href="#v6-mod-gate-elo"><span class="dd-toc-num">05</span><span>SL→RL 毕业红线 &amp; 单调 Bradley-Terry Elo</span></a>
+          </div>
+
+          <!-- ============================================================ -->
+          <!-- MODULE 1: NON-SQUARE MAP 20PX SHIFT + PATHABLE INVERSION     -->
+          <!-- ============================================================ -->
+          <article id="v6-mod-spatial" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(248,113,113,0.38);background:rgba(10,16,32,0.82);margin-bottom:24px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+              <h4 style="margin:0;font-size:17px;color:#fca5a5">① 空间视觉核弹可视化：非正方形地图 ~20px 黑边错位 &amp; <code>pathable (ch01)</code> 0/1 极性反转</h4>
+              <span class="placeholder-tag" style="color:#fca5a5;border-color:rgba(248,113,113,0.5)">P0 · SIM2REAL 空间对齐实锤</span>
+            </div>
+            <p class="dd-prose">
+              为什么 <code>v6</code> 已经给了 128×128 的 <code>buildable / pathable / creep / visibility / height</code> 全套通道，在 <code>Acolyte LE (168×200)</code> 等主流非正方形天梯图上，虫族和神族依然频繁出现 <code>CantFindPlacementLocation</code> 甚至开局 15 人口冻死？实机探针逐像素比对「<b>己方主基地实体坐标</b> vs <b>小地图特征图采样值</b>」后，当场揪出两个肉眼完全无法从 Loss 曲线察觉的 P0 级核弹：
+            </p>
+            <ul class="dd-list" style="margin-bottom:14px">
+              <li><b>核弹 A（Letterboxing 20px 黑边错位）</b>：SC2 引擎的 <code>minimap_renders</code> 永远按 <code>max(W, H)</code> <b>等比缩放</b>渲染并在短边补黑边（例如 <code>168×200</code> 地图只画在 <code>x ∈ [0..108]</code>，右侧 <code>[108..128]</code> 是 20 像素全黑无效区）；而 <code>raw_extractor.py</code> 里的单位实体坐标、建筑占地（<code>footprint</code>）、水晶供电圈（<code>pylon_pwr</code>）和动作落点 <code>target_xy</code> 全部按 <code>(x/W, y/H)</code> <b>独立铺满 0..128</b>！结果主基地实体在 <code>(106, 104)</code>，但它的菌毯和视野却画在 <code>(88, 103)</code>——整整偏了 <b>18.5 像素（≈ 29 个游戏格）</b>！</li>
+              <li><b>核弹 B（<code>pathable</code> 0/1 极性跨版本黑白颠倒）</b>：SC2 <code>3.16.1</code> 回放不提供 <code>mr.pathable</code>，旧代码回退读取 <code>start_raw.pathing_grid</code>。在 3.16.1 协议里该位图是 <b>0=可通行, 1=障碍</b>（己方基地采样均值仅 <code>0.140</code>）；到了 <code>4.10</code> 真机，<code>mr.pathable</code> 却是 <b>1=可通行, 0=障碍</b>（基地采样均值 <code>0.785–0.860</code>）。模型训练看的是「黑底白墙」，上真机看到的是「白底黑墙」，整张地图 100% 负片反相！</li>
+              <li><b>额外暗坑 C（<code>scalar[9] larva_count</code> 开局为 0）</b>：3.16.1 与 4.10 双版本的 <code>player_common.larva_count</code> 在虫族开局前期都会延迟报 <code>0</code>（实际主基地旁已挂着 3 只实体幼虫），导致虫族以为「没卵」而不敢产农。v7 改为 <code>max(pc.larva_count, raw_larva_cnt)</code> 直接从 Raw 实体实时计数兜底。</li>
+            </ul>
+
+            <!-- SVG 1: 3-Panel Spatial Alignment & Pathable Polarity Diagram -->
+            <div class="dd-svg-frame">
+              <svg viewBox="0 0 1080 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="非正方形地图黑边错位与 pathable 极性反转前后对比图">
+                <defs>
+                  <pattern id="v6BlackBar" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                    <line x1="0" y1="0" x2="0" y2="8" stroke="#ef4444" stroke-width="2" stroke-opacity="0.45"/>
+                  </pattern>
+                  <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1 L10 5 L0 9 z" fill="#f87171"/>
+                  </marker>
+                  <marker id="arrCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1 L10 5 L0 9 z" fill="#38bdf8"/>
+                  </marker>
+                  <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1 L10 5 L0 9 z" fill="#4ade80"/>
+                  </marker>
+                </defs>
+
+                <rect x="0" y="0" width="1080" height="430" rx="12" fill="#050a16"/>
+
+                <!-- PANEL 1: v6 BUG (Acolyte LE 168x200) -->
+                <rect x="16" y="16" width="336" height="398" rx="10" fill="#0b1326" stroke="#f87171" stroke-opacity="0.55" stroke-width="1.3"/>
+                <rect x="28" y="26" width="312" height="28" rx="6" fill="rgba(239,68,68,0.16)"/>
+                <text x="184" y="45" text-anchor="middle" fill="#fca5a5" font-size="13" font-weight="800">v6 病态：Acolyte LE (168×200, W &lt; H)</text>
+
+                <!-- 128x128 grid mapped to 224x224 box at (72, 74) -> scale 1.75 px/cell -->
+                <rect x="72" y="74" width="224" height="224" fill="#060c1a" stroke="#475569" stroke-width="1.2"/>
+                <!-- Active render region x in [0..108] -> width = 108*1.75 = 189 -->
+                <rect x="72" y="74" width="189" height="224" fill="rgba(168,85,247,0.10)"/>
+                <!-- Black letterboxing bar x in [108..128] -> x=261, w=35 -->
+                <rect x="261" y="74" width="35" height="224" fill="url(#v6BlackBar)" stroke="#ef4444" stroke-dasharray="4 3" stroke-width="1.2"/>
+                <text x="278" y="150" text-anchor="middle" fill="#fca5a5" font-size="10.5" font-weight="700" transform="rotate(90 278 150)">20px 黑边 [108..128]</text>
+
+                <!-- Subtle grid lines -->
+                <line x1="128" y1="74" x2="128" y2="298" stroke="#334155" stroke-dasharray="2 3" stroke-width="0.8"/>
+                <line x1="184" y1="74" x2="184" y2="298" stroke="#334155" stroke-dasharray="2 3" stroke-width="0.8"/>
+                <line x1="72" y1="148" x2="296" y2="148" stroke="#334155" stroke-dasharray="2 3" stroke-width="0.8"/>
+                <line x1="72" y1="224" x2="296" y2="224" stroke="#334155" stroke-dasharray="2 3" stroke-width="0.8"/>
+
+                <!-- Ghost creep/visibility blob at (88, 103) -> x=72+88*1.75=226, y=74+103*1.75=254 -->
+                <circle cx="226" cy="254" r="21" fill="rgba(168,85,247,0.42)" stroke="#c084fc" stroke-width="1.8" stroke-dasharray="3 2"/>
+                <circle cx="226" cy="254" r="3.5" fill="#e9d5ff"/>
+                <text x="150" y="246" text-anchor="middle" fill="#d8b4fe" font-size="10.5" font-weight="700">菌毯/视野画在</text>
+                <text x="150" y="260" text-anchor="middle" fill="#e9d5ff" font-size="11" font-family="ui-monospace,monospace">(88, 103)</text>
+
+                <!-- Actual unit base stretched to (106, 104) -> x=72+106*1.75=257.5, y=74+104*1.75=256 -->
+                <rect x="247" y="245" width="21" height="21" rx="3" fill="rgba(56,189,248,0.28)" stroke="#38bdf8" stroke-width="2"/>
+                <circle cx="257.5" cy="255.5" r="3.5" fill="#7dd3fc"/>
+                <text x="234" y="290" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="700">主基地实体 (106, 104)</text>
+
+                <!-- 18.5px Shift Arrow -->
+                <line x1="229" y1="228" x2="255" y2="228" stroke="#f87171" stroke-width="2.2" marker-start="url(#arrRed)" marker-end="url(#arrRed)"/>
+                <rect x="172" y="196" width="128" height="24" rx="5" fill="#450a0a" stroke="#f87171" stroke-width="1"/>
+                <text x="236" y="212" text-anchor="middle" fill="#fecaca" font-size="11" font-weight="800">错位 18.5px (≈29格!)</text>
+
+                <!-- Axis labels -->
+                <text x="72" y="70" fill="#94a3b8" font-size="10" font-family="ui-monospace,monospace">0</text>
+                <text x="256" y="70" fill="#fca5a5" font-size="10" font-family="ui-monospace,monospace">108</text>
+                <text x="284" y="70" fill="#94a3b8" font-size="10" font-family="ui-monospace,monospace">128</text>
+
+                <!-- Diagnostic Readout Box -->
+                <rect x="28" y="310" width="312" height="92" rx="8" fill="#170c14" stroke="#ef4444" stroke-opacity="0.45"/>
+                <text x="40" y="330" fill="#fca5a5" font-size="11.5" font-weight="800">v6 在基地 (106,104) 处的真实特征采样：</text>
+                <text x="40" y="350" fill="#fecaca" font-size="11.5" font-family="ui-monospace,monospace">creep = 0.000   vis = 0.000   ht = 0.016</text>
+                <text x="40" y="368" fill="#fecaca" font-size="11.5" font-family="ui-monospace,monospace">path  = 0.140   larva(scalar[9]) = 0.000</text>
+                <text x="40" y="390" fill="#94a3b8" font-size="11">→ 虫族以为基地不在菌毯上、且没有幼虫！</text>
+
+                <!-- PANEL 2: v7 FIX (Crop valid -> flip_y -> resize) -->
+                <rect x="372" y="16" width="336" height="398" rx="10" fill="#0b1326" stroke="#4ade80" stroke-opacity="0.55" stroke-width="1.3"/>
+                <rect x="384" y="26" width="312" height="28" rx="6" fill="rgba(34,197,94,0.16)"/>
+                <text x="540" y="45" text-anchor="middle" fill="#86efac" font-size="13" font-weight="800">v7 根治：先裁黑边 → 再 flip_y → 缩放 128²</text>
+
+                <!-- Pipeline pills -->
+                <rect x="388" y="64" width="304" height="36" rx="7" fill="#05131f" stroke="#38bdf8" stroke-opacity="0.45"/>
+                <text x="540" y="80" text-anchor="middle" fill="#7dd3fc" font-size="10.8" font-family="ui-monospace,monospace">arr[:h_px, :w_px] → flip_y(axis=0) → resize(128²)</text>
+                <text x="540" y="94" text-anchor="middle" fill="#94a3b8" font-size="10">W&lt;H 裁右黑边 (w_px=108) · W&gt;H 裁底黑边 (h_px=113)</text>
+
+                <!-- Fixed 128x128 grid at (438, 110) size 196x196 -> scale 1.53125 -->
+                <rect x="438" y="110" width="196" height="196" fill="rgba(34,197,94,0.08)" stroke="#4ade80" stroke-width="1.3"/>
+                <line x1="487" y1="110" x2="487" y2="306" stroke="#334155" stroke-dasharray="2 3" stroke-width="0.8"/>
+                <line x1="536" y1="110" x2="536" y2="306" stroke="#334155" stroke-dasharray="2 3" stroke-width="0.8"/>
+                <line x1="585" y1="110" x2="585" y2="306" stroke="#334155" stroke-dasharray="2 3" stroke-width="0.8"/>
+                <line x1="438" y1="159" x2="634" y2="159" stroke="#334155" stroke-dasharray="2 3" stroke-width="0.8"/>
+                <line x1="438" y1="208" x2="634" y2="208" stroke="#334155" stroke-dasharray="2 3" stroke-width="0.8"/>
+                <line x1="438" y1="257" x2="634" y2="257" stroke="#334155" stroke-dasharray="2 3" stroke-width="0.8"/>
+
+                <!-- Perfectly aligned base & creep at (106, 104) -> x=438+106*1.531=600.3, y=110+104*1.531=269.2 -->
+                <circle cx="600" cy="269" r="22" fill="rgba(168,85,247,0.38)" stroke="#4ade80" stroke-width="2"/>
+                <rect x="590" y="259" width="20" height="20" rx="3" fill="rgba(56,189,248,0.35)" stroke="#38bdf8" stroke-width="2"/>
+                <circle cx="600" cy="269" r="3.5" fill="#4ade80"/>
+                <rect x="448" y="250" width="124" height="38" rx="6" fill="#052e16" stroke="#4ade80" stroke-width="1"/>
+                <text x="510" y="266" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">0 像素精准重合!</text>
+                <text x="510" y="281" text-anchor="middle" fill="#bbf7d0" font-size="10.5" font-family="ui-monospace,monospace">Δx = 0.0 · Δy = 0.0</text>
+                <line x1="572" y1="269" x2="588" y2="269" stroke="#4ade80" stroke-width="1.8" marker-end="url(#arrGreen)"/>
+
+                <!-- Order warning pill -->
+                <rect x="448" y="122" width="176" height="44" rx="6" fill="rgba(251,191,36,0.12)" stroke="#fbbf24" stroke-opacity="0.55"/>
+                <text x="536" y="139" text-anchor="middle" fill="#fde68a" font-size="10.5" font-weight="800">⚠️ 关键顺序不可颠倒</text>
+                <text x="536" y="156" text-anchor="middle" fill="#cbd5e1" font-size="10">W&gt;H 若先 flip_y 再裁会切掉真图!</text>
+
+                <!-- Fixed Readout Box -->
+                <rect x="384" y="316" width="312" height="86" rx="8" fill="#061f16" stroke="#22c55e" stroke-opacity="0.5"/>
+                <text x="396" y="336" fill="#86efac" font-size="11.5" font-weight="800">v7 同基地 (106,104) 实测采样 (f8c99de)：</text>
+                <text x="396" y="356" fill="#bbf7d0" font-size="11.5" font-family="ui-monospace,monospace">creep = 0.983   vis = 1.000   ht = 1.000</text>
+                <text x="396" y="374" fill="#bbf7d0" font-size="11.5" font-family="ui-monospace,monospace">path  = 0.860   larva(scalar[9]) = 0.100</text>
+                <text x="396" y="393" fill="#94a3b8" font-size="10.8">→ W&lt;H 与 W&gt;H 四张天梯图全部 100% 对齐 ✅</text>
+
+                <!-- PANEL 3: PATHABLE 0/1 POLARITY INVERSION -->
+                <rect x="728" y="16" width="336" height="398" rx="10" fill="#0b1326" stroke="#fbbf24" stroke-opacity="0.55" stroke-width="1.3"/>
+                <rect x="740" y="26" width="312" height="28" rx="6" fill="rgba(251,191,36,0.16)"/>
+                <text x="896" y="45" text-anchor="middle" fill="#fde68a" font-size="13" font-weight="800">跨版本极性核弹：pathable 黑白反转</text>
+
+                <!-- Top mini-map: 3.16.1 Inverted -->
+                <text x="744" y="75" fill="#fca5a5" font-size="11.5" font-weight="800">❌ 训练源 SC2 3.16.1 (start_raw.pathing_grid)</text>
+                <rect x="744" y="84" width="136" height="104" rx="6" fill="#e2e8f0" stroke="#ef4444" stroke-width="1.4"/>
+                <!-- Open walkable area rendered BLACK (0) -->
+                <rect x="758" y="96" width="108" height="80" rx="8" fill="#090f1e"/>
+                <rect x="795" y="120" width="22" height="22" rx="3" fill="#ef4444"/>
+                <text x="812" y="168" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="ui-monospace,monospace">空地=0(黑) 墙=1(白)</text>
+
+                <rect x="890" y="84" width="160" height="104" rx="6" fill="#170c14" stroke="#ef4444" stroke-opacity="0.4"/>
+                <text x="900" y="106" fill="#fca5a5" font-size="11" font-weight="700">基地采样均值</text>
+                <text x="900" y="132" fill="#f87171" font-size="22" font-weight="800" font-family="ui-monospace,monospace">0.140</text>
+                <text x="900" y="154" fill="#cbd5e1" font-size="10.5">模型学会「找黑块走路、</text>
+                <text x="900" y="170" fill="#cbd5e1" font-size="10.5">避开白块」，上 4.10 惨死</text>
+
+                <!-- Arrow down with auto-detect rule -->
+                <rect x="744" y="198" width="306" height="44" rx="7" fill="#071829" stroke="#38bdf8" stroke-width="1.2"/>
+                <text x="897" y="216" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">v7 零版本硬编码自动自检 (raw_extractor.py)</text>
+                <text x="897" y="233" text-anchor="middle" fill="#e2e8f0" font-size="10.5" font-family="ui-monospace,monospace">if mean(path[placement &gt; 0]) &lt; 0.5: path = 1 - path</text>
+
+                <!-- Bottom mini-map: 4.10 / v7 Unified -->
+                <text x="744" y="264" fill="#86efac" font-size="11.5" font-weight="800">✅ 统一后 (3.16.1 回放 ≡ 4.10 真机)</text>
+                <rect x="744" y="273" width="136" height="104" rx="6" fill="#090f1e" stroke="#4ade80" stroke-width="1.4"/>
+                <!-- Open walkable area rendered BRIGHT (1) -->
+                <rect x="758" y="285" width="108" height="80" rx="8" fill="#38bdf8" fill-opacity="0.32" stroke="#7dd3fc"/>
+                <rect x="795" y="309" width="22" height="22" rx="3" fill="#0f172a" stroke="#4ade80"/>
+                <text x="812" y="357" text-anchor="middle" fill="#e0f2fe" font-size="10" font-family="ui-monospace,monospace">空地=1(亮) 墙=0(暗)</text>
+
+                <rect x="890" y="273" width="160" height="104" rx="6" fill="#061f16" stroke="#22c55e" stroke-opacity="0.45"/>
+                <text x="900" y="295" fill="#86efac" font-size="11" font-weight="700">基地采样均值</text>
+                <text x="900" y="321" fill="#4ade80" font-size="22" font-weight="800" font-family="ui-monospace,monospace">0.860</text>
+                <text x="900" y="343" fill="#cbd5e1" font-size="10.5">3.16.1(0.860) 与 4.10</text>
+                <text x="900" y="359" fill="#cbd5e1" font-size="10.5">(0.785~0.802) 严格同分布</text>
+
+                <text x="896" y="400" text-anchor="middle" fill="#94a3b8" font-size="10.5">物理公理：可建造处必然可通行 ⇒ 跨 3.16~5.0 永不失效</text>
+              </svg>
+              <div class="dd-svg-caption"><b>图 1.3-A</b>：左图还原了 <code>v6</code> 在 <code>Acolyte LE (168×200)</code> 上 18.5 像素黑边漂移；中图展示 <code>v7</code>「先裁黑边 → 再 <code>flip_y</code> → 缩放到 128²」后的 0 像素重合；右图展示 <code>pathable (ch01)</code> 从负片反相（0.140）到跨版本同分布（0.860）的自动自检机制。</div>
+            </div>
+
+            <!-- 4-Map Bidirectional Empirical Verification Table -->
+            <div style="overflow-x:auto;margin-top:14px">
+              <table class="dd-table" style="margin:0">
+                <thead>
+                  <tr>
+                    <th style="width:24%">引擎与地图（长宽方向）</th>
+                    <th style="width:12%">基地格坐标</th>
+                    <th style="width:11%"><code>bld (ch00)</code></th>
+                    <th style="width:11%"><code>path (ch01)</code></th>
+                    <th style="width:11%"><code>creep (ch02)</code></th>
+                    <th style="width:10%"><code>vis (ch07)</code></th>
+                    <th style="width:10%"><code>ht (ch15)</code></th>
+                    <th style="width:11%"><code>larva [9]</code></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style="background:rgba(248,113,113,0.09)">
+                    <td><b>v6 修复前 · 3.16.1 Acolyte</b> (<code>168×200</code>, W&lt;H)</td>
+                    <td><code>(106, 104)</code></td>
+                    <td><code>0.653</code></td>
+                    <td><b style="color:#fca5a5"><code>0.140 ❌</code></b></td>
+                    <td><b style="color:#fca5a5"><code>0.000 ❌</code></b></td>
+                    <td><b style="color:#fca5a5"><code>0.000 ❌</code></b></td>
+                    <td><b style="color:#fca5a5"><code>0.016 ❌</code></b></td>
+                    <td><b style="color:#fca5a5"><code>0.000 ❌</code></b></td>
+                  </tr>
+                  <tr style="background:rgba(34,197,94,0.09)">
+                    <td><b>v7 修复后 · 3.16.1 Acolyte</b> (<code>168×200</code>, W&lt;H)</td>
+                    <td><code>(106, 104)</code></td>
+                    <td><b style="color:#4ade80"><code>0.653</code></b></td>
+                    <td><b style="color:#4ade80"><code>0.860 ✅</code></b></td>
+                    <td><b style="color:#4ade80"><code>0.983 ✅</code></b></td>
+                    <td><b style="color:#4ade80"><code>1.000 ✅</code></b></td>
+                    <td><b style="color:#4ade80"><code>1.000 ✅</code></b></td>
+                    <td><b style="color:#4ade80"><code>0.100 ✅</code></b></td>
+                  </tr>
+                  <tr>
+                    <td><b>v7 实机 · 4.10 Acropolis LE</b> (<code>176×184</code>, W&lt;H)</td>
+                    <td><code>(104, 22)</code></td>
+                    <td><code>1.000</code></td>
+                    <td><code>0.802</code></td>
+                    <td><code>1.000</code></td>
+                    <td><code>1.000</code></td>
+                    <td><code>1.000</code></td>
+                    <td><code>0.100</code></td>
+                  </tr>
+                  <tr>
+                    <td><b>v7 实机 · 4.10 KairosJunction</b> (<code>152×168</code>, W&lt;H)</td>
+                    <td><code>(102, 19)</code></td>
+                    <td><code>1.000</code></td>
+                    <td><code>0.669</code></td>
+                    <td><code>1.000</code></td>
+                    <td><code>1.000</code></td>
+                    <td><code>1.000</code></td>
+                    <td><code>0.100</code></td>
+                  </tr>
+                  <tr style="background:rgba(56,189,248,0.08)">
+                    <td><b>v7 实机 · 4.10 AbyssalReef LE</b> (<code>200×176</code>, <b>W&gt;H ★</b>)</td>
+                    <td><code>(104, 14)</code></td>
+                    <td><b style="color:#7dd3fc"><code>0.967 ✅</code></b></td>
+                    <td><b style="color:#7dd3fc"><code>0.785 ✅</code></b></td>
+                    <td><b style="color:#7dd3fc"><code>0.967 ✅</code></b></td>
+                    <td><b style="color:#7dd3fc"><code>0.992 ✅</code></b></td>
+                    <td><b style="color:#7dd3fc"><code>0.999 ✅</code></b></td>
+                    <td><b style="color:#7dd3fc"><code>0.100 ✅</code></b></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- ============================================================ -->
+          <!-- MODULE 2: SPARSE-ACTION TEMPERATURE DECOUPLING LAW           -->
+          <!-- ============================================================ -->
+          <article id="v6-mod-temp" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(56,189,248,0.38);background:rgba(10,16,32,0.82);margin-bottom:24px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+              <h4 style="margin:0;font-size:17px;color:#7dd3fc">② 稀疏动作温度解耦定律：为什么全局 <code>T = 0.8</code> 让出手率暴跌 5×、神族建造却飙至 80%？</h4>
+              <span class="placeholder-tag real">4 组 18 局受控 A/B 实锤 · 数学定律</span>
+            </div>
+            <p class="dd-prose">
+              在 LLM 与游戏 AI 里，直觉常常是「推理时把温度 <code>T</code> 从 <code>1.0</code> 降到 <code>0.8</code>，让采样更稳、减少胡乱点击」。但在星际争霸这类 <b>NO-OP 占比高达 60%–80% 的稀疏动作空间</b>里，我们用 4 组严格 1:1:1 三族平衡（每组 18 局满时长 Easy d=2）受控实验，证明了一个极其反直觉的<b>「温度双向撕裂效应」</b>：全局降温 <code>T=0.8</code> 会把 <code>cmd_rate</code> 直接打崩 <b>5 倍</b>（<code>11.8% → 2.3%</code>，EPM 从 <code>19.9 → 3.8</code>，全族变成植物人），却同时把神族纯端到端建造落地率推上历史最高 <b><code>80.0%</code></b>（全族 <code>65.2%</code>）！
+            </p>
+
+            <!-- SVG 2: 4-Way A/B Bar Chart + Mathematical Collapse Curve -->
+            <div class="dd-svg-frame">
+              <svg viewBox="0 0 1080 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="4 组受控 A/B 柱状图与稀疏动作温度幂律坍塌曲线">
+                <rect x="0" y="0" width="1080" height="400" rx="12" fill="#050a16"/>
+
+                <!-- LEFT PANEL: 4-Way Controlled A/B Grouped Bar Chart -->
+                <rect x="16" y="16" width="590" height="368" rx="10" fill="#0b1326" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="1.2"/>
+                <text x="34" y="42" fill="#7dd3fc" font-size="13.5" font-weight="800">4 组受控 A/B 实测对比（每组 18 局 Easy d=2 · 1:1:1 三族平衡）</text>
+
+                <!-- Legend -->
+                <rect x="34" y="54" width="12" height="10" rx="2" fill="#38bdf8"/>
+                <text x="50" y="63" fill="#cbd5e1" font-size="11">有效指令率 cmd%</text>
+                <rect x="164" y="54" width="12" height="10" rx="2" fill="#4ade80"/>
+                <text x="180" y="63" fill="#cbd5e1" font-size="11">全族建造率 build%</text>
+                <rect x="298" y="54" width="12" height="10" rx="2" fill="#fbbf24"/>
+                <text x="314" y="63" fill="#cbd5e1" font-size="11">神族建造率 P-build%</text>
+                <rect x="444" y="54" width="12" height="10" rx="2" fill="#c084fc"/>
+                <text x="460" y="63" fill="#cbd5e1" font-size="11">场均峰值农民 (×2.5 标尺)</text>
+
+                <!-- Y-axis grid (0% to 80%, y=312 down to y=96 -> 2.7px per %) -->
+                <line x1="62" y1="312" x2="588" y2="312" stroke="#475569" stroke-width="1.2"/>
+                <line x1="62" y1="258" x2="588" y2="258" stroke="#1e293b" stroke-dasharray="3 3"/>
+                <line x1="62" y1="204" x2="588" y2="204" stroke="#1e293b" stroke-dasharray="3 3"/>
+                <line x1="62" y1="150" x2="588" y2="150" stroke="#1e293b" stroke-dasharray="3 3"/>
+                <line x1="62" y1="96" x2="588" y2="96" stroke="#1e293b" stroke-dasharray="3 3"/>
+                <text x="54" y="316" text-anchor="end" fill="#64748b" font-size="10.5" font-family="ui-monospace,monospace">0%</text>
+                <text x="54" y="262" text-anchor="end" fill="#64748b" font-size="10.5" font-family="ui-monospace,monospace">20%</text>
+                <text x="54" y="208" text-anchor="end" fill="#64748b" font-size="10.5" font-family="ui-monospace,monospace">40%</text>
+                <text x="54" y="154" text-anchor="end" fill="#64748b" font-size="10.5" font-family="ui-monospace,monospace">60%</text>
+                <text x="54" y="100" text-anchor="end" fill="#64748b" font-size="10.5" font-family="ui-monospace,monospace">80%</text>
+
+                <!-- Group 1: v5_best (T=1.0) | cmd=22.4 (60.5), bld=41.0 (110.7), Pbld=45.6 (123.1), wk=18.1*2.5=45.25 (122.2) -->
+                <rect x="82" y="251.5" width="22" height="60.5" rx="3" fill="#38bdf8"/>
+                <text x="93" y="246" text-anchor="middle" fill="#7dd3fc" font-size="10" font-weight="700">22.4</text>
+                <rect x="107" y="201.3" width="22" height="110.7" rx="3" fill="#4ade80"/>
+                <text x="118" y="196" text-anchor="middle" fill="#86efac" font-size="10" font-weight="700">41.0</text>
+                <rect x="132" y="188.9" width="22" height="123.1" rx="3" fill="#fbbf24"/>
+                <text x="143" y="183" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700">45.6</text>
+                <rect x="157" y="189.8" width="22" height="122.2" rx="3" fill="#c084fc"/>
+                <text x="168" y="184" text-anchor="middle" fill="#e9d5ff" font-size="10" font-weight="700">18.1</text>
+                <text x="130" y="332" text-anchor="middle" fill="#e2e8f0" font-size="11.5" font-weight="700">v5_best</text>
+                <text x="130" y="348" text-anchor="middle" fill="#94a3b8" font-size="10">T=1.0 · 旧环境</text>
+                <text x="130" y="364" text-anchor="middle" fill="#94a3b8" font-size="10">0W/18L · 9.0m</text>
+
+                <!-- Group 2: v6_best (T=1.0, old env) | cmd=8.8 (23.8), bld=53.0 (143.1), Pbld=62.5 (168.8), wk=20.6*2.5=51.5 (139.0) -->
+                <rect x="210" y="288.2" width="22" height="23.8" rx="3" fill="#38bdf8"/>
+                <text x="221" y="283" text-anchor="middle" fill="#7dd3fc" font-size="10" font-weight="700">8.8</text>
+                <rect x="235" y="168.9" width="22" height="143.1" rx="3" fill="#4ade80"/>
+                <text x="246" y="163" text-anchor="middle" fill="#86efac" font-size="10" font-weight="700">53.0</text>
+                <rect x="260" y="143.2" width="22" height="168.8" rx="3" fill="#fbbf24"/>
+                <text x="271" y="138" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700">62.5</text>
+                <rect x="285" y="173.0" width="22" height="139.0" rx="3" fill="#c084fc"/>
+                <text x="296" y="168" text-anchor="middle" fill="#e9d5ff" font-size="10" font-weight="700">20.6</text>
+                <text x="258" y="332" text-anchor="middle" fill="#e2e8f0" font-size="11.5" font-weight="700">v6_best</text>
+                <text x="258" y="348" text-anchor="middle" fill="#94a3b8" font-size="10">T=1.0 · 含Simple64</text>
+                <text x="258" y="364" text-anchor="middle" fill="#94a3b8" font-size="10">0W/18L · 12.1m</text>
+
+                <!-- Group 3: v6_best_t08_fixed (T=0.8!) | cmd=2.3 (6.2), bld=65.2 (176.0), Pbld=80.0 (216.0), wk=14.6*2.5=36.5 (98.6) -->
+                <rect x="332" y="84" width="110" height="292" rx="8" fill="rgba(251,191,36,0.06)" stroke="#fbbf24" stroke-dasharray="4 3" stroke-opacity="0.5"/>
+                <rect x="338" y="305.8" width="22" height="6.2" rx="2" fill="#ef4444"/>
+                <text x="349" y="299" text-anchor="middle" fill="#fca5a5" font-size="10.5" font-weight="800">2.3!</text>
+                <rect x="363" y="136.0" width="22" height="176.0" rx="3" fill="#4ade80"/>
+                <text x="374" y="130" text-anchor="middle" fill="#86efac" font-size="10" font-weight="700">65.2</text>
+                <rect x="388" y="96.0" width="22" height="216.0" rx="3" fill="#fbbf24"/>
+                <text x="399" y="90" text-anchor="middle" fill="#fef08a" font-size="10.5" font-weight="800">80.0★</text>
+                <rect x="413" y="213.4" width="22" height="98.6" rx="3" fill="#c084fc"/>
+                <text x="424" y="208" text-anchor="middle" fill="#e9d5ff" font-size="10" font-weight="700">14.6</text>
+                <text x="386" y="332" text-anchor="middle" fill="#fde68a" font-size="11.5" font-weight="800">v6_t08_fixed</text>
+                <text x="386" y="348" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="700">全局 T=0.8 (撕裂!)</text>
+                <text x="386" y="364" text-anchor="middle" fill="#94a3b8" font-size="10">0W/18L · 8.7m</text>
+
+                <!-- Group 4: v6_best_t10_fixed (T=1.0, fixed env) | cmd=11.8 (31.9), bld=60.4 (163.1), Pbld=63.4 (171.2), wk=25.1*2.5=62.75 (169.4) -->
+                <rect x="460" y="84" width="114" height="292" rx="8" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-opacity="0.55"/>
+                <rect x="468" y="280.1" width="22" height="31.9" rx="3" fill="#38bdf8"/>
+                <text x="479" y="275" text-anchor="middle" fill="#7dd3fc" font-size="10" font-weight="700">11.8</text>
+                <rect x="493" y="148.9" width="22" height="163.1" rx="3" fill="#4ade80"/>
+                <text x="504" y="143" text-anchor="middle" fill="#86efac" font-size="10" font-weight="700">60.4</text>
+                <rect x="518" y="140.8" width="22" height="171.2" rx="3" fill="#fbbf24"/>
+                <text x="529" y="135" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700">63.4</text>
+                <rect x="543" y="142.6" width="22" height="169.4" rx="3" fill="#c084fc"/>
+                <text x="554" y="137" text-anchor="middle" fill="#e9d5ff" font-size="10.5" font-weight="800">25.1★</text>
+                <text x="517" y="332" text-anchor="middle" fill="#7dd3fc" font-size="11.5" font-weight="800">v6_t10_fixed</text>
+                <text x="517" y="348" text-anchor="middle" fill="#86efac" font-size="10" font-weight="700">T=1.0 · 首局 25m 平</text>
+                <text x="517" y="364" text-anchor="middle" fill="#cbd5e1" font-size="10">0W/17L/1T · 13.5m</text>
+
+                <!-- RIGHT PANEL: Mathematical Power-Law Mechanism & Decoupling Solution -->
+                <rect x="624" y="16" width="440" height="368" rx="10" fill="#0b1326" stroke="#a855f7" stroke-opacity="0.45" stroke-width="1.2"/>
+                <text x="642" y="42" fill="#d8b4fe" font-size="13.5" font-weight="800">数学本质：P(NO-OP) 随 1/T 的指数吞噬效应</text>
+                <text x="642" y="61" fill="#94a3b8" font-size="11">设原始 P(NO-OP)=0.75，其余 20 个合法指令平分 0.25 (各 0.0125)</text>
+
+                <!-- Curve plot box: x in [674..1034] (T from 1.2 down to 0.5), y in [82..232] (0% to 100% -> 1.5px/%) -->
+                <rect x="674" y="80" width="360" height="150" rx="6" fill="#050b18" stroke="#334155"/>
+                <line x1="674" y1="155" x2="1034" y2="155" stroke="#1e293b" stroke-dasharray="3 3"/>
+                <line x1="674" y1="117.5" x2="1034" y2="117.5" stroke="#1e293b" stroke-dasharray="3 3"/>
+                <line x1="674" y1="192.5" x2="1034" y2="192.5" stroke="#1e293b" stroke-dasharray="3 3"/>
+                <text x="668" y="85" text-anchor="end" fill="#64748b" font-size="10" font-family="ui-monospace,monospace">100%</text>
+                <text x="668" y="159" text-anchor="end" fill="#64748b" font-size="10" font-family="ui-monospace,monospace">50%</text>
+                <text x="668" y="233" text-anchor="end" fill="#64748b" font-size="10" font-family="ui-monospace,monospace">0%</text>
+
+                <!-- X ticks: T=1.2(694), T=1.0(794), T=0.8(894), T=0.6(994) -->
+                <line x1="794" y1="80" x2="794" y2="230" stroke="#38bdf8" stroke-dasharray="4 3" stroke-opacity="0.6"/>
+                <line x1="894" y1="80" x2="894" y2="230" stroke="#ef4444" stroke-dasharray="4 3" stroke-opacity="0.7"/>
+                <text x="694" y="246" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="ui-monospace,monospace">T=1.2</text>
+                <text x="794" y="246" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="800" font-family="ui-monospace,monospace">T=1.0</text>
+                <text x="894" y="246" text-anchor="middle" fill="#fca5a5" font-size="10.5" font-weight="800" font-family="ui-monospace,monospace">T=0.8</text>
+                <text x="994" y="246" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="ui-monospace,monospace">T=0.6</text>
+
+                <!-- Curve 1: P_T(NO-OP) = 0.75^(1/T) / (0.75^(1/T) + 20*0.0125^(1/T))
+                     T=1.2 -> 0.594 (y=140.9), T=1.0 -> 0.750 (y=117.5), T=0.8 -> 0.893 (y=96.0), T=0.6 -> 0.977 (y=83.5) -->
+                <path d="M694 140.9 Q744 128 794 117.5 T894 96.0 T994 83.5" fill="none" stroke="#f87171" stroke-width="2.6"/>
+                <circle cx="794" cy="117.5" r="4.5" fill="#f87171"/>
+                <circle cx="894" cy="96.0" r="5" fill="#ef4444" stroke="#fff" stroke-width="1.2"/>
+                <text x="786" y="110" text-anchor="end" fill="#fca5a5" font-size="10.5" font-weight="700">NO-OP: 75%</text>
+                <text x="902" y="94" fill="#fecaca" font-size="10.5" font-weight="800">89.3% (→98% 连锁)</text>
+
+                <!-- Curve 2: P_T(non-NOOP cmd_rate) = 1 - P_T(NO-OP)
+                     T=1.2 -> 0.406 (y=169.1), T=1.0 -> 0.250 (y=192.5), T=0.8 -> 0.107 (y=214.0), T=0.6 -> 0.023 (y=226.5) -->
+                <path d="M694 169.1 Q744 182 794 192.5 T894 214.0 T994 226.5" fill="none" stroke="#38bdf8" stroke-width="2.6"/>
+                <circle cx="794" cy="192.5" r="4.5" fill="#38bdf8"/>
+                <circle cx="894" cy="214.0" r="5" fill="#38bdf8" stroke="#fff" stroke-width="1.2"/>
+                <text x="786" y="206" text-anchor="end" fill="#7dd3fc" font-size="10.5" font-weight="700">出手: 25%</text>
+                <text x="904" y="220" fill="#7dd3fc" font-size="10.5" font-weight="800">10.7% (缩水 2.3×!)</text>
+
+                <!-- Golden Decoupled Recipe Box -->
+                <rect x="642" y="262" width="404" height="108" rx="9" fill="rgba(34,197,94,0.11)" stroke="#4ade80" stroke-width="1.4"/>
+                <text x="658" y="284" fill="#86efac" font-size="12.5" font-weight="800">✅ 黄金解耦法则：拆离「出手温度」与「参数温度」</text>
+                <text x="658" y="305" fill="#e2e8f0" font-size="11.5" font-family="ui-monospace,monospace">--temperature 1.0      # action_type 头保持原熵，防 NO-OP 吞噬</text>
+                <text x="658" y="325" fill="#fde68a" font-size="11.5" font-family="ui-monospace,monospace">--arg-temperature 0.8  # selected_units / target_xy 锐化落点</text>
+                <text x="658" y="352" fill="#cbd5e1" font-size="11.2">物理直觉：action_type 含 75% 巨无霸 NO-OP 不能降温；但确定要「造水晶/点兵」后，</text>
+                <text x="658" y="366" fill="#cbd5e1" font-size="11.2">16,384 格坐标头与 256 实体指针降温能剔除长尾噪声，直拉神族建造至 80%！</text>
+              </svg>
+              <div class="dd-svg-caption"><b>图 1.3-B</b>：左图实测对比 4 组 18 局 Easy 天梯对局，清晰展示 <code>v6_t08_fixed</code> 的「出手率暴跌至 2.3% × 神族建造飙至 80.0%」双向撕裂；右图用精确幂律公式揭示为什么稀疏动作空间必须严格解耦 <code>T_action = 1.0</code> 与 <code>T_args = 0.8</code>。</div>
+            </div>
+
+            <div class="dd-math-block" style="margin-top:14px"># 稀疏动作空间的「温度幂律吞噬」证明（设原始 P(NO-OP) = p₀ = 0.75，其余 m = 20 个合法指令各占 (1 - p₀)/m = 0.0125）
+1) 温度缩放后各动作概率与原始概率的 (1/T) 次方成正比：
+   P_T(a_i) ∝ P(a_i)^(1/T)
+
+2) 单个非空指令相对 NO-OP 的赔率比（Odds Ratio）按幂次急剧衰减：
+   P_T(cmd_j) / P_T(NO-OP) = [ 0.0125 / 0.75 ]^(1/T) = (1/60)^(1/T)
+   • 当 T = 1.00 时：单指令赔率 = 1/60 = 0.0167  →  20 个指令总出手率 = 20 / (60 + 20) = 25.0%
+   • 当 T = 0.80 时：(1/60)^1.25 = 0.00600       →  总出手率暴跌至 20×0.006 / (1 + 0.12) = 10.7%（单步缩水 2.33×！）
+   • 叠加上真机多步正反馈（少造 1 个农 → 经济滞后 → 进入 OOD 态 → 进一步压低 cmd）→ 实测从 11.8% 崩塌至 2.3%（5.1×）！
+
+3) 反观参数头（target_xy ∈ [0..16383]）：不含 NO-OP 巨无霸，合法建造格呈局部多峰分布：
+   对 target_xy / selected_units 单独施以 T_args = 0.8，正好把 5% 的边缘非法噪点压下去，将神族建造率从 63.4% → 80.0%！</div>
+
+            <!-- Per-Race Complete 4-Way A/B Table -->
+            <div style="overflow-x:auto;margin-top:14px">
+              <table class="dd-table" style="margin:0">
+                <thead>
+                  <tr>
+                    <th style="width:18%">受控实验组 (d=2 Easy)</th>
+                    <th style="width:13%">总战绩 / 均时长</th>
+                    <th style="width:13%">总 cmd% / EPM</th>
+                    <th style="width:14%">🟣 虫族 (cmd / 建造 / 农)</th>
+                    <th style="width:15%">🔵 人族 (cmd / 建造 / 农兵)</th>
+                    <th style="width:14%">🟡 神族 (cmd / 建造 / 农)</th>
+                    <th style="width:13%">矿脉劫持 / 屏蔽率</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><b><code>v5_best</code></b><br><span style="font-size:11px;color:#94a3b8">64² · T=1.0 · 旧环境</span></td>
+                    <td>0W/18L · 9.0m</td>
+                    <td><code>22.4%</code> / 37.6</td>
+                    <td>21.6% · <code>30.6%</code> · 17.8农</td>
+                    <td>27.9% · <code>62.1%</code> · 15.7农 / 0.3兵</td>
+                    <td>17.8% · <code>45.6%</code> · 20.8农</td>
+                    <td><code>atk=4</code> · neut 14.7%</td>
+                  </tr>
+                  <tr>
+                    <td><b><code>v6_best</code></b><br><span style="font-size:11px;color:#94a3b8">128² · T=1.0 · 含Simple64</span></td>
+                    <td>0W/18L · 12.1m</td>
+                    <td><code>8.8%</code> / 14.7</td>
+                    <td>4.3% · <code>55.7%</code> · 13.0农</td>
+                    <td>14.8% · <code>49.6%</code> · 26.2农 / <b>22.3兵</b></td>
+                    <td>7.1% · <code>62.5%</code> · 22.7农</td>
+                    <td><b style="color:#fca5a5"><code>atk=44</code></b> · neut 37.4%</td>
+                  </tr>
+                  <tr style="background:rgba(251,191,36,0.08)">
+                    <td><b><code>v6_best_t08_fixed</code></b><br><span style="font-size:11px;color:#fde68a">128² · 全局 T=0.8 · 修环境</span></td>
+                    <td>0W/18L · 8.7m</td>
+                    <td><b style="color:#fca5a5"><code>2.3% ❌</code></b> / 3.8</td>
+                    <td>1.5% · <code>65.2%</code> · 13.5农</td>
+                    <td>3.2% · <code>58.1%</code> · 15.2农 / 2.3兵</td>
+                    <td>2.1% · <b style="color:#4ade80"><code>80.0% ★</code></b> · 15.0农</td>
+                    <td><code>atk=0</code> · neut 51.8%</td>
+                  </tr>
+                  <tr style="background:rgba(56,189,248,0.10)">
+                    <td><b><code>v6_best_t10_fixed</code></b><br><span style="font-size:11px;color:#7dd3fc">128² · T=1.0 · 修环境</span></td>
+                    <td><b style="color:#4ade80">0W/17L/1T ★</b> · <b>13.5m</b></td>
+                    <td><code>11.8%</code> / 19.9</td>
+                    <td>6.2% · <code>56.6%</code> · 14.8农</td>
+                    <td><b>20.1%</b> · <code>61.3%</code> · <b>29.5农 / 19.0兵 (19.9m!)</b></td>
+                    <td>9.2% · <code>63.4%</code> · <b>30.8农</b></td>
+                    <td><b style="color:#f87171"><code>atk=83!</code></b> · neut 35.1%</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- ============================================================ -->
+          <!-- MODULE 3: THE 3 ILLUSIONS OF IMITATION LEARNING              -->
+          <!-- ============================================================ -->
+          <article id="v6-mod-illusions" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(168,85,247,0.42);background:rgba(10,16,32,0.82);margin-bottom:24px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+              <h4 style="margin:0;font-size:17px;color:#d8b4fe">③ 离线 Val 暴降 41.8% 真机仍 0 胜：模仿学习（IL）三大幻觉与 v7 两大架构解药</h4>
+              <span class="placeholder-tag" style="color:#d8b4fe;border-color:rgba(168,85,247,0.5)">v4 → v5 → v6 → v7 范式洞察</span>
+            </div>
+            <p class="dd-prose">
+              从 <code>v4</code> 到 <code>v6</code>，我们亲手验证了一个所有序贯决策 / 具身智能项目都会踩的铁律：<b>离线 Teacher-Forcing Val Loss 的单调下降，绝不等价于在线闭环胜率的提升</b>。把我们真实踩过的三个坑串在一起，就是教科书级的「<b>模仿学习三大幻觉</b>」：
+            </p>
+
+            <!-- SVG 3: 3 Illusions Progression + v7 Dual Architecture Antidotes -->
+            <div class="dd-svg-frame">
+              <svg viewBox="0 0 1080 450" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="模仿学习三大幻觉演进与 v7 两大架构解药">
+                <defs>
+                  <marker id="arrPurp3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1 L10 5 L0 9 z" fill="#c084fc"/>
+                  </marker>
+                  <marker id="arrCyan3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1 L10 5 L0 9 z" fill="#38bdf8"/>
+                  </marker>
+                </defs>
+                <rect x="0" y="0" width="1080" height="450" rx="12" fill="#050a16"/>
+
+                <!-- TOP ROW: 3 ILLUSIONS -->
+                <!-- Card 1: v4 Causal Leakage -->
+                <rect x="16" y="16" width="328" height="218" rx="10" fill="#0b1326" stroke="#f87171" stroke-opacity="0.55" stroke-width="1.3"/>
+                <rect x="28" y="26" width="304" height="26" rx="6" fill="rgba(239,68,68,0.16)"/>
+                <text x="180" y="44" text-anchor="middle" fill="#fca5a5" font-size="12.5" font-weight="800">幻觉 #1 · v4 因果泄露 (Causal Leakage)</text>
+                <text x="32" y="72" fill="#94a3b8" font-size="11">离线同卷盲测 Non-NOOP Top-1：</text>
+                <text x="32" y="96" fill="#4ade80" font-size="22" font-weight="800" font-family="ui-monospace,monospace">71.26%</text>
+                <text x="136" y="94" fill="#f87171" font-size="15" font-weight="800">→ 真机 0.0% 挂机!</text>
+                <rect x="30" y="108" width="300" height="72" rx="7" fill="#140c18" stroke="#ef4444" stroke-opacity="0.35"/>
+                <text x="40" y="126" fill="#fecaca" font-size="11" font-weight="700">根因：人类录像的「事后结果」混进了输入</text>
+                <text x="40" y="144" fill="#cbd5e1" font-size="10.8">• entities[...,12] 偷看人类刚框选好的 is_selected</text>
+                <text x="40" y="160" fill="#cbd5e1" font-size="10.8">• orders 偷看动作执行后的目标；真机全 0 直接宕机</text>
+                <text x="40" y="174" fill="#cbd5e1" font-size="10.8">• 像开卷考抄答案，合上书一题不会</text>
+                <text x="32" y="206" fill="#86efac" font-size="11.2" font-weight="700">✅ v5 根治：清零 is_selected + 上一帧状态严格对齐</text>
+                <text x="32" y="222" fill="#94a3b8" font-size="10.5">真机 cmd_rate 立刻从 0% 跃升至 22.4%–45.2%</text>
+
+                <!-- Arrow 1->2 -->
+                <line x1="348" y1="125" x2="372" y2="125" stroke="#c084fc" stroke-width="2" marker-end="url(#arrPurp3)"/>
+
+                <!-- Card 2: v6 Exposure Bias + Training Step Curve -->
+                <rect x="376" y="16" width="332" height="218" rx="10" fill="#0b1326" stroke="#fbbf24" stroke-opacity="0.6" stroke-width="1.3"/>
+                <rect x="388" y="26" width="308" height="26" rx="6" fill="rgba(251,191,36,0.16)"/>
+                <text x="542" y="44" text-anchor="middle" fill="#fde68a" font-size="12.5" font-weight="800">幻觉 #2 · v6 暴露偏差 (Exposure Bias)</text>
+
+                <!-- Mini plot inside Card 2: step 500 -> 16.5k -> 24.5k -> 45.5k -->
+                <rect x="390" y="60" width="304" height="96" rx="7" fill="#050b18" stroke="#334155"/>
+                <text x="400" y="75" fill="#94a3b8" font-size="10">实测：Val 越低、分布越锐利 → 遇到 OOD 态越不敢出手!</text>
+                <!-- Green Val line dropping: (418,86)->(502,118)->(586,124)->(670,130) -->
+                <polyline points="418,86 502,118 586,124 670,130" fill="none" stroke="#4ade80" stroke-width="2.2"/>
+                <circle cx="418" cy="86" r="3.5" fill="#4ade80"/>
+                <circle cx="502" cy="118" r="3.5" fill="#4ade80"/>
+                <circle cx="586" cy="124" r="3.5" fill="#4ade80"/>
+                <circle cx="670" cy="130" r="3.5" fill="#4ade80"/>
+                <text x="424" y="84" fill="#86efac" font-size="9.5">Val 5.91</text>
+                <text x="676" y="133" text-anchor="end" fill="#86efac" font-size="9.5" font-weight="700">Val 3.97★</text>
+
+                <!-- Orange live cmd_rate dropping: @500=21.4%(92), @16.5k=18.3%(101), @24.5k=11.8%(117), @45.5k_parity=2.9%(142) -->
+                <polyline points="418,95 502,103 586,118 670,141" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-dasharray="4 2"/>
+                <circle cx="418" cy="95" r="3.5" fill="#fbbf24"/>
+                <circle cx="502" cy="103" r="3.5" fill="#fbbf24"/>
+                <circle cx="586" cy="118" r="3.5" fill="#fbbf24"/>
+                <circle cx="670" cy="141" r="4" fill="#ef4444"/>
+                <text x="424" y="107" fill="#fde68a" font-size="9.5">cmd 21.4%</text>
+                <text x="664" y="149" text-anchor="end" fill="#fca5a5" font-size="9.5" font-weight="800">OOD 冻死 2.9%!</text>
+
+                <text x="418" y="152" text-anchor="middle" fill="#64748b" font-size="9">500</text>
+                <text x="502" y="152" text-anchor="middle" fill="#64748b" font-size="9">16.5k</text>
+                <text x="586" y="152" text-anchor="middle" fill="#64748b" font-size="9">24.5k</text>
+                <text x="670" y="152" text-anchor="middle" fill="#64748b" font-size="9">45.5k</text>
+
+                <text x="392" y="175" fill="#fde68a" font-size="10.8" font-weight="700">为什么 15/15 卡人口 + 2,000 矿会彻底冻死？</text>
+                <text x="392" y="191" fill="#cbd5e1" font-size="10.5">人类录像里几乎从未出现「15 人口攒 2,000 矿」的病态；</text>
+                <text x="392" y="206" fill="#cbd5e1" font-size="10.5">且实测 masked_p 仅 2%–5% → 不是被掩码拦住，而是</text>
+                <text x="392" y="221" fill="#cbd5e1" font-size="10.5">高置信度模型在 OOD 态把 97% 概率全押给 NO-OP！</text>
+
+                <!-- Arrow 2->3 -->
+                <line x1="712" y1="125" x2="736" y2="125" stroke="#c084fc" stroke-width="2" marker-end="url(#arrPurp3)"/>
+
+                <!-- Card 3: v6 Decoder Semantic Gap -->
+                <rect x="740" y="16" width="324" height="218" rx="10" fill="#0b1326" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.3"/>
+                <rect x="752" y="26" width="300" height="26" rx="6" fill="rgba(56,189,248,0.16)"/>
+                <text x="902" y="44" text-anchor="middle" fill="#7dd3fc" font-size="12.5" font-weight="800">幻觉 #3 · v6 解码器语义断层</text>
+                <text x="754" y="72" fill="#86efac" font-size="11.5" font-weight="700">v6_t10_fixed 人族实测已打出运营雏形：</text>
+                <text x="754" y="90" fill="#e2e8f0" font-size="11.5" font-family="ui-monospace,monospace">29.5 SCV · 19 枪兵 · 1.83 基地 · 活 19.9m</text>
+                <rect x="754" y="102" width="296" height="86" rx="7" fill="#170c14" stroke="#ef4444" stroke-opacity="0.45"/>
+                <text x="764" y="121" fill="#fca5a5" font-size="11.2" font-weight="800">却仍 0 胜！18 局 Easy 真机死因解剖：</text>
+                <text x="764" y="139" fill="#fecaca" font-size="11" font-family="ui-monospace,monospace">• 中立劫持 1,925 次 (占全指令 35.1%!)</text>
+                <text x="764" y="156" fill="#fecaca" font-size="11" font-family="ui-monospace,monospace">• Attack/Move 打矿 83 次 · 无敌拒单 17 次</text>
+                <text x="764" y="173" fill="#fecaca" font-size="11" font-family="ui-monospace,monospace">• CantFindPlacementLocation = 161 次</text>
+                <text x="754" y="206" fill="#cbd5e1" font-size="10.8">没有「不选单位、走坐标」的显式输出槽 → 每次 A 地板</text>
+                <text x="754" y="221" fill="#cbd5e1" font-size="10.8">都被迫挑一个矿脉/气体当攻击目标，军队原地罚站！</text>
+
+                <!-- BOTTOM ROW: v7 TWO PURE END-TO-END ARCHITECTURAL ANTIDOTES -->
+                <!-- Antidote 1: <NO_UNIT / USE_POINT> -->
+                <rect x="16" y="252" width="516" height="182" rx="10" fill="#061918" stroke="#4ade80" stroke-opacity="0.6" stroke-width="1.4"/>
+                <text x="32" y="276" fill="#86efac" font-size="13" font-weight="800">🧬 v7 解药 A：target_unit 新增可学习 &lt;NO_UNIT / USE_POINT&gt; (索引 N_e)</text>
+                <text x="32" y="296" fill="#94a3b8" font-size="11">v7 冒烟分片实测：全非空指令中 80.2% 应走坐标点、19.8% 才真正指向具体单位</text>
+
+                <!-- Entity slots bar -->
+                <rect x="32" y="310" width="52" height="34" rx="5" fill="#1e293b" stroke="#64748b"/>
+                <text x="58" y="331" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace,monospace">u_0</text>
+                <rect x="90" y="310" width="52" height="34" rx="5" fill="#1e293b" stroke="#64748b"/>
+                <text x="116" y="331" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace,monospace">u_1</text>
+                <rect x="148" y="310" width="52" height="34" rx="5" fill="#1e293b" stroke="#64748b"/>
+                <text x="174" y="331" text-anchor="middle" fill="#94a3b8" font-size="10.5">…</text>
+                <rect x="206" y="310" width="64" height="34" rx="5" fill="#1e293b" stroke="#64748b"/>
+                <text x="238" y="331" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace,monospace">u_{N-1}</text>
+                <rect x="280" y="310" width="236" height="34" rx="6" fill="rgba(34,197,94,0.22)" stroke="#4ade80" stroke-width="1.8"/>
+                <text x="398" y="331" text-anchor="middle" fill="#bbf7d0" font-size="11.5" font-weight="800" font-family="ui-monospace,monospace">N_e: &lt;NO_UNIT / USE_POINT&gt; ★</text>
+
+                <text x="32" y="366" fill="#e2e8f0" font-size="11">• <tspan font-weight="800" fill="#f8fafc">训练端</tspan>：全非空指令统一监督 <tspan font-family="ui-monospace,monospace" fill="#7dd3fc">target_unit</tspan>（有目标单位标 <tspan font-family="ui-monospace,monospace" fill="#7dd3fc">0..N_e-1</tspan>，无目标标 <tspan font-family="ui-monospace,monospace" fill="#86efac">N_e</tspan>）</text>
+                <text x="32" y="384" fill="#e2e8f0" font-size="11">• <tspan font-weight="800" fill="#f8fafc">真机执行</tspan>：<tspan font-family="ui-monospace,monospace" fill="#7dd3fc">TARGET_POINT_OR_UNIT</tspan> 技能若预测 <tspan font-family="ui-monospace,monospace" fill="#86efac">N_e</tspan> → 直接下发世界坐标 <tspan font-family="ui-monospace,monospace" fill="#fde68a">(wx, wy)</tspan></text>
+                <text x="32" y="402" fill="#86efac" font-size="11" font-weight="700">• 100% 零手写过滤规则：模型自主决定「点杀敌军」还是「A 地板推进」，彻底清零矿脉劫持！</text>
+                <text x="32" y="420" fill="#94a3b8" font-size="10.5">参数增量：仅 +256 维一个可学习向量 (+0.0003M)</text>
+
+                <!-- Antidote 2: 10x10 Depthwise-Separable Fine Conv -->
+                <rect x="548" y="252" width="516" height="182" rx="10" fill="#071527" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.4"/>
+                <text x="564" y="276" fill="#7dd3fc" font-size="13" font-weight="800">🔬 v7 解药 B：10×10 越界邻域 + 3×3 深度可分离卷积 Fine Spatial Head</text>
+                <text x="564" y="296" fill="#94a3b8" font-size="11">正面消灭 87% 的剩余建造拒单 (CantFindPlacementLocation = 161)</text>
+
+                <!-- Visual 1x1 vs 5x5 RF comparison -->
+                <rect x="564" y="308" width="144" height="72" rx="7" fill="#170c14" stroke="#ef4444" stroke-opacity="0.5"/>
+                <text x="636" y="325" text-anchor="middle" fill="#fca5a5" font-size="10.8" font-weight="700">v6 Fine Head (1×1)</text>
+                <!-- 5x5 tiny grid with only center lit -->
+                <rect x="611" y="332" width="50" height="36" fill="#0f172a" stroke="#475569"/>
+                <rect x="631" y="346" width="10" height="8" fill="#ef4444"/>
+                <text x="636" y="376" text-anchor="middle" fill="#94a3b8" font-size="9.5">仅看单像素，盲人摸象</text>
+
+                <line x1="714" y1="344" x2="736" y2="344" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrCyan3)"/>
+
+                <rect x="742" y="308" width="306" height="72" rx="7" fill="#061f16" stroke="#4ade80" stroke-opacity="0.55"/>
+                <text x="895" y="325" text-anchor="middle" fill="#86efac" font-size="10.8" font-weight="800">v7 Fine Head (10×10 Pad → 3×3 Valid + 3×3 DWConv)</text>
+                <!-- 10x10 outer dashed + 8x8 inner + 5x5 RF -->
+                <rect x="756" y="332" width="42" height="40" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-dasharray="2 2"/>
+                <rect x="762" y="338" width="30" height="28" fill="rgba(34,197,94,0.22)" stroke="#4ade80"/>
+                <rect x="768" y="344" width="18" height="16" fill="rgba(251,191,36,0.45)" stroke="#fbbf24" stroke-width="1.4"/>
+                <text x="810" y="347" fill="#e2e8f0" font-size="10.5">• 感受野 = <tspan font-weight="800" fill="#fde68a">5×5 像素 ≈ 6×6 游戏格</tspan></text>
+                <text x="810" y="362" fill="#e2e8f0" font-size="10.5">• 完整看清 3×3 兵营 / 5×5 基地边界</text>
+                <text x="810" y="376" fill="#86efac" font-size="10.5">• 跨 Coarse 8×8 块边缘无盲区！</text>
+
+                <text x="564" y="402" fill="#cbd5e1" font-size="11">• 同时修复 <tspan font-weight="800" fill="#f8fafc">单兵选择稀释</tspan>：<tspan font-family="ui-monospace,monospace" fill="#7dd3fc">sel_summary / n_picked.clamp(min=1)</tspan> + 融合 GRU <tspan font-family="ui-monospace,monospace" fill="#7dd3fc">sel_hidden</tspan></text>
+                <text x="564" y="420" fill="#7dd3fc" font-size="10.8">整套 v7 升级仅增 <tspan font-weight="800" fill="#86efac">+0.18M</tspan>（35.75M 总 / 30.00M 激活），Encoder 仍严锁 520 Token！</text>
+              </svg>
+              <div class="dd-svg-caption"><b>图 1.3-C</b>：模仿学习三大幻觉全脉络（v4 因果泄露 → v6 暴露偏差 OOD 冻死 → v6 无 <code>&lt;NO_UNIT&gt;</code> 导致 35.1% 中立劫持），以及 v7 仅用 +0.18M 参数落地的两大纯端到端架构解药。</div>
+            </div>
+          </article>
+
+          <!-- ============================================================ -->
+          <!-- MODULE 4: 15-SECOND PROBES + POINTER <EOF> STATE DRIFT       -->
+          <!-- ============================================================ -->
+          <article id="v6-mod-probes" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(251,191,36,0.42);background:rgba(10,16,32,0.82);margin-bottom:24px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+              <h4 style="margin:0;font-size:17px;color:#fde68a">④ 工程方法论：15 秒实机探针胜过拍脑袋（4 次真实救命实录）+ Pointer <code>&lt;EOF&gt;</code> 状态漂移</h4>
+              <span class="placeholder-tag" style="color:#fde68a;border-color:rgba(251,191,36,0.5)">DATA INTEGRITY · 0-BUG PIPELINE</span>
+            </div>
+            <p class="dd-prose">
+              在 12,000 盘录像解包动辄 3–5 小时、4×A100 完整训练动辄 32 小时的重算力研发里，<b>最贵的不是跑 15 秒探针，而是凭记忆或旧注释「以为没问题」然后把带毒数据训完 48,000 步</b>。在 <code>v7</code> 启动解码前，4 次不到 15 秒的实机探针与单元测试，实打实帮我们挡住了 4 颗足以毁掉整轮训练的大雷：
+            </p>
+
+            <!-- 4 Mission-Saving Probe Cards -->
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:18px">
+              <div style="padding:14px 16px;border-radius:11px;border:1px solid rgba(74,222,128,0.42);background:rgba(6,24,20,0.75)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                  <b style="color:#86efac;font-size:13.5px">救命 #1 · 0.38 秒推翻「旧版不能查技能」</b>
+                  <span class="placeholder-tag real">640 → 39.3</span>
+                </div>
+                <div style="font-size:12.2px;color:#cbd5e1;line-height:1.68">
+                  <b>原假设</b>：以为 3.16.1 回放不支持查询当前合法技能，只能手写规则掩码。<br>
+                  <b>10 秒探针实测</b>：<code>RequestQuery(abilities)</code> <b>25/25 步全部成功，总耗时仅 0.38 秒！</b><br>
+                  <b>v7 冒烟分片实测</b>：每帧合法动作均值从 <code>640</code> 压到 <b><code>39.3</code>（精准 16.3×）</b>，仅占 <b>80 字节/帧</b>；Top-10 全是真实运营指令（<code>Smart, Attack, Train_Drone/SCV/Probe/Zergling/Marine, InjectLarva, Build_SupplyDepot, Train_Overlord</code>）！
+                </div>
+              </div>
+
+              <div style="padding:14px 16px;border-radius:11px;border:1px solid rgba(248,113,113,0.45);background:rgba(24,10,16,0.75)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                  <b style="color:#fca5a5;font-size:13.5px">救命 #2 · 5 秒查引擎抓出 8 个假 ID！</b>
+                  <span class="placeholder-tag" style="color:#fca5a5;border-color:rgba(248,113,113,0.5)">data_raw() 真值</span>
+                </div>
+                <div style="font-size:12.2px;color:#cbd5e1;line-height:1.68">
+                  <b>原隐患</b>：凭旧代码注释写跨版本别名时，竟混入 8 个错位 ID（例如把 <code>3674</code> 误当 <code>Rally</code>，其实它是 <code>GeneralAttack</code>！把 <code>3665</code> 误当 <code>Move</code>，其实它是 <code>Stop</code>！）。<br>
+                  <b>5 秒探针</b>：直接打印 SC2 4.10 <code>controller.data_raw().abilities</code>，当场把 <code>ABILITY_CROSS_VERSION_ALIASES</code> 清洗为 <b>4 条 100% 引擎实锤映射</b>：<code>3755→261</code>(星空加速)、<code>349→1764</code>(自动炮台)、<code>3665→4</code>(Stop)、<code>3674→23</code>(Attack)！
+                </div>
+              </div>
+
+              <div style="padding:14px 16px;border-radius:11px;border:1px solid rgba(56,189,248,0.42);background:rgba(8,20,34,0.75)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                  <b style="color:#7dd3fc;font-size:13.5px">救命 #3 · 补测 W&gt;H + MPQ 胜者兜底</b>
+                  <span class="placeholder-tag real">21.9% → 50.0%</span>
+                </div>
+                <div style="font-size:12.2px;color:#cbd5e1;line-height:1.68">
+                  <b>双向地理审计</b>：测完 3 张 <code>W&lt;H</code> 地图后强制补测 <code>AbyssalReef (200×176, W&gt;H)</code>，确认「先裁底边再 <code>flip_y</code>」无反向切图。<br>
+                  <b>长局胜率截断修复</b>：16 盘冒烟分片暴露 <code>win_ratio = 21.9%</code>（超 1,600 步的长局被截断导致拿不到终局 <code>player_result</code>），立刻改从 MPQ Manifest 的 <code>winner_player_id</code> 预填 <code>is_winner</code>，恢复精准 <b>50.0%</b>！
+                </div>
+              </div>
+
+              <div style="padding:14px 16px;border-radius:11px;border:1px solid rgba(192,132,252,0.45);background:rgba(18,12,32,0.75)">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                  <b style="color:#e9d5ff;font-size:13.5px">救命 #4 · Pointer &lt;EOF&gt; 后状态漂移</b>
+                  <span class="placeholder-tag real">atol &lt; 1e-5 ✅</span>
+                </div>
+                <div style="font-size:12.2px;color:#cbd5e1;line-height:1.68">
+                  <b>隐蔽训练-推理分裂</b>：v7 把选兵 GRU 的 <code>sel_hidden</code> 喂给下游 <code>target_unit/target_xy</code> 时，训练期 Teacher Forcing 跑满 <code>K=16</code> 步（在 <code>&lt;EOF&gt;</code> 后仍继续拿 <code>eof_emb</code> 刷 GRU 14 步！），而在线 <code>act()</code> 在 <code>k=1</code> 就早停！<br>
+                  <b>根治</b>：用 <code>torch.where(active.unsqueeze(-1), next_h, h)</code> 在 <code>&lt;EOF&gt;</code> 后永久冻结 <code>sel_hidden</code>，并通过 <code>B=1 vs B=2 vs Teacher Forcing</code> 逐比特单元测试（<code>atol = 1e-5</code>）！
+                </div>
+              </div>
+            </div>
+
+            <!-- SC2 4.10 data_raw() Ground-Truth Reference Table -->
+            <div style="overflow-x:auto;margin-bottom:16px">
+              <table class="dd-table" style="margin:0">
+                <thead>
+                  <tr>
+                    <th style="width:14%">SC2 4.10 ID</th>
+                    <th style="width:24%">引擎 <code>data_raw()</code> 真实名称</th>
+                    <th style="width:26%">旧注释/误猜陷阱</th>
+                    <th style="width:36%">v7 <code>sc2_vocab.py</code> 最终处理</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style="background:rgba(34,197,94,0.08)">
+                    <td><code>3755</code> / <code>349</code></td>
+                    <td><code>ChronoBoostEnergyCost</code> / <code>RavenBuild</code></td>
+                    <td>3.16.1 旧版分别为 <code>261</code> / <code>1764</code>，拆槽致 0% 迁移</td>
+                    <td><b style="color:#4ade80">合槽别名</b>：<code>3755 → 261</code>，<code>349 → 1764</code></td>
+                  </tr>
+                  <tr style="background:rgba(34,197,94,0.08)">
+                    <td><code>3665</code> / <code>3674</code></td>
+                    <td><code>Stop</code> / <code>GeneralAttack</code></td>
+                    <td>旧注释误标为 <code>Move</code> / <code>Rally</code>！差点把攻击和集结混槽</td>
+                    <td><b style="color:#4ade80">合槽别名</b>：<code>3665 → 4 (Stop)</code>，<code>3674 → 23 (Attack)</code></td>
+                  </tr>
+                  <tr>
+                    <td><code>3667</code> / <code>3669–3672</code></td>
+                    <td><code>HarvestReturn</code> / <code>TransportUnload*</code> / <code>Cancel*</code></td>
+                    <td>旧注释误标为 <code>Patrol/Hold/Attack/Stim</code>，若合并会彻底毒化微操</td>
+                    <td>保持独立原语义，已修正代码注释并设回归单测防反弹</td>
+                  </tr>
+                  <tr>
+                    <td><code>3675</code> / <code>3690</code> / <code>136</code> / <code>3751</code></td>
+                    <td><code>GeneralStimpack</code> / <code>GeneralRallyWorkers</code> / <code>NexusTrainMothership</code> / <code>RavenRepairDroneHeal</code></td>
+                    <td><code>136</code> 误当成旧母舰核心，<code>3751</code> 误当成 4.0 护盾电池</td>
+                    <td>已按引擎真值逐一核正，杜绝任何「拍脑袋跨版本映射」</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- SVG 4: Autoregressive Pointer <EOF> GRU State Drift Diagram -->
+            <div class="dd-svg-frame">
+              <svg viewBox="0 0 1080 345" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="自回归选兵 Pointer 在 EOF 后的 GRU 状态漂移与冻结修复对比图">
+                <defs>
+                  <marker id="arrRed4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1 L10 5 L0 9 z" fill="#f87171"/>
+                  </marker>
+                  <marker id="arrAmber4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1 L10 5 L0 9 z" fill="#fbbf24"/>
+                  </marker>
+                  <marker id="arrGreen4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1 L10 5 L0 9 z" fill="#4ade80"/>
+                  </marker>
+                </defs>
+                <rect x="0" y="0" width="1080" height="345" rx="12" fill="#050a16"/>
+
+                <!-- Row 1: Buggy Teacher Forcing -->
+                <rect x="16" y="16" width="1048" height="96" rx="10" fill="#170c14" stroke="#f87171" stroke-opacity="0.55" stroke-width="1.2"/>
+                <text x="32" y="38" fill="#fca5a5" font-size="12.5" font-weight="800">❌ 修复前 · 训练态 Teacher Forcing（固定跑满 K=16 步，&lt;EOF&gt; 后继续拿 eof_emb 洗脑 GRU！）</text>
+
+                <rect x="32" y="50" width="96" height="44" rx="6" fill="#1e293b" stroke="#38bdf8"/>
+                <text x="80" y="69" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700">k=0 · 选 u_3</text>
+                <text x="80" y="85" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace,monospace">h₀ → h₁</text>
+                <line x1="128" y1="72" x2="152" y2="72" stroke="#f87171" stroke-width="1.8" marker-end="url(#arrRed4)"/>
+
+                <rect x="156" y="50" width="112" height="44" rx="6" fill="#3b0f1b" stroke="#f87171"/>
+                <text x="212" y="69" text-anchor="middle" fill="#fecaca" font-size="11" font-weight="700">k=1 · &lt;EOF&gt;</text>
+                <text x="212" y="85" text-anchor="middle" fill="#fca5a5" font-size="10" font-family="ui-monospace,monospace">h₁ → h₂ (更新!)</text>
+                <line x1="268" y1="72" x2="292" y2="72" stroke="#f87171" stroke-width="1.8" marker-end="url(#arrRed4)"/>
+
+                <rect x="296" y="50" width="112" height="44" rx="6" fill="#3b0f1b" stroke="#f87171" stroke-dasharray="3 2"/>
+                <text x="352" y="69" text-anchor="middle" fill="#fecaca" font-size="11">k=2 · &lt;EOF&gt;</text>
+                <text x="352" y="85" text-anchor="middle" fill="#fca5a5" font-size="10" font-family="ui-monospace,monospace">h₂ → h₃ (冲刷!)</text>
+                <line x1="408" y1="72" x2="432" y2="72" stroke="#f87171" stroke-width="1.8" marker-end="url(#arrRed4)"/>
+
+                <rect x="436" y="50" width="136" height="44" rx="6" fill="#3b0f1b" stroke="#f87171" stroke-dasharray="3 2"/>
+                <text x="504" y="69" text-anchor="middle" fill="#fecaca" font-size="11">k=3..14 · 连续 12 次</text>
+                <text x="504" y="85" text-anchor="middle" fill="#fca5a5" font-size="10" font-family="ui-monospace,monospace">反复喂 eof_emb…</text>
+                <line x1="572" y1="72" x2="596" y2="72" stroke="#f87171" stroke-width="1.8" marker-end="url(#arrRed4)"/>
+
+                <rect x="600" y="50" width="120" height="44" rx="6" fill="#450a0a" stroke="#ef4444" stroke-width="1.6"/>
+                <text x="660" y="69" text-anchor="middle" fill="#fecaca" font-size="11" font-weight="800">k=15 · &lt;EOF&gt;</text>
+                <text x="660" y="85" text-anchor="middle" fill="#f87171" font-size="10.5" font-weight="800" font-family="ui-monospace,monospace">输出 h₁₆ (漂移!)</text>
+                <line x1="720" y1="72" x2="754" y2="72" stroke="#f87171" stroke-width="2" marker-end="url(#arrRed4)"/>
+
+                <rect x="758" y="48" width="290" height="48" rx="7" fill="#2a0a12" stroke="#ef4444"/>
+                <text x="903" y="68" text-anchor="middle" fill="#fca5a5" font-size="11.5" font-weight="800">传给 target_unit / target_xy = h₁₆</text>
+                <text x="903" y="86" text-anchor="middle" fill="#cbd5e1" font-size="10.5">被 15 轮 eof_emb 洗掉选兵记忆，与在线态完全不同！</text>
+
+                <!-- Row 2: Online Inference Early-Break -->
+                <rect x="16" y="124" width="1048" height="90" rx="10" fill="#17150a" stroke="#fbbf24" stroke-opacity="0.55" stroke-width="1.2"/>
+                <text x="32" y="146" fill="#fde68a" font-size="12.5" font-weight="800">⚠️ 修复前 · 在线推理 act()（B=1 采到 &lt;EOF&gt; 立刻 break，且 B&gt;1 batch 中短样本又被长样本多拖几步！）</text>
+
+                <rect x="32" y="158" width="96" height="42" rx="6" fill="#1e293b" stroke="#38bdf8"/>
+                <text x="80" y="176" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="700">k=0 · 选 u_3</text>
+                <text x="80" y="191" text-anchor="middle" fill="#cbd5e1" font-size="10" font-family="ui-monospace,monospace">h₀ → h₁</text>
+                <line x1="128" y1="179" x2="152" y2="179" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arrAmber4)"/>
+
+                <rect x="156" y="158" width="136" height="42" rx="6" fill="#2e2408" stroke="#fbbf24" stroke-width="1.5"/>
+                <text x="224" y="176" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="800">k=1 · &lt;EOF&gt; → break!</text>
+                <text x="224" y="191" text-anchor="middle" fill="#fef08a" font-size="10" font-family="ui-monospace,monospace">直接输出 h₁ (≠ h₁₆!)</text>
+
+                <line x1="292" y1="179" x2="754" y2="179" stroke="#fbbf24" stroke-dasharray="6 4" stroke-width="1.8" marker-end="url(#arrAmber4)"/>
+                <text x="520" y="172" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="700">训练吃 h₁₆ · 在线 B=1 吃 h₁ · 批推理 B=32 吃 h_m（三重分布分裂！）</text>
+
+                <rect x="758" y="156" width="290" height="46" rx="7" fill="#291f07" stroke="#fbbf24"/>
+                <text x="903" y="175" text-anchor="middle" fill="#fde68a" font-size="11.5" font-weight="800">下游坐标头收到从未见过的分布 h₁</text>
+                <text x="903" y="192" text-anchor="middle" fill="#cbd5e1" font-size="10.5">隐性降低真机精准度，且 B=1 与 B=2 输出不一致</text>
+
+                <!-- Row 3: v7 Fix with Frozen sel_hidden -->
+                <rect x="16" y="226" width="1048" height="104" rx="10" fill="#061d15" stroke="#4ade80" stroke-opacity="0.65" stroke-width="1.4"/>
+                <text x="32" y="248" fill="#86efac" font-size="12.5" font-weight="800">✅ v7 根治（common/models/action_heads.py）：torch.where(active.unsqueeze(-1), next_sel_hidden, sel_hidden)</text>
+
+                <rect x="32" y="260" width="106" height="50" rx="6" fill="#0c2e20" stroke="#4ade80" stroke-width="1.5"/>
+                <text x="85" y="280" text-anchor="middle" fill="#86efac" font-size="11" font-weight="800">k=0 · active=1</text>
+                <text x="85" y="298" text-anchor="middle" fill="#bbf7d0" font-size="10.5" font-family="ui-monospace,monospace">h₀ → h₁ (更新)</text>
+                <line x1="138" y1="285" x2="162" y2="285" stroke="#4ade80" stroke-width="2" marker-end="url(#arrGreen4)"/>
+
+                <rect x="166" y="260" width="134" height="50" rx="6" fill="#0b241c" stroke="#38bdf8" stroke-width="1.4"/>
+                <text x="233" y="280" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="800">k=1 · 遇 &lt;EOF&gt;</text>
+                <text x="233" y="298" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-family="ui-monospace,monospace">active=0 → 冻结 h₁</text>
+                <line x1="300" y1="285" x2="324" y2="285" stroke="#4ade80" stroke-width="2" marker-end="url(#arrGreen4)"/>
+
+                <rect x="328" y="260" width="194" height="50" rx="6" fill="#0b241c" stroke="#4ade80" stroke-dasharray="4 3"/>
+                <text x="425" y="280" text-anchor="middle" fill="#86efac" font-size="11">k=2..15 · 无论是否早停</text>
+                <text x="425" y="298" text-anchor="middle" fill="#bbf7d0" font-size="10.5" font-family="ui-monospace,monospace">h₂ = h₃ = … = h₁₆ ≡ h₁</text>
+                <line x1="522" y1="285" x2="554" y2="285" stroke="#4ade80" stroke-width="2" marker-end="url(#arrGreen4)"/>
+
+                <rect x="558" y="258" width="490" height="54" rx="7" fill="#052e16" stroke="#4ade80" stroke-width="1.5"/>
+                <text x="803" y="279" text-anchor="middle" fill="#86efac" font-size="12" font-weight="800">训练 forward() ≡ 批推理 (B=32) ≡ 在线单步 (B=1) 恒等输出 h₁！</text>
+                <text x="803" y="299" text-anchor="middle" fill="#bbf7d0" font-size="10.8" font-family="ui-monospace,monospace">tests/test_sc_moe_former.py::test_v7_sel_hidden_parity PASS (max |Δlogit| &lt; 1e-5)</text>
+              </svg>
+              <div class="dd-svg-caption"><b>图 1.3-D</b>：自回归选兵 Pointer GRU 在 <code>&lt;EOF&gt;</code> 后的隐状态漂移问题与 <code>torch.where(active, ...)</code> 冻结修复。彻底消灭 Teacher Forcing、批量推理与在线单步推理的三重状态分裂。</div>
+            </div>
+          </article>
+
+          <!-- ============================================================ -->
+          <!-- MODULE 5: SL -> RL GRADUATION GATE & BRADLEY-TERRY MLE ELO   -->
+          <!-- ============================================================ -->
+          <article id="v6-mod-gate-elo" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(74,222,128,0.42);background:rgba(10,16,32,0.82)">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+              <h4 style="margin:0;font-size:17px;color:#86efac">⑤ SL → RL 毕业红线 &amp; 单调 Bradley-Terry MLE Elo 评分体系</h4>
+              <span class="placeholder-tag real">EVALUATION RIGOR · 算力保护阀</span>
+            </div>
+            <p class="dd-prose">
+              为什么我们在 <code>v6</code> 跑出 <code>Val 3.9669</code> 后坚决忍住不冲 Phase 2 RL，而是先建立独立的 <code>scripts/eval_ai_ladder.py</code> 离线人机天梯，并把 Elo 数学公式重写为严格单调的 <b>Bradley-Terry MLE</b>？核心只有一句话：<b>用 RL 的昂贵在线采样去替破损的 Sim2Real 观测管道擦屁股，是深度强化学习最烧钱的陷阱</b>。
+            </p>
+
+            <!-- 5 Hard Graduation Gate Cards -->
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;margin-bottom:18px">
+              <div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(74,222,128,0.4);background:rgba(6,24,20,0.72)">
+                <div style="font-size:11px;color:#94a3b8">毕业红线 #1 · 基础战胜</div>
+                <div style="font-size:20px;font-weight:800;color:#4ade80;font-family:ui-monospace,monospace">Easy ≥ 80%</div>
+                <div style="font-size:11.5px;color:#cbd5e1">d=2 18 局三族均衡，能稳定爆兵推平基础电脑</div>
+              </div>
+              <div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(56,189,248,0.4);background:rgba(8,20,34,0.72)">
+                <div style="font-size:11px;color:#94a3b8">毕业红线 #2 · 运营对抗</div>
+                <div style="font-size:20px;font-weight:800;color:#7dd3fc;font-family:ui-monospace,monospace">Medium ≥ 50%</div>
+                <div style="font-size:11.5px;color:#cbd5e1">d=3 能扛住早期骚扰并正常扩张、换家、决战</div>
+              </div>
+              <div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(251,191,36,0.4);background:rgba(24,20,8,0.72)">
+                <div style="font-size:11px;color:#94a3b8">毕业红线 #3 · 空间落地</div>
+                <div style="font-size:20px;font-weight:800;color:#fde68a;font-family:ui-monospace,monospace">Build ≥ 80%</div>
+                <div style="font-size:11.5px;color:#cbd5e1">零规则补丁下纯端到端建造成功，无错位撞边</div>
+              </div>
+              <div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(192,132,252,0.4);background:rgba(18,12,32,0.72)">
+                <div style="font-size:11px;color:#94a3b8">毕业红线 #4 · 选兵精度</div>
+                <div style="font-size:20px;font-weight:800;color:#e9d5ff;font-family:ui-monospace,monospace">Fallback &lt; 5%</div>
+                <div style="font-size:11.5px;color:#cbd5e1">Pointer 选兵真实有效，不靠空选回退蒙混过关</div>
+              </div>
+              <div style="padding:12px 14px;border-radius:10px;border:1px solid rgba(56,189,248,0.4);background:rgba(8,20,34,0.72)">
+                <div style="font-size:11px;color:#94a3b8">毕业红线 #5 · 活跃操作</div>
+                <div style="font-size:20px;font-weight:800;color:#38bdf8;font-family:ui-monospace,monospace">cmd ≥ 20%</div>
+                <div style="font-size:11.5px;color:#cbd5e1">全三族无 OOD 冻死，EPM ≥ 33 进入正常操作节奏</div>
+              </div>
+            </div>
+
+            <!-- SVG 5: Naive Elo Paradox vs Monotonic Bradley-Terry MLE Elo -->
+            <div class="dd-svg-frame">
+              <svg viewBox="0 0 1080 315" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="朴素分层平均 Elo 悖论与单调 Bradley-Terry MLE Elo 修复对比图">
+                <rect x="0" y="0" width="1080" height="315" rx="12" fill="#050a16"/>
+
+                <!-- Left Panel: Old Naive Formula Paradox -->
+                <rect x="16" y="16" width="510" height="283" rx="10" fill="#170c14" stroke="#f87171" stroke-opacity="0.55" stroke-width="1.3"/>
+                <rect x="28" y="26" width="486" height="28" rx="6" fill="rgba(239,68,68,0.16)"/>
+                <text x="271" y="45" text-anchor="middle" fill="#fca5a5" font-size="13" font-weight="800">❌ 旧公式悖论：分层单独算 Logit 再求平均（送死反而涨分!）</text>
+
+                <text x="34" y="76" fill="#fecaca" font-size="11.5" font-weight="700">旧公式：Elo = mean_d [ anchor_d + 400 · log10((s_d + 0.5)/(n_d - s_d + 0.5)) ]</text>
+
+                <!-- Bar 1: v5_best (0/54 across d2/d5/d7) = 896.1 -->
+                <text x="34" y="106" fill="#e2e8f0" font-size="11.5" font-weight="700">v5_best (d2/d5/d7 全败 0W/54L)</text>
+                <rect x="34" y="114" width="385" height="24" rx="5" fill="#ef4444" fill-opacity="0.75"/>
+                <text x="428" y="130" fill="#fca5a5" font-size="12.5" font-weight="800" font-family="ui-monospace,monospace">896.1 (虚高!)</text>
+
+                <!-- Bar 2: v6_best (0/54 across d2/d5/d7) = 896.1 -->
+                <text x="34" y="158" fill="#e2e8f0" font-size="11.5" font-weight="700">v6_best (d2/d5/d7 全败 0W/54L)</text>
+                <rect x="34" y="166" width="385" height="24" rx="5" fill="#ef4444" fill-opacity="0.6"/>
+                <text x="428" y="182" fill="#fca5a5" font-size="12.5" font-weight="800" font-family="ui-monospace,monospace">896.1</text>
+
+                <!-- Bar 3: v6_best_t10_fixed (0W/17L/1T on d2 only) = 496.1 -->
+                <text x="34" y="210" fill="#86efac" font-size="11.5" font-weight="700">v6_t10_fixed (d2 首创 25m 平局 0W/17L/1T!)</text>
+                <rect x="34" y="218" width="213" height="24" rx="5" fill="#fbbf24" fill-opacity="0.8"/>
+                <text x="256" y="234" fill="#fde68a" font-size="12.5" font-weight="800" font-family="ui-monospace,monospace">496.1 (反倒垫底!)</text>
+
+                <rect x="34" y="252" width="474" height="36" rx="6" fill="#2a0a12" stroke="#ef4444" stroke-opacity="0.45"/>
+                <text x="46" y="268" fill="#fecaca" font-size="10.8">原因：输给 Elite (anchor=1850) 仅扣 604 分 → 1850−604 = 1246 被平均进总分，</text>
+                <text x="46" y="282" fill="#fecaca" font-size="10.8">导致「去 Elite 多输 18 局」居然比「在 Easy 拿 1 场平局」高出 400 分！</text>
+
+                <!-- Right Panel: New Monotonic Bradley-Terry MLE -->
+                <rect x="554" y="16" width="510" height="283" rx="10" fill="#061d15" stroke="#4ade80" stroke-opacity="0.6" stroke-width="1.3"/>
+                <rect x="566" y="26" width="486" height="28" rx="6" fill="rgba(34,197,94,0.16)"/>
+                <text x="809" y="45" text-anchor="middle" fill="#86efac" font-size="13" font-weight="800">✅ 新公式：1D 严格凹 Bradley-Terry 极大似然 + 弱先验</text>
+
+                <text x="572" y="76" fill="#bbf7d0" font-size="11" font-family="ui-monospace,monospace">max_θ Σ_d [ s_d·log σ(θ−a_d) + (n_d−s_d)·log(1−σ(θ−a_d)) ] − (θ−900)²/(2·350²)</text>
+
+                <!-- Bar 1: v6_t10_fixed = 595.0 -->
+                <text x="572" y="106" fill="#86efac" font-size="11.5" font-weight="800">🥇 v6_t10_fixed (d2: 0W/17L/1T · 均农 25.1 · 19.9m)</text>
+                <rect x="572" y="114" width="320" height="24" rx="5" fill="#4ade80"/>
+                <text x="902" y="130" fill="#86efac" font-size="13" font-weight="800" font-family="ui-monospace,monospace">595.0 ★</text>
+
+                <!-- Bar 2: v6_t08_fixed = 503.4 -->
+                <text x="572" y="158" fill="#e2e8f0" font-size="11.5" font-weight="700">🥈 v6_t08_fixed (d2: 0W/18L/0T · 神族建造 80%)</text>
+                <rect x="572" y="166" width="271" height="24" rx="5" fill="#38bdf8" fill-opacity="0.8"/>
+                <text x="852" y="182" fill="#7dd3fc" font-size="12.5" font-weight="800" font-family="ui-monospace,monospace">503.4</text>
+
+                <!-- Bar 3: v6_best & v5_best = 492.6 -->
+                <text x="572" y="210" fill="#94a3b8" font-size="11.5" font-weight="700">🥉 v6_best / v5_best (d2/d5/d7: 0W/54L/0T)</text>
+                <rect x="572" y="218" width="265" height="24" rx="5" fill="#64748b"/>
+                <text x="846" y="234" fill="#cbd5e1" font-size="12.5" font-weight="800" font-family="ui-monospace,monospace">492.6</text>
+
+                <rect x="572" y="252" width="474" height="36" rx="6" fill="#052e16" stroke="#22c55e" stroke-opacity="0.5"/>
+                <text x="584" y="268" fill="#bbf7d0" font-size="10.8">数学保证：目标函数对 θ 严格凹（牛顿法 10 步全局唯一解），多输任何一局永远</text>
+                <text x="584" y="282" fill="#bbf7d0" font-size="10.8">∂ℓ/∂θ &lt; 0（只降不涨），且与只跑 d2 还是跑全套 d2/d3/d5/d7 完全可比！</text>
+              </svg>
+              <div class="dd-svg-caption"><b>图 1.3-E</b>：旧版分层平均 Elo 因「输给高锚点反而拉高均值」产生 400 分倒挂悖论；升级为 1D Bradley-Terry MLE + 弱高斯先验（<code>μ=900, σ=350</code>）后，排名严格单调对齐真实战绩（<code>595.0 &gt; 503.4 &gt; 492.6</code>）。</div>
+            </div>
+          </article>
         </div>
 
         <!-- Quantitative Overfitting Post-mortem Cards -->
@@ -5425,16 +6355,16 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         <div>
           <div class="sec-tag">ARCHIVE · VERSION ITERATION LOG</div>
           <h2 class="sec-title">版本迭代总日志</h2>
-          <p class="sec-desc">从 v1 到 v6 的问题、解法与量化实测沉淀，同步生成 <code>docs/ITERATION_LOG.md</code>。</p>
+          <p class="sec-desc">从 v1 到 v7 的问题、解法与量化实测沉淀，同步生成 <code>docs/ITERATION_LOG.md</code>。</p>
         </div>
-        <span class="placeholder-tag real" id="iterLogUpdatedBadge">v1 → v6</span>
+        <span class="placeholder-tag real" id="iterLogUpdatedBadge">v1 → v7</span>
       </div>
 
       <!-- 07C-1: Cross-Version Scoreboard Table -->
       <div class="panel" style="margin-bottom:28px">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
           <span style="font-weight:800;font-size:16px;color:#f8fafc">全版本演进对照表</span>
-          <span style="font-size:12px;color:var(--text-dim)">v1 → v5.1 → v6</span>
+          <span style="font-size:12px;color:var(--text-dim)">v1 → v6 → v7</span>
         </div>
         <div style="overflow-x:auto" id="iterSummaryTableWrap"></div>
       </div>
@@ -5447,7 +6377,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
             <button class="tab-btn active" data-iterf="all">全部版本</button>
             <button class="tab-btn" data-iterf="sl">Phase 1 SL</button>
             <button class="tab-btn" data-iterf="rl">RL &amp; 执行层</button>
-            <button class="tab-btn" data-iterf="planned">v6 规划</button>
+            <button class="tab-btn" data-iterf="planned">v7 演进</button>
           </div>
         </div>
 
@@ -11264,6 +12194,7 @@ actions:
             ["dd-league", "3.9", "Self-Play 与 PFSP 联盟", true],
             ["dd-reward", "3.10", "Reward 与 PBRS 塑形", true],
             ["dd-infer", "3.11", "蒸馏与 AI Arena 部署", true],
+            ["v6-v7-postmortem-lab", "3.12", "v6→v7 Sim2Real 复盘", true],
             ["sandbox", "04", "🗺️ 64×64 战术沙盘", false],
             ["__knowledge__", "KB", "📚 RL × 星际知识点 (15讲)", false]
           ]
@@ -11278,7 +12209,13 @@ actions:
             ["phase1-sl", "P1", "有监督学习章节总览", false],
             ["data-compute", "1.1", "12k 数据管线 & 算力", false],
             ["curves", "1.2", "SL 训练曲线 & 实时指标", false],
-            ["sl-experiments", "1.3", "SL 实验全记录 (v1→v6)", false],
+            ["sl-experiments", "1.3", "SL 实验全记录 (v1→v7)", false],
+            ["v6-v7-postmortem-lab", "1.3B", "🧪 v6 教训与 5 大图解", false],
+            ["v6-mod-spatial", "①", "非方图黑边 & 极性反转", true],
+            ["v6-mod-temp", "②", "稀疏动作温度解耦定律", true],
+            ["v6-mod-illusions", "③", "模仿学习三大幻觉", true],
+            ["v6-mod-probes", "④", "15秒探针 & EOF 漂移", true],
+            ["v6-mod-gate-elo", "⑤", "毕业红线 & BT-Elo", true],
             ["blind-test", "1.4", "同卷盲测 & 实战动画", false]
           ]
         },
