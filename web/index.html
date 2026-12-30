@@ -4662,20 +4662,84 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
             </table>
           </div>
 
-          <div class="dd-split" style="margin-top:14px">
-            <div class="dd-callout warn" style="margin-top:0">
-              <b>🔬 独立同行源码审计：v6 仍藏着的 4 大 P0/P1 暗坑（直接解释「39 枪兵却 killed=0」）</b><br>
-              • <b>① P0 核弹 Bug · <code>TARGET_POINT_OR_UNIT</code> 矿脉劫持</b>：<code>target_unit</code> 无 <code>&lt;NO_UNIT&gt;</code> 选项且仅在 18.8% 目标单位帧监督；真机 <code>raw_extractor.py:840</code> 见 <code>tgt_alliance∈{3,4}</code> 就扔掉 <code>(wx,wy)</code>，导致 <code>Attack/Move</code> 高概率被劫持去“打晶体矿”遭拒单！<br>
-              • <b>② P0 跨版本断层（3.16.1 → 4.10.0）</b>：<code>sc2_vocab.py</code> 把 3.16.1 星空加速 <code>261</code> 与 4.10 能量版 <code>3755</code> 分在两槽，神族星空加速真机 0% 迁移，且缺护盾电池/渡鸦新技能；<br>
-              • <b>③ P1 架构/掩码</b>：<code>sel_summary / 16.0</code> 把单农民信号稀释 16× 且丢弃 GRU <code>sel_hidden</code>；训练静态全开掩码 vs 真机动态掩码放大 <code>NO-OP</code>；未按动作过滤可选单位致 <code>fallback_units</code> 派 16 农造同一建筑；Fine Head 仅 1×1 视野；<br>
-              • <b>④ P1 数据管线</b>：<code>raw_extractor.py:563</code> 遇首指令即 <code>break</code> 让高频 <code>Smart</code> 吞掉同帧 <code>Build/Attack</code>；<code>MMR=None</code> 未剔除且神族仅 25.5%；900 GB 节点扩量前须改流式加载器。
+          <h5 style="margin:18px 0 10px;font-size:14.5px;color:#fca5a5">🔬 v6 深度 CT 体检复盘：发现的问题 → 实测后果 → v7 改进办法（100% 实机探针实锤）</h5>
+          <div style="overflow-x:auto;margin-bottom:16px">
+            <table class="dd-table" style="margin:0">
+              <thead>
+                <tr>
+                  <th style="width:20%">发现的问题（级别）</th>
+                  <th style="width:36%">实测现象与惨烈后果</th>
+                  <th style="width:44%">已落地的 v7 根治办法（100% 纯端到端零规则补丁）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="background:rgba(248,113,113,0.09)">
+                  <td><b>① 非正方形地图黑边错位</b><br><span class="placeholder-tag" style="color:#fca5a5;border-color:rgba(248,113,113,0.5)">P0 · 空间核弹</span></td>
+                  <td>SC2 <code>minimap_renders</code> 按 <code>max(W,H)</code> 等比渲染并补黑边，而单位/占地按 <code>(x/W, y/H)</code> 拉伸——<code>Acolyte LE (168×200)</code> 上主基地在 <code>x=106</code> 而菌毯/视野画在 <code>x=88</code>（<b>错位 18.5 像素 / 29 格！</b>），直接导致建造拒单与虫/神 15 人口冻死。</td>
+                  <td>在 <code>raw_extractor.py</code> 的 <code>_unpack_sc2_image</code> 中传入 <code>(map_w, map_h)</code>，<b>先裁切有效区 <code>arr[:h_px, :w_px]</code> 再 <code>flip_y</code> 缩放至 128²</b>，让所有非方图 16 通道与单位/落点 0 误差对齐。</td>
+                </tr>
+                <tr style="background:rgba(248,113,113,0.09)">
+                  <td><b>② <code>pathable (ch01)</code> 0/1 极性反转</b><br><span class="placeholder-tag" style="color:#fca5a5;border-color:rgba(248,113,113,0.5)">P0 · 跨版本核弹</span></td>
+                  <td>3.16.1 回放无 <code>mr.pathable</code> 回退到 <code>start_raw.pathing_grid</code>（<b>0=可通行, 1=障碍</b>，基地仅 0.14），而 4.10 真机是 <b>1=可通行</b>（基地 0.77）——模型上真机看到整张地图<b>黑白颠倒</b>！</td>
+                  <td>加载 <code>start_raw.pathing_grid</code> 时自动用 <code>placement_grid &gt; 0</code> 区域均值自检：若 <code>&lt; 0.5</code> 自动取反 <code>1 - pathable</code>（零硬编码版本号，跨 3.16.1~5.0 通用）。</td>
+                </tr>
+                <tr style="background:rgba(248,113,113,0.09)">
+                  <td><b>③ <code>TARGET_POINT_OR_UNIT</code> 矿脉劫持</b><br><span class="placeholder-tag" style="color:#fca5a5;border-color:rgba(248,113,113,0.5)">P0 · 进攻核弹</span></td>
+                  <td><code>v6_best_t10_fixed</code> 18 局 Easy 触发 <b>1,925 次中立劫持（占全指令 35.1%！）</b>、<b>83 次 <code>Attack/Move</code> 打中立矿</b>、<b>17 次 <code>CantTargetInvulnerableUnits</code></b>——人族爆 19 枪兵活 20 分钟却打不死 Easy AI。</td>
+                  <td>给 <code>target_unit</code> 指针新增可学习 <b><code>&lt;NO_UNIT / USE_POINT&gt;</code></b>（索引 <code>N_e</code>），全非空指令统一监督；真机选 <code>N_e</code> 即直发坐标 <code>(wx, wy)</code>，彻底消灭打矿劫持。</td>
+                </tr>
+                <tr>
+                  <td><b>④ 静/动态掩码分布偏移</b><br><span class="placeholder-tag">P0 · Sim2Real</span></td>
+                  <td>训练用静态全开掩码、真机用动态合法掩码，导致 <b><code>masked_prob_mass = 4.86%</code></b>（超半数宏操作被截断）；探针证实 3.16.1 回放 <b>25/25 步原生支持 <code>RequestQuery(abilities)</code>（0.38s）</b>！</td>
+                  <td><code>prepare_dataset.py --query-abilities</code> 解包直接调用暴雪原生 <code>RequestQuery(abilities)</code>，以 <b>80 字节/帧</b> 紧凑位图存入 v7 分片，<b>零手写规则</b>抹平掩码断层。</td>
+                </tr>
+                <tr>
+                  <td><b>⑤ 建筑占地撞边 &amp; 单兵稀释</b><br><span class="placeholder-tag">P1 · 架构</span></td>
+                  <td>剩余建造拒绝 87% 为 <code>CantFindPlacementLocation (161)</code>；<code>sel_summary / 16.0</code> 把单农民信号稀释 16×，且 Fine Head 仅 1×1 单像素视野看不见 3×3/5×5 边框。</td>
+                  <td>修复 <code>sel_summary / n_picked.clamp(min=1)</code> + 融合 GRU <code>sel_hidden</code>；Fine Head 改为 <b>10×10 越界邻域 + 3×3 深度可分离卷积</b>（5×5 像素 = ~6×6 格局部视野）。</td>
+                </tr>
+                <tr>
+                  <td><b>⑥ 跨版本技能 / <code>break</code> 丢指令 / <code>larva=0</code></b><br><span class="placeholder-tag">P1 · 数据</span></td>
+                  <td>3.16.1 星空加速 <code>261</code> 与 4.10 <code>3755</code> 拆槽致 0% 迁移；同 8 帧遇 <code>Smart</code> 即 <code>break</code> 吞掉 <code>Build/Train</code>；双版本开局 <code>pc.larva_count=0</code>；<code>MMR=None</code> 未滤且 900 GB RAM 难扩量。</td>
+                  <td><code>sc2_vocab.py</code> 统一跨版本别名；改为优先级主指令采样（<code>Build/Train/Spell &gt; Attack &gt; Smart</code>）；<code>larva</code> 取 <code>max(pc, raw)</code>；拒收 <code>MMR=None</code> + 新增 <code>StreamingShardDataset</code> + <code>is_winner</code> 加权。</td>
+                </tr>
+                <tr>
+                  <td><b>⑦ 真机环境 3 处暗坑 &amp; 温度误压</b><br><span class="placeholder-tag real">已热修复 ✅</span></td>
+                  <td><code>Simple64</code> 3× 缩放畸变、建筑技能查询漏飞行/降下建筑、<code>T=0.8</code> 压 <code>action_type</code> 把 <code>cmd_rate</code> 打崩 5×（<code>11.8%→2.3%</code>），但对参数头降温让神族建造飙至 <b>80%</b>。</td>
+                  <td>已剔除 <code>Simple64</code>、优先逐个查询全部己方建筑、修复 <code>KV-Cache</code> 重置精确隔离，并拆分 <code>--temperature 1.0 --arg-temperature 0.8</code>（修完零重训即把建造率从 <code>53.0%→60.4%</code>！）。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h5 style="margin:14px 0 10px;font-size:14px;color:#7dd3fc">🎬 v6 阶段精彩实机录像（预留槽位 · 后续补录直填）</h5>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
+            <div style="padding:14px 16px;border-radius:12px;border:1px dashed rgba(56,189,248,0.38);background:rgba(7,13,26,0.75)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <b style="font-size:13px;color:#e2e8f0">v6 录像槽位 #1 · 人族 7 兵营 39 枪兵</b>
+                <span class="placeholder-tag">待补录</span>
+              </div>
+              <div style="font-size:12px;color:#94a3b8;line-height:1.65">
+                <code>v6 @16.5k TvP</code> · 34 SCV + 7 兵营 + 39 枪兵 + 矿骡（<code>build=69%</code>），待放 <code>videos/v6_terran_39marines.mp4</code>。
+              </div>
             </div>
-            <div class="dd-callout ok" style="margin-top:0">
-              <b>🎯 v7 分阶段演进方案（100% 纯端到端 · 零手写过滤表 · 量化毕业红线）</b><br>
-              • <b>Step 1（已上线 ✅）</b>：离线并行 <b>Built-in AI 天梯</b>（<code>eval_ai_ladder.py</code>，<code>Easy/Medium/Hard/Elite</code> 18 并发满局、按 Worker 配额消除快输偏差）+ <b>4 项纯观测 CT 诊断</b>（<code>ActionResult</code> 拒单码、<code>fallback_units</code>、<code>neutral_attack_hijack</code> 劫持数、<code>masked_prob_mass</code>）+ <code>eval_batches=64</code>；<br>
-              • <b>Step 2（<code>v7a</code> · 零重解数据 · 零手写规则表）</b>：仅做 3 项纯端到端架构修补——① <code>target_unit</code> 加可学习 <code>&lt;NO_UNIT&gt;</code> 根治矿脉劫持；② 修 <code>sel_summary / n_picked</code> + 融合 <code>sel_hidden</code>；③ <code>Fine 10×10</code> 邻域局部卷积（<b>不手写 Python 科技树/单位过滤表</b>，动态合法掩码校准留给 RL 在 SC2 原生接口下自主学习）；<br>
-              • <b>Step 3（<code>v7b</code> · 流式扩量 &amp; 4.10 对齐）</b>：流式分片加载破 900 GB 上限 + 合并 <code>3.16.1↔4.10</code> 等价技能/混入 4.8–4.10 天梯包 + 拒收 <code>MMR=None</code> + 优先级指令提取 + <code>is_winner</code> 2× 软加权；<br>
-              • <b>Step 4（SL → RL 正式毕业红线）</b>：三族零发呆 <code>cmd_rate≥20%</code>、<code>fallback&lt;5%</code>、建造落地率 <code>≥80%</code>、<b>Built-in <code>Easy ≥ 80%</code> 且 <code>Medium ≥ 50%</code></b>（同台追踪 Hard/Elite），达标即切入 Phase 2 RL！
+            <div style="padding:14px 16px;border-radius:12px;border:1px dashed rgba(250,204,21,0.38);background:rgba(7,13,26,0.75)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <b style="font-size:13px;color:#e2e8f0">v6 录像槽位 #2 · 神族 90% 建造首现折跃门</b>
+                <span class="placeholder-tag">待补录</span>
+              </div>
+              <div style="font-size:12px;color:#94a3b8;line-height:1.65">
+                <code>v6 @16.5k PvZ</code> · Pylon 供电圈纯端到端首座 Gateway（<code>build=9/10</code>），待放 <code>videos/v6_protoss_gateway.mp4</code>。
+              </div>
+            </div>
+            <div style="padding:14px 16px;border-radius:12px;border:1px dashed rgba(74,222,128,0.38);background:rgba(7,13,26,0.75)">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <b style="font-size:13px;color:#e2e8f0">v6 录像槽位 #3 · 25m 满局平局首破冰</b>
+                <span class="placeholder-tag">待补录</span>
+              </div>
+              <div style="font-size:12px;color:#94a3b8;line-height:1.65">
+                <code>v6_best_t10_fixed TvP</code> · 修 3 环境 Bug 后首局打满 25 分钟（均农 29.5 / 建造 61.3%），待放 <code>videos/v6_t10_fixed_tie.mp4</code>。
+              </div>
             </div>
           </div>
         </div>

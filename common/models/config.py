@@ -60,6 +60,12 @@ class SCMoEFormerConfig:
     abs_pos_dropout: float = 0.0
     monotonic_selected_units: bool = False
 
+    # v7 Pure End-to-End Sim2Real & Action-Decoder Upgrades (all default False for v1-v6 compat)
+    use_v7_vocab: bool = False           # Cross-version ability unification (3.16.1 <-> 4.10, e.g. ChronoBoost 261<->3755)
+    use_target_unit_null: bool = False   # Explicit learnable <NO_UNIT / USE_POINT> token (index N_e) kills mineral hijack!
+    use_sel_state_v7: bool = False       # sel_summary / n_picked.clamp(min=1) + fuse GRU sel_hidden into ar_state
+    use_fine_conv_v7: bool = False       # 10x10 padded neighborhood + 3x3 depthwise-separable conv on Fine Head
+
     # Critic
     asymmetric_critic: bool = True
 
@@ -120,6 +126,16 @@ class SCMoEFormerConfig:
         )
 
     @classmethod
+    def v7_base(cls) -> "SCMoEFormerConfig":
+        """v7 Full Pure End-to-End Upgrade: v6 + <NO_UNIT> Target Token + SelState + 10x10 Fine Conv + v7 Vocab."""
+        cfg = cls.v6_base()
+        cfg.use_v7_vocab = True
+        cfg.use_target_unit_null = True
+        cfg.use_sel_state_v7 = True
+        cfg.use_fine_conv_v7 = True
+        return cfg
+
+    @classmethod
     def tiny(cls) -> "SCMoEFormerConfig":
         """Distilled AI Arena CPU model (~15M total / ~8M single-race pruned / ~5.5M active)."""
         return cls(
@@ -153,7 +169,9 @@ class SCMoEFormerConfig:
         m = data.get("model", {})
         moe = m.get("moe", {})
         arch = m.get("arch", "sc_moe_former_base")
-        if "v6" in arch:
+        if "v7" in arch:
+            cfg = cls.v7_base()
+        elif "v6" in arch:
             cfg = cls.v6_base()
         elif "tiny" in arch:
             cfg = cls.tiny()
@@ -183,6 +201,10 @@ class SCMoEFormerConfig:
             "rope_2d_heads": m.get("rope_2d_heads"),
             "abs_pos_dropout": m.get("abs_pos_dropout"),
             "monotonic_selected_units": m.get("monotonic_selected_units"),
+            "use_v7_vocab": m.get("use_v7_vocab"),
+            "use_target_unit_null": m.get("use_target_unit_null"),
+            "use_sel_state_v7": m.get("use_sel_state_v7"),
+            "use_fine_conv_v7": m.get("use_fine_conv_v7"),
             "asymmetric_critic": m.get("asymmetric_critic"),
             "moe_num_shared": moe.get("shared_experts"),
             "moe_num_routed": moe.get("routed_experts"),

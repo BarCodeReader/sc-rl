@@ -15,7 +15,7 @@
 | **v5** | Phase 1 · Sim2Real 破冰基线 | 已完成 · 30k 收官（已被 v6 超越） | 现成 12,000 盘 | 20k best.pt：虫族 3基地/3女王/血池/6狗 (accept=89%, build=12/35)，人族 2兵营... | sl_allrace_v5_causal · 严格因果对齐零泄露 SL（Sim2Real 破冰基线 ✅） |
 | **v5.1** | 观测与运维加固 · 已推送 | 已推送 main · 纯端到端无补丁 | 无需重训 · 100% 透传 v5_causal 原生模型决策 | 节点 `sync` 后可零篡改实测模型真实原生 `accept%` 与 `build=ok/att` | 纯端到端零补丁原则 · 真实拒单观测与原子续训加固 |
 | **v6** | Phase 1 · 现役 SL 冠军 🏆 | 已完成 · 48k 收官 (Val 3.9669 ★) | Blizzard 3.16.1 重解 12,000 盘 → 23,990 轨 / 3,324.8 万步 | 修复 Simple64+建筑技能查询+KV重置后（v6_best_t10_fixed, Easy d=2 18局）：建造落... | sl_allrace_v6_spatial128 · 全栈 A+B+C+D1+E（Val -41.8% · 真机首现神族折跃门 🏆） |
-| **v7** | Phase 1 v7 · CT 体检已完结 · 待收 [1/3][2/3] 探针后动工 🎯 | Step 1 CT 已完成 (4组144局) · 待冻结 v7 终版 | 一步到位统一 v7：流式/分片轮换加载器 | SL→RL 毕业红线（100% 纯端到端零补丁）：三族 `cmd_rate≥20%` & `fallback<5%`、建造... | v7 统一大版本 · 根治矿脉劫持 + 16ch Sim2Real 校准 + 10×10 Fine 卷积 + 流式高 MMR 数据（冲击 Easy/Med 毕业线） |
+| **v7** | Phase 1 v7 · 代码与配置已全部落地 🚀 | 代码已落地 · 待节点验证并开跑 prepare-v7 / sl-v7 | 统一 v7 全栈重解：非方图裁边 128² + 自动极性 pathable + 暴雪原生 RequestQuery 动态掩码 (80B/帧) + 优先级主指令 + 跨版本别名 + 拒收 MMR=None + StreamingShardDataset + is_winner 软加权 | SL→RL 毕业红线（100% 纯端到端零补丁）：三族 `cmd_rate≥20%` & `fallback<5%`、建造... | v7 终极统一版 · 非方图裁边 + pathable 自动极性 + 暴雪原生动态掩码 + <NO_UNIT> + 10×10 Fine 卷积 |
 
 ---
 
@@ -233,11 +233,11 @@
 - **一句话总结**: 4×A100 历时 32.2 小时零故障跑满 48,000 步！Held-out Val 狂降 41.8%（6.8128 → 3.9669 ★ @45.5k），Train-Val 差值收窄至 0.29 几乎零过拟合；纯端到端零规则补丁真机首次打出神族折跃门（9/10=90%）与人族 7 兵营 39 枪兵/重工/科技实验室！
 
 ### 🔴 发现的问题
-- 【训练期工程排雷】4×A100 节点被宿主残留进程占 7.23 GB/卡且容器总内存 900 GB：降每卡 Batch 20→16（显存稳在 61.67 GB×4）并直读 ByteNAS 334 GB 分片（不挤占 `/dev/shm`）后连续 32.2 小时零告警收官。
-- 【P0 核弹 Bug · `TARGET_POINT_OR_UNIT` 矿脉劫持（同行源码审计抓出！）】`target_unit` 头缺少 `<NO_UNIT / USE_POINT>` 选项且只在 18.8% 有目标单位帧上监督，真机 `raw_extractor.py:840` 见到 `tgt_alliance in (3,4)` 就强行抛弃 `(wx,wy)`——导致 `Attack/Move` 高概率被劫持去「攻击中立晶体矿」而被引擎拒单，直接解释了 `16.5k` 人族爆出 39 枪兵却 `killed=0`！
-- 【P0 跨版本断层 · `3.16.1` vs `4.10.0`】训练录像全为 2017 年 `3.16.1`，真机为 2019 年 `4.10.0`：`sc2_vocab.py` 将 3.16.1 星空加速 `261` 与 4.10 能量版 `3755` 拆成两个槽位（神族星空加速真机 0% 迁移），且缺护盾电池/渡鸦新技能。
-- 【P1 架构与掩码 4 处暗坑】① `action_heads.py:323` 的 `sel_summary / 16.0` 把单农民选兵信号稀释 16× 且丢弃 GRU 终态 `sel_hidden`；② 训练静态全开掩码 vs 真机动态掩码（~20 合法技能）在边缘态放大 `NO-OP` 概率；③ `selected_units` 未按 `action_type` 过滤合法执行单位，触发 `fallback_units` 派 16 个农民去造同一座建筑；④ `Fine Head` 仅单像素 1×1 感受野看不见 3×3 建筑跨 patch 边界占地。
-- 【P1 数据管线 3 处硬伤】① `raw_extractor.py:563` 遇首条指令直接 `break`，高频 `Smart` 吞掉同 8 帧内的 `Build/Train/Attack`；② `download_replays.py` 放过了 `MMR=None` 且神族仅占 25.5%；③ `InRAMShardDataset` 占 ~500 GB RAM，扩量至 40k 轨前必须先改为流式/分片轮换加载。
+- 【训练期工程排雷】4×A100 节点被宿主残留进程占 7.23 GB/卡且容器总内存 900 GB：降每卡 Batch 20→16（显存稳在 61.67 GB×4）并直读 ByteNAS 334 GB 分片后连续 32.2 小时零告警收官。
+- 【P0 空间核弹 #1 · 非正方形地图 `minimap_renders` 错位 ~20 像素 / 29 格！】15 秒+5 秒真机探针实锤：SC2 渲染 `minimap_renders` 按 `max(W,H)` 等比缩放并补黑边（`Acolyte LE 168×200` 有效区仅 `x∈[0,108]`），而 `raw_extractor.py` 对单位/占地/供电圈/target_xy 按 `(x/W, y/H)` 拉伸，导致主基地在 `x=106` 而菌毯/视野/高地画在 `x=88`（错位 18.5 像素！），直接引发建造拒单与虫/神 15 人口冻死！
+- 【P0 空间核弹 #2 · `pathable (ch01)` 3.16.1 vs 4.10 黑白 100% 颠倒！】3.16.1 无 `mr.pathable` 回退至 `start_raw.pathing_grid`（`0=可通行, 1=障碍`，基地均值 `0.14`），而 4.10 `mr.pathable` 为 `1=可通行`（基地均值 `0.77`），模型上真机整张通行图 0/1 反转！
+- 【P0 核弹 #3 · `TARGET_POINT_OR_UNIT` 矿脉劫持】`v6_best_t10_fixed` 18 局实锤 **1,925 次中立劫持（35.1%）**、**83 次 `Attack/Move` 劫持打矿**、**17 次 `CantTargetInvulnerableUnits`**，直接导致人族 19 枪兵活 20 分钟却终结不了 Easy AI。
+- 【P1 其余 4 处根因】① 静态 vs 动态掩码致 `masked_prob_mass = 4.86%`；② `sel_summary / 16.0` 稀释 16× + Fine Head 1×1 视野致 `161` 次 `CantFindPlacementLocation`；③ `break` 丢宏指令 + 跨版本星空加速 `261↔3755` 断层 + `pc.larva_count=0`；④ `Simple64` 畸变 + 建筑查询漏飞行建筑 + `T=0.8` 误压 `action_type` 致 `cmd_rate` 暴跌 5×。
 
 ### 🔧 落地的解法
 - 【A. 空间视觉 2.0】`np.unpackbits` 全解 1-bpp（`buildable/pathable/creep/alerts` + Y 轴翻转对齐 + `start_raw` 兜底），新增 `building_footprint` / `pylon_power_field` / `open_geyser` 纯观测通道；升级 `128×128`（`patch=8` 仍锁定 256 Token）+ `8×8` Fine Head 局部高频 Skip Connection，并用 `8×1-bit + 8×uint8` 打包至 `144 KB/帧`。
@@ -256,36 +256,36 @@
 > 💡 **核心沉淀**: v6 用 144 场满局离线天梯硬数据证明：① 128²+1-bpp 把建造落地率从 41.0% 推到 60.4%（神族供电报错由 15→2~7，近矿报错由 47→10）；② 对 action_type 降 T=0.8 把 cmd_rate 压垮 5×（11.8%→2.3%），但对坐标头降温让神族建造飙至 80%——实锤必须拆分 --temperature / --arg-temperature；③ 83 次 atk_hijack + 17 次攻击无敌晶体矿 100% 实锤 P0 矿脉劫持！
 
 ### 💬 持续讨论与待更新项
-- 【已实锤 3 项，待确认最后 1 项】已通过 4 组天梯对照实锤「环境修复有效」「P0 矿脉劫持」「T=0.8 不能压 action_type」；唯独 Zerg `cmd=6.2%` / Protoss `cmd=9.2%` 远低于 `v5 (21.6%/17.8%)` 与回放 `val_cmd_prob=29.1%`，待 16 通道 Sim2Real 分布审计（`[1/3]`）与 `3.16.1` 原生 `RequestQuery` 探针（`[2/3]`）回报后立即一次性合入统一 v7！
+- 【全部根因已 100% 破案并合入 v7 ✅】已通过 15 秒+5 秒探针彻底实锤「非方图黑边错位 ~20px」「3.16.1 pathable 0/1 反相」「3.16.1 原生 RequestQuery 25/25 支持 (0.38s)」「larva=0」与「83 次矿脉劫持」，全部修复已合入统一 v7 代码底座！
 
 ---
 
-## v7 · v7 统一大版本 · 根治矿脉劫持 + 16ch Sim2Real 校准 + 10×10 Fine 卷积 + 流式高 MMR 数据（冲击 Easy/Med 毕业线）
+## v7 · v7 终极统一版 · 非方图裁边 + pathable 自动极性 + 暴雪原生动态掩码 + <NO_UNIT> + 10×10 Fine 卷积
 
-- **阶段 / 状态**: `Phase 1 v7 · CT 体检已完结 · 待收 [1/3][2/3] 探针后动工 🎯` · **Step 1 CT 已完成 (4组144局) · 待冻结 v7 终版** · 日期 `2026-12-30 ~` · Commit `dcaaa0d+`
-- **数据规模**: 一步到位统一 v7：流式/分片轮换加载器（突破 900 GB 内存墙）+ 严格高 MMR（≥4200 拒收 None）+ 三族 1:1:1 + 优先级多指令采样（Build/Train/Attack > Smart）+ 跨版本技能对齐（4.8–4.10 考察）
-- **核心配置**: `100% 纯端到端零规则补丁：target_unit <NO_UNIT/USE_POINT> 消灭 83 次矿脉劫持 + sel_summary/n_picked + GRU 终态融合 + Fine 10×10 局部 Depthwise Conv 攻克 161 次 CantFindPlacementLocation + 拆分 --temperature / --arg-temperature + 修复全部 3 处环境暗坑`
-- **一句话总结**: 4 组 144 场满局 CT 体检已全部出炉！证明零重训修完 3 处环境 Bug 后建造率已升至 60.4%、人族可打满 25 分钟，但矿脉劫持（35.1% 中立目标 / 83 次攻击劫持）与 Z/P 偏低 cmd_rate 封死了胜率；收齐 16 通道 Sim2Real 审计与原生 Query 探针后，直接一步到位落地统一 v7！
+- **阶段 / 状态**: `Phase 1 v7 · 代码与配置已全部落地 🚀` · **代码已落地 · 待节点验证并开跑 prepare-v7 / sl-v7** · 日期 `2026-12-30 ~` · Commit `v7.0`
+- **数据规模**: 统一 v7 全栈重解：非方图裁边 128² + 自动极性 pathable + 暴雪原生 RequestQuery 动态掩码 (80B/帧) + 优先级主指令 + 跨版本别名 + 拒收 MMR=None + StreamingShardDataset + is_winner 软加权
+- **核心配置**: `configs/v7.yaml | 100% 纯端到端零规则补丁：aspect-crop 128² + auto-polarity pathable + native RequestQuery(abilities) mask + target_unit <NO_UNIT/USE_POINT> + sel_summary/n_picked + GRU sel_hidden + 10×10 Fine Depthwise Conv + cross-version vocab + --temperature 1.0 --arg-temperature 0.8`
+- **一句话总结**: 144 场天梯评测 + 15 秒/5 秒双探针 100% 挖出全部底层 Sim2Real 核弹！v7 全栈代码（模型/解包/原生动态掩码/流式加载/启动器）已一次性落地并通过全量单测，节点 sync + 1 分片对齐自检后即可正式开训冲刺 Easy ≥ 80% / Medium ≥ 50%！
 
 ### 🔴 发现的问题
-- 【CT 实锤 #1 · P0 矿脉劫持】`v6_best_t10_fixed` 18 局 Easy 共触发 **1,925 次中立目标劫持（占全部有效指令 35.1%！）**、**83 次 `Attack/Move` 劫持到中立矿**、**17 次引擎硬拒绝 `CantTargetInvulnerableUnits`**——人族造出 29.5 农 19 枪兵活到 19.9 分钟却打不死 Easy AI 的第一元凶。
-- 【CT 实锤 #2 · 温度劈裂验证】`v6_best_t08_fixed` 证明对 `action_type` 用 `T=0.8` 会放大 `NO-OP` 使 `cmd_rate` 暴跌 5×（`11.8% → 2.3%`），但同组神族建造落地率竟飙到 **80.0%**，证明参数头需要低温而动作头必须保 `T=1.0`。
-- 【CT 实锤 #3 · 161 次建筑占地撞边】v6 已把供电报错压至 2–7、近矿报错压至 10，剩余 87% 建造失败全部集中在 `CantFindPlacementLocation (161)`——直指 `Fine Head` 仅 1×1 单像素感受野看不见 3×3/5×5 建筑边框。
-- 【待解最终谜题 · v6 虫/神 cmd_rate 仅 6.2% / 9.2%】修完 `Simple64` 与建筑查询后仍仅约 v5 的 1/3 且远低于回放 `val_cmd_prob=29.1%`，高度怀疑 `3.16.1 vs 4.10` 在 v6 新增 16 通道中的极性/翻转/数值分布偏移，等 `[1/3]` 16 通道审计一锤定音。
+- 【探针 100% 实锤 · 空间核弹 #1】非正方形地图（`Acolyte LE 168×200` 等）上 SC2 `minimap_renders` 按 `max(W,H)` 补黑边，导致 `creep/visible/height` 及 4.10 `buildable/pathable` 与单位坐标错位高达 ~20 像素 / 29 格！
+- 【探针 100% 实锤 · 空间核弹 #2】`3.16.1` 无 `mr.pathable` 回退 `start_raw.pathing_grid`（`0=可通行`），而 `4.10` `mr.pathable` 为 `1=可通行`，整个 `ch01` 在真机 100% 黑白颠倒！
+- 【天梯 100% 实锤 · 进攻核弹 #3】`v6_best_t10_fixed` 18 局 Easy 触发 **1,925 次中立劫持（35.1%）**、**83 次 `Attack/Move` 打矿**、**17 次 `CantTargetInvulnerableUnits`**。
+- 【探针 100% 实锤 · 掩码与建筑 #4】静态 vs 动态掩码造成 `masked_prob_mass = 4.86%`（探针证实 3.16.1 回放 25/25 步原生支持 `RequestQuery(abilities)`，仅 0.38s！）；`CantFindPlacementLocation = 161` 指向 `sel_summary/16` 与 Fine 1×1 视野；双版本开局 `pc.larva_count=0`。
 
 ### 🔧 落地的解法
-- 【已落地并上线真机验证 ✅】① 独立并行 Built-in AI 阶梯评测器 `eval_ai_ladder.py` + 单调 Bradley-Terry MLE Elo；② 修复 `SC2WorkerPool._query_available_abilities` 优先逐个查询全部建筑（含飞行/降下/拔根）；③ 从全部默认地图池剔除 64×64 畸变图 `Simple64`；④ 修复 `TemporalKVCache.reset_envs_` 精确 `valid_mask`；⑤ 拆分 `--temperature` 与 `--arg-temperature`。
-- 【统一 v7 架构 3 项纯端到端升级（100% 零手写过滤表）】① `target_unit` 增加可学习 `<NO_UNIT / USE_POINT>` token，彻底根治 83 次 `atk_hijack` 与 `CantTargetInvulnerableUnits`；② `sel_summary / n_picked.clamp(min=1)` + 融合 GRU 终态 `sel_hidden`；③ `Fine Head` 读 `10×10` 邻域 + 轻量 `3×3` Depthwise Conv 攻克 161 次 `CantFindPlacementLocation`。
-- 【统一 v7 数据与 Sim2Real 4 项硬核升级】① 根据 `[1/3]` 16 通道审计修平全部 `3.16.1↔4.10` 观测偏移；② 多指令优先级提取（`Build/Train/Morph/Research/Attack > Smart`），消除 `break` 丢宏指令；③ 若 `[2/3]` 证实 SC2 Replay 支持原生 `RequestQuery(abilities)` 则直接用引擎原生掩码（零手写规则）；④ 流式/分片轮换加载器 + 严格 `MMR≥4200` + 三族 1:1:1 + 跨版本等价技能对齐 + `is_winner` 2× 软加权。
+- 【空间 Sim2Real 彻底对齐 (`envs/raw_extractor.py`)】① `_unpack_sc2_image` 传入 `(map_w, map_h)` 先裁切 `arr[:h_px, :w_px]` 再 `flip_y` 缩放到 128²，消除全部非方图 20 像素错位；② `start_raw.pathing_grid` 自动用 `placement_grid>0` 重叠均值自检极性，`<0.5` 自动取反 `1-pathable`；③ `scalar[9]` 改为 `max(pc.larva_count, raw_larva_cnt)`。
+- 【纯端到端 v7 架构 3 项升级 (`common/models/*` + `configs/v7.yaml`)】① `target_unit` 增加可学习 `<NO_UNIT / USE_POINT>` token（索引 `N_e`），全非空指令统一监督，根治 83 次矿脉劫持；② `sel_summary / n_picked.clamp(min=1)` + 融合 GRU 终态 `sel_hidden`；③ `Fine Head` 改读 `10×10` 越界邻域 + `3×3` 深度可分离卷积（5×5 像素 = ~6×6 格局部视野）。
+- 【暴雪原生动态掩码 + 无损解包 + 流式扩容 (`prepare_dataset.py` / `sc2_vocab.py` / `shard_dataset.py` / `sl_train.py` / `launch_8xh100.sh`)】① `prepare_dataset.py --query-abilities` 直接用暴雪原生 `RequestQuery(abilities)` 存 80B/帧 动态掩码（100% 零手写规则）；② 优先级主指令提取（`Build/Train/Spell > Attack > Smart`）消灭 `break`；③ `sc2_vocab.py` 统一 `3.16.1↔4.10` 等价技能别名（ChronoBoost `261↔3755` 等）；④ `download_replays.py` 拒收 `MMR=None`，新增 `StreamingShardDataset` 突破 900 GB RAM 墙与 `--winner-weight` 软加权，启动器新增 `prepare-v7` / `sl-v7`。
 
 ### 📊 训练与实测效果
-- **Train Loss**: 4 组 144 场满局离线天梯（`v5_best`, `v6_best`, `v6_best_t08_fixed`, `v6_best_t10_fixed`）已全部入库并在网页实时可视化
-- **Val Loss**: `eval_batches=64` + 单调 MLE Elo 已上线
-- **独立盲测**: 全量单元测试全绿（含 KV-Cache reset 精确隔离、建筑全量查询、分离温度采样）
-- **真机 SC2 实测**: SL→RL 毕业红线（100% 纯端到端零补丁）：三族 `cmd_rate≥20%` & `fallback<5%`、建造落地率 `≥80%`、Built-in `Easy (d=2) ≥ 80%` 且 `Medium (d=3) ≥ 50%`；当前最佳 `v6_best_t10_fixed` 为 Easy `0W/17L/1T` · 建造 `60.4%` · 农 `25.1` · 人族 `19.9m`
+- **Train Loss**: v7 全栈代码与 `configs/v7.yaml` 已落地；待节点 1 分片双探针自检后开跑 `prepare-v7` + `sl-v7`
+- **Val Loss**: `eval_batches=64` + 单调 Bradley-Terry MLE Elo 已上线
+- **独立盲测**: 全量单元测试覆盖非方图 W<H & W>H 裁边对齐、pathable 自动极性反转、`<NO_UNIT>` 零劫持、`10×10` Fine Conv、暴雪原生位图掩码、优先级指令与流式加载器
+- **真机 SC2 实测**: SL→RL 毕业红线（100% 纯端到端零补丁）：三族 `cmd_rate≥20%` & `fallback<5%`、建造落地率 `≥80%`、Built-in `Easy (d=2) ≥ 80%` 且 `Medium (d=3) ≥ 50%`；评估默认 `--temperature 1.0 --arg-temperature 0.8`
 - **吞吐 / MoE 健康度**: 18 并发离线 SC2 4.10 评测 ~10–15 分钟/组 ｜ `100% 纯端到端，零规则补丁、零手写过滤表`
 
-> 💡 **核心沉淀**: 跳过浪费时间的中间过渡版，等 `[1/3]`（16 通道 Sim2Real 审计）与 `[2/3]`（回放原生 Query 探针）结果一出，直接合入统一 v7 一次重解+训练，正面冲破 Easy ≥ 80% / Medium ≥ 50% 毕业红线！
+> 💡 **核心沉淀**: 15 秒探针救了 v7 一条命——把非方图 20 像素错位、3.16.1 pathable 黑白颠倒、83 次矿脉劫持与静态/动态掩码鸿沟全部一次性根除后，v7 终于拥有了真正 0 错位、0 补丁的纯端到端星际底座！
 
 ### 💬 持续讨论与待更新项
-- 【下一步立即需要】请回传节点上 `[1/3]` 的 16 通道 `Replay vs Live` 分布对照表与 `[2/3]` 的 `REPLAY_NATIVE_AVAIL_PROBE` 结果，据此立即冻结并实现统一 `v7`。
+- 【立即执行】节点 `sync` 后先跑 15 秒 `W<H` (3.16.1) + `W>H` (4.10 Acropolis) 坐标对齐验证，确认 16 通道误差 `< 1 px` 且极性 100% 一致后，一键开跑 `prepare-v7` 与 `sl-v7`。

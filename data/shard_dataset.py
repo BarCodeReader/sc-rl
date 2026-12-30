@@ -15,10 +15,10 @@ from typing import Any
 
 import numpy as np
 import torch
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, IterableDataset
 
 from common.models import ActionMasks, ActionSample, SCMoEFormerConfig, SequenceInput
-from envs.raw_extractor import pack_spatial_v6, unpack_spatial_v6
+from envs.raw_extractor import pack_spatial_v6, unpack_action_mask_v7, unpack_spatial_v6
 
 try:
     import lz4.frame as _lz4_frame  # type: ignore[import-not-found]
@@ -138,6 +138,7 @@ def read_shard(path: Path, codec: str) -> list[dict[str, np.ndarray]]:
 class TrajectoryChunk:
     seq: SequenceInput
     actions: ActionSample
+    is_winner: torch.Tensor | None = None
 
 
 _OBS_KEYS: tuple[str, ...] = (
@@ -152,9 +153,11 @@ _OBS_KEYS: tuple[str, ...] = (
     "self_race",
     "opp_race",
     "action_type_mask",
+    "action_type_mask_bits",
     "selected_units_mask",
     "target_unit_mask",
     "target_xy_coarse_mask",
+    "is_winner",
 )
 _ACT_KEYS: tuple[str, ...] = (
     "act_type",
@@ -194,7 +197,12 @@ def align_episode_causal(
                 out[k] = v[:t_new].copy()
 
         # Exact causal last_action_type: action executed immediately BEFORE obs[t] is original act_type[t]
-        num_act = int(out["action_type_mask"].shape[-1]) if "action_type_mask" in out else 564
+        if "action_type_mask" in out:
+            num_act = int(out["action_type_mask"].shape[-1])
+        elif "action_type_mask_bits" in out:
+            num_act = int(out["action_type_mask_bits"].shape[-1]) * 8
+        else:
+            num_act = 564
         prev_act = ep["act_type"][:t_new].astype(np.float32) / float(max(1, num_act))
         out["scalar"][:, 11] = prev_act.astype(out["scalar"].dtype)
 
@@ -203,6 +211,10 @@ def align_episode_causal(
             rows = np.arange(t_new)
             a_ids = np.clip(out["act_type"].astype(np.int64), 0, num_act - 1)
             out["action_type_mask"][rows, a_ids] = True
+        elif "action_type_mask_bits" in out and "act_type" in out:
+            rows = np.arange(t_new)
+            a_ids = np.clip(out["act_type"].astype(np.int64), 0, num_act - 1)
+            out["action_type_mask_bits"][rows, a_ids >> 3] |= (1 << (a_ids & 7)).astype(np.uint8)
 
         # Clean rare 1-frame unit-birth index shifts in selected_units: map non-selectable slots to <EOF>
         if "act_selected_units" in out and "selected_units_mask" in out:
@@ -600,6 +612,112 @@ class InRAMShardDataset(Dataset):
         return chunk
 
 
+class StreamingShardDataset(IterableDataset):
+    """Low-RAM streaming shard-rotating dataset for 20k–60k replay corpora on 900 GB RAM nodes.
+
+    Instead of caching all 300+ GB of compressed chunks in RAM, each DataLoader worker streams
+    its assigned shards in shuffled epochs and keeps only `buffer_shards` (~1–3 GB) live at once.
+    """
+
+    def __init__(
+        self,
+        shard_dir: str | Path,
+        unroll_length: int = 64,
+        rank: int = 0,
+        world_size: int = 1,
+        split: str = "train",
+        val_ratio: float = 0.1,
+        causal_align: bool = False,
+        zero_is_selected: bool = False,
+        last_action_dropout: float = 0.0,
+        buffer_shards: int = 2,
+        seed: int = 42,
+    ) -> None:
+        super().__init__()
+        self.shard_dir = Path(shard_dir)
+        self.unroll_length = int(unroll_length)
+        self.rank = int(rank)
+        self.world_size = max(1, int(world_size))
+        self.split = split
+        self.val_ratio = float(val_ratio)
+        self.causal_align = bool(causal_align)
+        self.zero_is_selected = bool(zero_is_selected)
+        self.last_action_dropout = float(max(0.0, min(1.0, last_action_dropout)))
+        self.buffer_shards = max(1, int(buffer_shards))
+        self.seed = int(seed)
+
+        index_path = self.shard_dir / "index.json"
+        self.index: dict[str, Any] = json.loads(index_path.read_text(encoding="utf-8"))
+        self._need_causal_shift = self.causal_align and not bool(self.index.get("causal_aligned", False))
+        all_shards: list[dict[str, Any]] = self.index["shards"]
+        if len(all_shards) >= self.world_size:
+            self.shards = [s for i, s in enumerate(all_shards) if i % self.world_size == self.rank]
+        else:
+            self.shards = list(all_shards)
+        self._val_mod = max(2, round(1.0 / self.val_ratio)) if (self.val_ratio > 0.0 and split in ("train", "val")) else 0
+        # Estimate total chunk count for logging/telemetry
+        total_steps = sum(int(s.get("num_steps", 0)) for s in self.shards)
+        frac = (1.0 / self._val_mod) if (self._val_mod > 0 and split == "val") else ((1.0 - 1.0 / self._val_mod) if self._val_mod > 0 else 1.0)
+        self._approx_len = max(1, int(total_steps * frac / max(1, self.unroll_length)))
+
+    def __len__(self) -> int:
+        return self._approx_len
+
+    def _slice_pad(self, arr: np.ndarray, start: int, length: int) -> np.ndarray:
+        end = start + length
+        n = arr.shape[0]
+        if end <= n:
+            return arr[start:end]
+        pad_n = end - n
+        pad = np.repeat(arr[-1:], pad_n, axis=0) if n > 0 else np.zeros((pad_n, *arr.shape[1:]), dtype=arr.dtype)
+        return np.concatenate([arr[start:n], pad], axis=0)
+
+    def __iter__(self):
+        winfo = torch.utils.data.get_worker_info()
+        wid = winfo.id if winfo is not None else 0
+        nw = winfo.num_workers if winfo is not None else 1
+        my_shards = [s for i, s in enumerate(self.shards) if i % nw == wid]
+        if not my_shards:
+            my_shards = list(self.shards)
+        rng = np.random.default_rng(self.seed + self.rank * 997 + wid * 31 + int(time.time() * 10) % 10007)
+        order = list(range(len(my_shards)))
+        if self.split == "train":
+            rng.shuffle(order)
+
+        t_len = self.unroll_length
+        for b_start in range(0, len(order), self.buffer_shards):
+            batch_ids = order[b_start : b_start + self.buffer_shards]
+            chunks: list[dict[str, np.ndarray]] = []
+            for s_idx in batch_ids:
+                meta = my_shards[s_idx]
+                eps = read_shard(self.shard_dir / meta["file"], meta["codec"])
+                for ep_i, ep in enumerate(eps):
+                    if self._val_mod > 0:
+                        is_val = ((s_idx * 31 + ep_i) % self._val_mod) == 0
+                        if (self.split == "val") != is_val:
+                            continue
+                    if self._need_causal_shift or self.zero_is_selected:
+                        ep = align_episode_causal(
+                            ep, shift_action=self._need_causal_shift, zero_is_selected=self.zero_is_selected
+                        )
+                    n_steps = int(ep["scalar"].shape[0])
+                    n_chunks = max(1, math.ceil(n_steps / t_len))
+                    for c in range(n_chunks):
+                        st = min(c * t_len, max(0, n_steps - t_len))
+                        chunks.append({k: np.ascontiguousarray(self._slice_pad(v, st, t_len)) for k, v in ep.items()})
+                del eps
+            if self.split == "train" and len(chunks) > 1:
+                perm = rng.permutation(len(chunks))
+                chunks = [chunks[int(i)] for i in perm]
+            for ch in chunks:
+                if self.split == "train" and self.last_action_dropout > 0.0 and "scalar" in ch:
+                    sc = ch["scalar"].copy()
+                    drop = rng.random(sc.shape[0]) < self.last_action_dropout
+                    sc[drop, 11] = 0.0
+                    ch["scalar"] = sc
+                yield ch
+
+
 def collate_sequence_batch(
     samples: list[dict[str, np.ndarray]],
     device: torch.device | str = "cpu",
@@ -622,8 +740,20 @@ def collate_sequence_batch(
         )
         spatial_t = torch.from_numpy(sp_arr).to(device=dev, dtype=torch.float32, non_blocking=nb)
 
+    if "action_type_mask" in samples[0]:
+        act_mask_t = _stack("action_type_mask", torch.bool)
+    else:
+        # Unpack compact v7 bit-packed Blizzard native dynamic action_type_mask (80 bytes -> 640 bools)
+        n_bytes = int(samples[0]["action_type_mask_bits"].shape[-1])
+        n_acts = n_bytes * 8
+        am_arr = np.stack(
+            [unpack_action_mask_v7(s["action_type_mask_bits"], n_acts) for s in samples],
+            axis=0,
+        )
+        act_mask_t = torch.from_numpy(am_arr).to(device=dev, dtype=torch.bool, non_blocking=nb)
+
     masks = ActionMasks(
-        action_type=_stack("action_type_mask", torch.bool),
+        action_type=act_mask_t,
         selected_units=_stack("selected_units_mask", torch.bool),
         target_unit=_stack("target_unit_mask", torch.bool),
         target_xy_coarse=_stack("target_xy_coarse_mask", torch.bool),
@@ -650,7 +780,8 @@ def collate_sequence_batch(
         target_xy_coarse=_stack("act_target_xy_coarse", torch.long),
         target_xy_fine=_stack("act_target_xy_fine", torch.long),
     )
-    return TrajectoryChunk(seq=seq, actions=actions)
+    is_win_t = _stack("is_winner", torch.float32) if "is_winner" in samples[0] else None
+    return TrajectoryChunk(seq=seq, actions=actions, is_winner=is_win_t)
 
 
 def make_synthetic_episode(
@@ -692,7 +823,9 @@ def make_synthetic_episode(
     act_has_target_xy = np.zeros(num_steps, dtype=bool)
 
     for t in range(num_steps):
-        valid_n = int(rng.integers(16, min(64, n_e)))
+        hi_n = max(4, min(64, n_e))
+        lo_n = min(16, max(2, hi_n // 2))
+        valid_n = int(rng.integers(lo_n, hi_n))
         own_n = max(4, valid_n // 2)
         entity_mask[t, :valid_n] = True
         selected_units_mask[t, :own_n] = True

@@ -25,8 +25,10 @@ from envs.sc2_vocab import (
     PYLON_POWER_RADIUS_TILES,
     PYLON_POWER_UNIT_IDS,
     UPGRADE_ID_TO_FLAG_IDX,
+    get_ability_priority,
     get_building_half_width_tiles,
     map_ability_to_action_id_v6,
+    map_ability_to_action_id_v7,
     map_unit_type_to_semantic_class,
     map_unit_type_to_vocab_id,
 )
@@ -125,13 +127,22 @@ class LiveFrameContext:
     own_unit_counts: dict[str, int] = field(default_factory=dict)
 
 
-def _unpack_sc2_image(layer: Any, target_size: int, flip_y: bool = True) -> np.ndarray | None:
+def _unpack_sc2_image(
+    layer: Any,
+    target_size: int,
+    flip_y: bool = True,
+    map_w: float | None = None,
+    map_h: float | None = None,
+) -> np.ndarray | None:
     """Unpacks SC2 protobuf ImageData (both 1-bpp bitmaps and 8-bpp arrays) to (target_size, target_size) uint8.
 
-    Notes on SC2 coordinate convention:
-      - `feature_layer_data.minimap_renders.*` has TOP-LEFT origin (row 0 = high world y) -> `flip_y=True`
-        aligns it pixel-for-pixel with `raw_data.units` (BOTTOM-LEFT origin, y=0 at bottom).
-      - `start_raw.placement_grid` / `pathing_grid` / `terrain_height` already use BOTTOM-LEFT origin -> `flip_y=False`.
+    Notes on SC2 coordinate convention (verified empirically on 3.16.1 Acolyte 168x200 & 4.10 Catalyst/Acropolis):
+      - `feature_layer_data.minimap_renders.*` renders the map isotropically by `max(map_w, map_h)` into a
+        TOP-LEFT origin square, leaving black letterboxing on the right (when W < H) or bottom (when W > H)!
+        Passing `(map_w, map_h)` crops `arr[:h_px, :w_px]` BEFORE `flip_y=True` and resizing to `target_size`,
+        restoring exact pixel-for-pixel alignment with `raw_data.units` (`x / map_w`, `y / map_h`).
+      - `start_raw.placement_grid` / `pathing_grid` / `terrain_height` already have exact `(map_h, map_w)`
+        shape and BOTTOM-LEFT origin -> call with `flip_y=False, map_w=None, map_h=None`.
     """
     if layer is None:
         return None
@@ -160,14 +171,32 @@ def _unpack_sc2_image(layer: Any, target_size: int, flip_y: bool = True) -> np.n
     else:
         return None
 
+    # Crop SC2 minimap_renders aspect-ratio letterboxing BEFORE vertical flip!
+    if map_w is not None and map_h is not None and map_w > 0.0 and map_h > 0.0 and abs(map_w - map_h) > 1e-3:
+        max_dim = max(float(map_w), float(map_h))
+        w_px = max(1, min(src_w, int(round(src_w * float(map_w) / max_dim))))
+        h_px = max(1, min(src_h, int(round(src_h * float(map_h) / max_dim))))
+        arr = arr[:h_px, :w_px]
+
     if flip_y:
         arr = arr[::-1, :]
 
-    if src_h != target_size or src_w != target_size:
-        yi = np.clip((np.arange(target_size, dtype=np.float32) + 0.5) * (src_h / float(target_size)), 0, src_h - 1).astype(np.int32)
-        xi = np.clip((np.arange(target_size, dtype=np.float32) + 0.5) * (src_w / float(target_size)), 0, src_w - 1).astype(np.int32)
+    cur_h, cur_w = arr.shape
+    if cur_h != target_size or cur_w != target_size:
+        yi = np.clip((np.arange(target_size, dtype=np.float32) + 0.5) * (cur_h / float(target_size)), 0, cur_h - 1).astype(np.int32)
+        xi = np.clip((np.arange(target_size, dtype=np.float32) + 0.5) * (cur_w / float(target_size)), 0, cur_w - 1).astype(np.int32)
         arr = arr[np.ix_(yi, xi)]
     return arr
+
+
+def pack_action_mask_v7(action_mask: np.ndarray) -> np.ndarray:
+    """Packs bool (..., num_action_types) action mask into compact uint8 bit-array (80 bytes for 640 actions)."""
+    return np.packbits(action_mask.astype(np.uint8), axis=-1, bitorder="little")
+
+
+def unpack_action_mask_v7(packed_bits: np.ndarray, num_action_types: int) -> np.ndarray:
+    """Unpacks uint8 bit-array back into bool (..., num_action_types) action mask."""
+    return np.unpackbits(packed_bits, axis=-1, bitorder="little")[..., :num_action_types].astype(bool)
 
 
 def pack_spatial_v6(spatial_16: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -229,7 +258,14 @@ class RawSC2Extractor:
             if sr.HasField("pathing_grid"):
                 g = _unpack_sc2_image(sr.pathing_grid, s_size, flip_y=False)
                 if g is not None:
-                    self._static_pathable = (g > 0).astype(np.float32)
+                    pathable = (g > 0).astype(np.float32)
+                    # Auto-detect & normalize 0/1 polarity across SC2 versions (3.16.1: 0=pathable; 4.8+: 1=pathable):
+                    # Every buildable tile must be pathable -> if buildable overlap < 0.5, invert bit polarity!
+                    if self._static_buildable is not None:
+                        bld_mask = self._static_buildable > 0.5
+                        if bool(bld_mask.any()) and float(pathable[bld_mask].mean()) < 0.5:
+                            pathable = 1.0 - pathable
+                    self._static_pathable = pathable
             if sr.HasField("terrain_height"):
                 g = _unpack_sc2_image(sr.terrain_height, s_size, flip_y=False)
                 if g is not None:
@@ -237,6 +273,8 @@ class RawSC2Extractor:
 
     def _map_ability_to_action_id(self, ability_id: int) -> int:
         """Deterministically maps SC2 raw ability_id into legal shared or race slice."""
+        if getattr(self.cfg, "use_v7_vocab", False):
+            return map_ability_to_action_id_v7(int(ability_id), self.self_race)
         if self.cfg.use_v6_vocab or self.cfg.num_action_types == 640:
             return map_ability_to_action_id_v6(int(ability_id), self.self_race)
         if ability_id <= 0:
@@ -271,6 +309,9 @@ class RawSC2Extractor:
         obs_resp: Any,
         action_resp: Any | None = None,
         compact_spatial: bool = False,
+        avail_abilities_resp: Any | None = None,
+        catalog: SC2AbilityCatalog | None = None,
+        pack_action_mask: bool = False,
     ) -> dict[str, np.ndarray]:
         """Extracts one frame's observation, masks, and executed player action from ResponseObservation.
 
@@ -297,14 +338,17 @@ class RawSC2Extractor:
         enemy_visible_hist = np.zeros(32, dtype=np.float32)
         tag_to_idx: dict[int, int] = {}
 
-        # Precompute gas-building positions & friendly completed Pylon positions for v6 pure observation channels
+        # Precompute gas-building positions, friendly completed Pylons, and raw Larva count
         use_v6_sp = bool(cfg.use_v6_spatial)
         use_v6_vb = bool(cfg.use_v6_vocab)
         gas_bldg_xy: list[tuple[float, float]] = []
         pylon_xy: list[tuple[float, float]] = []
-        if use_v6_sp or use_v6_vb:
-            for u in all_raw_units:
-                ut = int(u.unit_type)
+        raw_larva_cnt = 0
+        for u in all_raw_units:
+            ut = int(u.unit_type)
+            if u.alliance == 1 and ut == 151:
+                raw_larva_cnt += 1
+            if use_v6_sp or use_v6_vb:
                 if ut in GAS_BUILDING_UNIT_IDS:
                     gas_bldg_xy.append((float(u.pos.x), float(u.pos.y)))
                 elif u.alliance == 1 and ut in PYLON_POWER_UNIT_IDS and float(u.build_progress) >= 0.999:
@@ -435,29 +479,29 @@ class RawSC2Extractor:
             got_height = False
             if mr is not None:
                 if mr.HasField("buildable"):
-                    arr = _unpack_sc2_image(mr.buildable, s_size, flip_y=True)
+                    arr = _unpack_sc2_image(mr.buildable, s_size, flip_y=True, map_w=self.map_w, map_h=self.map_h)
                     if arr is not None:
                         spatial[0] = (arr > 0).astype(np.float32)
                         got_buildable = True
                 if mr.HasField("pathable"):
-                    arr = _unpack_sc2_image(mr.pathable, s_size, flip_y=True)
+                    arr = _unpack_sc2_image(mr.pathable, s_size, flip_y=True, map_w=self.map_w, map_h=self.map_h)
                     if arr is not None:
                         spatial[1] = (arr > 0).astype(np.float32)
                         got_pathable = True
                 if mr.HasField("creep"):
-                    arr = _unpack_sc2_image(mr.creep, s_size, flip_y=True)
+                    arr = _unpack_sc2_image(mr.creep, s_size, flip_y=True, map_w=self.map_w, map_h=self.map_h)
                     if arr is not None:
                         spatial[2] = (arr > 0).astype(np.float32)
                 if mr.HasField("alerts"):
-                    arr = _unpack_sc2_image(mr.alerts, s_size, flip_y=True)
+                    arr = _unpack_sc2_image(mr.alerts, s_size, flip_y=True, map_w=self.map_w, map_h=self.map_h)
                     if arr is not None:
                         spatial[3] = (arr > 0).astype(np.float32)
                 if mr.HasField("visibility_map"):
-                    arr = _unpack_sc2_image(mr.visibility_map, s_size, flip_y=True)
+                    arr = _unpack_sc2_image(mr.visibility_map, s_size, flip_y=True, map_w=self.map_w, map_h=self.map_h)
                     if arr is not None:
                         spatial[7] = (arr >= 2).astype(np.float32)
                 if mr.HasField("height_map"):
-                    arr = _unpack_sc2_image(mr.height_map, s_size, flip_y=True)
+                    arr = _unpack_sc2_image(mr.height_map, s_size, flip_y=True, map_w=self.map_w, map_h=self.map_h)
                     if arr is not None:
                         spatial[15] = arr.astype(np.float32) * (1.0 / 255.0)
                         got_height = True
@@ -487,7 +531,8 @@ class RawSC2Extractor:
         scalar[6] = float(pc.idle_worker_count) / 20.0
         scalar[7] = float(pc.army_count) / 100.0
         scalar[8] = float(pc.warp_gate_count) / 20.0
-        scalar[9] = float(pc.larva_count) / 30.0
+        # SC2 3.16.1 & 4.10 both report pc.larva_count=0 in early game despite 3 Larva units present -> use max()!
+        scalar[9] = float(max(int(pc.larva_count), raw_larva_cnt)) / 30.0
         scalar[10] = float(game_loop) / (22.4 * 1200.0)  # normalized by 20 min
         scalar[11] = float(self.last_action_type) / float(cfg.num_action_types)
         if use_v6_vb:
@@ -514,17 +559,21 @@ class RawSC2Extractor:
             privileged[117] = math.log1p(max(0.0, float(sd.killed_value_structures))) / 12.0
 
         # Extract executed human raw action (defaults to no-op if none issued this step)
+        # v7: prioritize high-value macro/combat commands (Build/Train/Morph/Research/Spell/Attack)
+        # over high-frequency Smart/Move spam inside the 8-loop window instead of breaking on index 0!
         act_type = 0
         act_delay = min(cfg.num_delays - 1, max(0, game_loop - self.last_step_loop))
         act_queued = 0
         act_selected = np.full(cfg.selected_units_max_k, n_e, dtype=np.int32)
-        act_target_unit = 0
+        act_target_unit = n_e if getattr(cfg, "use_target_unit_null", False) else 0
         act_xy_coarse = 0
         act_xy_fine = 0
         act_has_target_unit = False
         act_has_target_xy = False
 
         act_src = action_resp if action_resp is not None else obs_resp
+        best_uc = None
+        best_uc_rank: tuple[int, int] = (-1, -1)
         for action in act_src.actions:
             if not action.HasField("action_raw"):
                 continue
@@ -532,6 +581,16 @@ class RawSC2Extractor:
             if not ar.HasField("unit_command"):
                 continue
             uc = ar.unit_command
+            prio = get_ability_priority(int(uc.ability_id))
+            rank = (prio, min(16, len(uc.unit_tags)))
+            if rank > best_uc_rank:
+                best_uc_rank = rank
+                best_uc = uc
+                if prio >= 4:
+                    break  # Macro/Build/Train/Spell found: keep earliest macro command in window
+
+        if best_uc is not None:
+            uc = best_uc
             act_type = self._map_ability_to_action_id(int(uc.ability_id))
             act_queued = 1 if uc.queue_command else 0
 
@@ -560,13 +619,31 @@ class RawSC2Extractor:
                 act_xy_coarse = cy * cfg.coarse_grid_size + cx
                 act_xy_fine = fy * cfg.fine_grid_size + fx
                 act_has_target_xy = True
-            break  # Take primary raw command per agent step
 
         self.last_action_type = act_type
         self.last_step_loop = game_loop
 
-        action_mask = self.static_action_mask.copy()
-        action_mask[act_type] = True  # Guarantee observed human action is legal
+        if avail_abilities_resp is not None:
+            # v7 Blizzard-native dynamic action_type_mask queried directly from SC2 engine (zero hand-written rules!)
+            action_mask = np.zeros(cfg.num_action_types, dtype=bool)
+            action_mask[0] = True
+            for unit_ab in getattr(avail_abilities_resp, "abilities", []):
+                for ab in getattr(unit_ab, "abilities", []):
+                    raw_aid = int(getattr(ab, "ability_id", 0))
+                    if raw_aid <= 0:
+                        continue
+                    mapped_keys = {self._map_ability_to_action_id(raw_aid)}
+                    if catalog is not None:
+                        meta = catalog.by_id.get(raw_aid)
+                        if meta is not None and meta.remaps_to > 0:
+                            mapped_keys.add(self._map_ability_to_action_id(meta.remaps_to))
+                    for aid_m in mapped_keys:
+                        if 0 < aid_m < cfg.num_action_types and self.static_action_mask[aid_m]:
+                            action_mask[aid_m] = True
+            action_mask[act_type] = True  # Guarantee observed human action is always legal
+        else:
+            action_mask = self.static_action_mask.copy()
+            action_mask[act_type] = True  # Guarantee observed human action is legal
 
         out_step: dict[str, np.ndarray] = {
             "scalar": scalar.astype(np.float16),
@@ -576,7 +653,6 @@ class RawSC2Extractor:
             "privileged_state": privileged.astype(np.float16),
             "self_race": np.int8(int(self.self_race)),
             "opp_race": np.int8(int(self.opp_race)),
-            "action_type_mask": action_mask,
             "selected_units_mask": selected_units_mask,
             "target_unit_mask": target_unit_mask,
             "target_xy_coarse_mask": np.ones(cfg.num_spatial_tokens, dtype=bool),
@@ -590,6 +666,10 @@ class RawSC2Extractor:
             "act_has_target_unit": np.bool_(act_has_target_unit),
             "act_has_target_xy": np.bool_(act_has_target_xy),
         }
+        if pack_action_mask:
+            out_step["action_type_mask_bits"] = pack_action_mask_v7(action_mask)
+        else:
+            out_step["action_type_mask"] = action_mask
         if compact_spatial and use_v6_sp:
             sp_bits, sp_u8 = pack_spatial_v6(spatial)
             out_step["spatial_bits"] = sp_bits
@@ -839,21 +919,39 @@ def translate_action_to_sc2_command(
             cmd["target_kind"] = "unit"
             cmd["target_unit_tag"] = tgt_tag
     else:
-        # TARGET_POINT_OR_UNIT: prefer unit target if pointer picked an enemy/mineral/neutral unit.
-        # Pure diagnostic telemetry: detect neutral mineral/geyser hijack on Attack/Move/Patrol!
+        # TARGET_POINT_OR_UNIT:
+        # v7 pure end-to-end (<NO_UNIT / USE_POINT> token at index entity_max_count):
+        #   - If model explicitly chose <NO_UNIT> (tgt_idx == cfg.entity_max_count), honor point (wx, wy) directly!
+        #   - If model explicitly pointed at a real entity (0 <= tgt_idx < n_valid), send unit target (any alliance).
+        # Legacy v1-v6 (no <NO_UNIT> token): fallback to heuristic alliance in (3, 4).
         aname_low = meta.name.lower()
         is_atk_or_move = any(tok in aname_low for tok in ("attack", "move", "patrol"))
-        if tgt_tag > 0 and tgt_alliance == 3:
-            neutral_hijack = True
-            if is_atk_or_move:
-                neutral_attack_hijack = True
-        if tgt_tag > 0 and tgt_alliance in (3, 4) and not (forbid_neutral_attack_hijack and neutral_attack_hijack):
-            cmd["target_kind"] = "unit"
-            cmd["target_unit_tag"] = tgt_tag
+        use_null_tok = bool(getattr(cfg, "use_target_unit_null", False))
+        if use_null_tok:
+            is_explicit_unit = 0 <= tgt_idx < n_valid and tgt_tag > 0
+            if is_explicit_unit and tgt_alliance == 3:
+                neutral_hijack = True
+                if is_atk_or_move:
+                    neutral_attack_hijack = True
+            if is_explicit_unit and not (forbid_neutral_attack_hijack and neutral_attack_hijack):
+                cmd["target_kind"] = "unit"
+                cmd["target_unit_tag"] = tgt_tag
+            else:
+                cmd["target_kind"] = "point"
+                cmd["target_x"] = wx
+                cmd["target_y"] = wy
         else:
-            cmd["target_kind"] = "point"
-            cmd["target_x"] = wx
-            cmd["target_y"] = wy
+            if tgt_tag > 0 and tgt_alliance == 3:
+                neutral_hijack = True
+                if is_atk_or_move:
+                    neutral_attack_hijack = True
+            if tgt_tag > 0 and tgt_alliance in (3, 4) and not (forbid_neutral_attack_hijack and neutral_attack_hijack):
+                cmd["target_kind"] = "unit"
+                cmd["target_unit_tag"] = tgt_tag
+            else:
+                cmd["target_kind"] = "point"
+                cmd["target_x"] = wx
+                cmd["target_y"] = wy
 
     return cmd, {
         "issued": True,

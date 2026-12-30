@@ -96,6 +96,10 @@ def _load_model_from_ckpt(
         "num_action_types": cfg.num_action_types,
         "use_v6_vocab": cfg.use_v6_vocab,
         "use_v6_spatial": cfg.use_v6_spatial,
+        "use_v7_vocab": cfg.use_v7_vocab,
+        "use_target_unit_null": cfg.use_target_unit_null,
+        "use_sel_state_v7": cfg.use_sel_state_v7,
+        "use_fine_conv_v7": cfg.use_fine_conv_v7,
         "use_hybrid_2d_rope": cfg.use_hybrid_2d_rope,
         "monotonic_selected_units": cfg.monotonic_selected_units,
     }

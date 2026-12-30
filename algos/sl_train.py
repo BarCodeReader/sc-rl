@@ -36,7 +36,7 @@ if str(ROOT) not in sys.path:
 
 from common.models import SCMoEFormer, SCMoEFormerConfig
 from common.telemetry import TrainingTelemetry, compute_moe_health
-from data.shard_dataset import InRAMShardDataset, collate_sequence_batch
+from data.shard_dataset import InRAMShardDataset, StreamingShardDataset, collate_sequence_batch
 
 RACE_NAMES = {0: "zerg", 1: "terran", 2: "protoss"}
 
@@ -331,7 +331,7 @@ def _cosine_lr(
 def main() -> None:
     parser = argparse.ArgumentParser(description="8xH100 DDP SL Trainer for SC-MoE-Former.")
     parser.add_argument("--config", type=Path, default=Path("configs/base.yaml"))
-    parser.add_argument("--arch", choices=["yaml", "base", "v6", "tiny"], default="yaml")
+    parser.add_argument("--arch", choices=["yaml", "base", "v6", "v7", "tiny"], default="yaml")
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--run-id", type=str, default="sl_run")
     parser.add_argument("--mode", type=str, default="all-race", help="Training mode tag (e.g. all-race / single-race-zerg)")
@@ -359,6 +359,8 @@ def main() -> None:
     parser.add_argument("--causal-align", action="store_true", help="Shift legacy replay shards 1-frame (obs[t]->act[t+1]) to eliminate post-action Sim2Real leakage")
     parser.add_argument("--zero-is-selected", action="store_true", help="Zero out replay-only entities[...,12] (u.is_selected) so SL matches live Raw API 100%")
     parser.add_argument("--last-action-dropout", type=float, default=0.0, help="Randomly drop scalar[:,11] (last_action_type) during train to prevent causal confusion")
+    parser.add_argument("--streaming-shards", action="store_true", help="Stream shards with low RAM (~2-4GB/worker) instead of preloading full corpus in RAM")
+    parser.add_argument("--winner-weight", type=float, default=1.0, help="Optional soft loss multiplier on winning-player frames when is_winner is present (e.g. 2.0)")
     parser.add_argument("--compile", action="store_true", help="Enable torch.compile on H100")
     parser.add_argument("--resume", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=42)
@@ -377,6 +379,8 @@ def main() -> None:
 
     if args.arch == "tiny":
         cfg = SCMoEFormerConfig.tiny()
+    elif args.arch == "v7":
+        cfg = SCMoEFormerConfig.v7_base()
     elif args.arch == "v6":
         cfg = SCMoEFormerConfig.v6_base()
     elif args.arch == "base":
@@ -388,7 +392,55 @@ def main() -> None:
 
     use_val = args.val_ratio > 0.0
     val_loader: DataLoader | None = None
-    if use_val and is_rank0:
+    use_streaming = bool(args.streaming_shards)
+    if not use_streaming:
+        idx_probe = args.data_dir / "index.json"
+        if idx_probe.exists():
+            try:
+                sz_mb = float(json.loads(idx_probe.read_text(encoding="utf-8")).get("total_size_mb", 0.0) or 0.0)
+                if sz_mb > 420_000.0:
+                    use_streaming = True
+                    if is_rank0:
+                        print(f"[sl_train] Auto-enabled --streaming-shards for large corpus ({sz_mb/1024:.1f} GB)", flush=True)
+            except Exception:
+                pass
+
+    if use_streaming:
+        dataset = StreamingShardDataset(
+            shard_dir=args.data_dir,
+            unroll_length=args.unroll_length,
+            rank=rank,
+            world_size=world_size,
+            split="train" if use_val else "all",
+            val_ratio=args.val_ratio,
+            causal_align=args.causal_align,
+            zero_is_selected=args.zero_is_selected,
+            last_action_dropout=args.last_action_dropout,
+            seed=args.seed,
+        )
+        if use_val and is_rank0:
+            val_dataset = StreamingShardDataset(
+                shard_dir=args.data_dir,
+                unroll_length=args.unroll_length,
+                rank=0,
+                world_size=world_size,
+                split="val",
+                val_ratio=args.val_ratio,
+                causal_align=args.causal_align,
+                zero_is_selected=args.zero_is_selected,
+                last_action_dropout=0.0,
+                seed=args.seed,
+            )
+            val_loader = DataLoader(
+                val_dataset,
+                batch_size=args.batch_size,
+                shuffle=False,
+                num_workers=0,
+                pin_memory=(device.type == "cuda"),
+                drop_last=False,
+                collate_fn=_collate_cpu,
+            )
+    elif use_val and is_rank0:
         # Single-pass load produces BOTH train (90%) and val (10%) on Rank 0 simultaneously
         # so Rank 0 finishes at the exact same time as Ranks 1..7 (zero NCCL wait!).
         dataset, val_dataset = InRAMShardDataset.load_train_and_val(
@@ -426,7 +478,7 @@ def main() -> None:
         )
     loader_kwargs: dict[str, Any] = {
         "batch_size": args.batch_size,
-        "shuffle": True,
+        "shuffle": (not use_streaming),
         "num_workers": args.num_workers,
         "pin_memory": (device.type == "cuda"),
         "drop_last": (world_size > 1 and len(dataset) >= args.batch_size),
@@ -537,8 +589,14 @@ def main() -> None:
                 "last_action_dropout": float(args.last_action_dropout),
                 "use_v6_vocab": cfg.use_v6_vocab,
                 "use_v6_spatial": cfg.use_v6_spatial,
+                "use_v7_vocab": cfg.use_v7_vocab,
+                "use_target_unit_null": cfg.use_target_unit_null,
+                "use_sel_state_v7": cfg.use_sel_state_v7,
+                "use_fine_conv_v7": cfg.use_fine_conv_v7,
                 "use_hybrid_2d_rope": cfg.use_hybrid_2d_rope,
                 "monotonic_selected_units": cfg.monotonic_selected_units,
+                "streaming_shards": use_streaming,
+                "winner_weight": float(args.winner_weight),
                 "checkpoints_dir": str(args.checkpoints_dir),
             },
             model_params=counts,
@@ -593,7 +651,15 @@ def main() -> None:
                 optimizer.zero_grad(set_to_none=True)
                 with torch.amp.autocast(device_type=device.type if device.type in ("cuda", "cpu") else "cpu", dtype=torch.bfloat16, enabled=use_bf16):
                     out = ddp_model(seq, given_actions=act)
-                    bc_loss = -out["total_log_prob"].mean()
+                    if args.winner_weight != 1.0 and chunk.is_winner is not None:
+                        w_t = torch.where(
+                            chunk.is_winner.to(device).reshape(-1) > 0.5,
+                            torch.full_like(out["total_log_prob"].reshape(-1), float(args.winner_weight)),
+                            torch.ones_like(out["total_log_prob"].reshape(-1)),
+                        )
+                        bc_loss = -(out["total_log_prob"].reshape(-1) * w_t).sum() / w_t.sum().clamp(min=1.0)
+                    else:
+                        bc_loss = -out["total_log_prob"].mean()
                     loss = bc_loss + out["moe_aux_loss"]
 
                 if not torch.isfinite(loss):

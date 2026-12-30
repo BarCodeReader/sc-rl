@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from .config import SCMoEFormerConfig
 
@@ -165,6 +166,17 @@ class MultimodalTokenizer(nn.Module):
         c = spatial.shape[1]
         raw_patches_5d = spatial.view(n_batch, c, g, p, g, p).permute(0, 2, 4, 1, 3, 5).reshape(n_batch, g * g, c, p, p)
         patches = raw_patches_5d.reshape(n_batch, g * g, c * p * p)
+        if self.cfg.use_fine_skip and self.cfg.use_fine_conv_v7:
+            # v7 Border-Aware 10x10 neighborhood (p+2 x p+2) around each p x p coarse patch for 3x3 Fine Conv
+            sp_pad = F.pad(spatial, (1, 1, 1, 1), mode="constant", value=0.0)
+            fine_raw_patches = (
+                sp_pad.unfold(2, p + 2, p)
+                .unfold(3, p + 2, p)
+                .permute(0, 2, 3, 1, 4, 5)
+                .reshape(n_batch, g * g, c, p + 2, p + 2)
+            )
+        else:
+            fine_raw_patches = raw_patches_5d if self.cfg.use_fine_skip else None
         sp_tok = self.spatial_patch_proj(patches)
         sp_pos = self.pos_2d(self.patch_xy.to(sp_tok.dtype)).unsqueeze(0)
 
@@ -216,7 +228,7 @@ class MultimodalTokenizer(nn.Module):
             matchup_emb=matchup_emb,
             token_xy=token_xy,
             token_has_xy=token_has_xy,
-            raw_spatial_patches=raw_patches_5d if self.cfg.use_fine_skip else None,
+            raw_spatial_patches=fine_raw_patches,
         )
 
     def forward(

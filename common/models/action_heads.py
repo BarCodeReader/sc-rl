@@ -154,18 +154,41 @@ class AutoregressiveActionDecoder(nn.Module):
         self.sel_key_proj = nn.Linear(d, d, bias=False)
         self.sel_eof_key = nn.Parameter(torch.randn(1, 1, d) * 0.02)
         self.sel_step_update = nn.GRUCell(d, d)  # Lightweight state accumulator over K_max<=16 pointer steps
+        self.use_sel_state_v7 = bool(cfg.use_sel_state_v7)
+        if self.use_sel_state_v7:
+            self.sel_hidden_proj = nn.Linear(d, d, bias=False)
+        else:
+            self.sel_hidden_proj = None
 
         self.tgt_query_proj = nn.Linear(d, d, bias=False)
         self.tgt_key_proj = nn.Linear(d, d, bias=False)
+        self.use_target_unit_null = bool(cfg.use_target_unit_null)
+        if self.use_target_unit_null:
+            # Explicit learnable <NO_UNIT / USE_POINT> key at index N_e (eliminates TARGET_POINT_OR_UNIT hijack!)
+            self.tgt_null_key = nn.Parameter(torch.randn(1, 1, d) * 0.02)
+        else:
+            self.tgt_null_key = None
 
-        # Two-level spatial head: Coarse (g x g) + Fine (p x p) with optional v6 Local High-Freq Skip Connection
+        # Two-level spatial head: Coarse (g x g) + Fine (p x p) with optional v6 Skip / v7 10x10 Local Conv
         self.xy_coarse_query = nn.Linear(d, d, bias=False)
         self.xy_coarse_key = nn.Linear(d, d, bias=False)
         self.use_fine_skip = bool(cfg.use_fine_skip)
+        self.use_fine_conv_v7 = bool(cfg.use_fine_conv_v7)
         if self.use_fine_skip:
             fine_h = 128
             self.xy_fine_ctx_proj = nn.Linear(d * 2, fine_h)
-            self.xy_fine_pix_proj = nn.Linear(cfg.spatial_channels, fine_h)
+            if self.use_fine_conv_v7:
+                # 10x10 padded patch -> 3x3 valid conv (8x8) -> 3x3 depthwise + 1x1 pointwise (5x5 pixel = ~6x6 tile RF!)
+                self.xy_fine_conv = nn.Sequential(
+                    nn.Conv2d(cfg.spatial_channels, fine_h, kernel_size=3, padding=0, bias=False),
+                    nn.SiLU(),
+                    nn.Conv2d(fine_h, fine_h, kernel_size=3, padding=1, groups=fine_h, bias=False),
+                    nn.Conv2d(fine_h, fine_h, kernel_size=1, bias=True),
+                )
+                self.xy_fine_pix_proj = None
+            else:
+                self.xy_fine_conv = None
+                self.xy_fine_pix_proj = nn.Linear(cfg.spatial_channels, fine_h)
             self.xy_fine_cell_pos = nn.Parameter(torch.randn(1, cfg.num_fine_cells, fine_h) * 0.02)
             self.xy_fine_scorer = nn.Sequential(
                 RMSNorm(fine_h),
@@ -176,6 +199,7 @@ class AutoregressiveActionDecoder(nn.Module):
             )
             self.xy_fine_head = None
         else:
+            self.xy_fine_conv = None
             self.xy_fine_head = nn.Sequential(
                 nn.Linear(d * 2, d),
                 nn.SiLU(),
@@ -281,6 +305,7 @@ class AutoregressiveActionDecoder(nn.Module):
         lp_sel = torch.zeros(n_batch, dtype=torch.float32, device=device)
         ent_sel = torch.zeros(n_batch, dtype=torch.float32, device=device)
         sel_summary = torch.zeros_like(ar_state)
+        n_picked = torch.zeros((n_batch, 1), dtype=torch.float32, device=device)
 
         for k in range(self.cfg.selected_units_max_k):
             q_k = self.sel_query_proj(sel_hidden.to(ar_state.dtype)).float()  # (N, D)
@@ -315,12 +340,13 @@ class AutoregressiveActionDecoder(nn.Module):
             picked_emb = entity_emb[torch.arange(n_batch, device=device), picked_clamped]
             picked_emb = torch.where(is_eof.unsqueeze(-1), eof_emb.to(picked_emb.dtype), picked_emb)
 
-            sel_summary = sel_summary + picked_emb * (active & ~is_eof).unsqueeze(-1).to(picked_emb.dtype)
+            valid_pick = active & ~is_eof
+            sel_summary = sel_summary + picked_emb * valid_pick.unsqueeze(-1).to(picked_emb.dtype)
+            n_picked = n_picked + valid_pick.float().unsqueeze(-1)
             sel_hidden = self.sel_step_update(picked_emb.float(), sel_hidden)
 
             # Prevent selecting the same unit twice; in v6 monotonic mode also enforce strictly ascending order
             # (idx > picked) to eliminate K! permutation entropy over unordered unit sets!
-            valid_pick = active & ~is_eof
             if valid_pick.any():
                 if self.cfg.monotonic_selected_units:
                     ent_arange = torch.arange(n_ent, device=device).unsqueeze(0)
@@ -337,29 +363,69 @@ class AutoregressiveActionDecoder(nn.Module):
                 break
 
         a_selected = torch.stack(selected_list, dim=1)  # (N, K_max)
-        ar_state = ar_state + sel_summary / float(max(1, self.cfg.selected_units_max_k))
+        if self.use_sel_state_v7 and self.sel_hidden_proj is not None:
+            # v7: exact mean over actual picked count (fixes 16x single-worker dilution!) + fuse GRU final state
+            sel_mean = sel_summary / n_picked.clamp(min=1.0).to(sel_summary.dtype)
+            ar_state = ar_state + sel_mean + self.sel_hidden_proj(sel_hidden.to(ar_state.dtype))
+        else:
+            ar_state = ar_state + sel_summary / float(max(1, self.cfg.selected_units_max_k))
 
-        # 5. Target Unit (Pointer Attention over Entity Embeddings)
+        # 5. Target Unit (Pointer Attention over Entity Embeddings + optional v7 <NO_UNIT / USE_POINT> token at N_e)
         h_tgt = self._decode_state(ar_state, policy_ctx)
         q_tgt = self.tgt_query_proj(h_tgt).float()
-        k_tgt = self.tgt_key_proj(entity_emb).float()
-        logits_tgt = torch.einsum("nd,nmd->nm", q_tgt, k_tgt) * self.scale
-        tgt_mask = _ensure_given_legal(
-            masks.target_unit, given_actions.target_unit if given_actions is not None else None
-        )
-        dist_tgt = _masked_categorical(logits_tgt, tgt_mask, temperature=temp_arg)
-        if given_actions is not None:
-            a_tgt = given_actions.target_unit
-        elif deterministic:
-            a_tgt = dist_tgt.probs.argmax(dim=-1)
+        if self.use_target_unit_null and self.tgt_null_key is not None:
+            k_tgt = torch.cat(
+                [self.tgt_key_proj(entity_emb), self.tgt_null_key.expand(n_batch, -1, -1)],
+                dim=1,
+            ).float()  # (N, N_e + 1, D)
+            tgt_given: torch.Tensor | None = None
+            if given_actions is not None:
+                if masks.use_target_unit is not None:
+                    # On non-unit commands (e.g. AttackMove / Build), explicitly supervise <NO_UNIT> (index n_ent)!
+                    tgt_given = torch.where(
+                        masks.use_target_unit.bool(),
+                        given_actions.target_unit,
+                        torch.full_like(given_actions.target_unit, n_ent),
+                    )
+                else:
+                    tgt_given = given_actions.target_unit
+            null_col = torch.ones((n_batch, 1), dtype=torch.bool, device=device)
+            base_tgt_mask = (
+                torch.cat([masks.target_unit.bool(), null_col], dim=1)
+                if masks.target_unit is not None
+                else None
+            )
+            tgt_mask = _ensure_given_legal(base_tgt_mask, tgt_given)
+            dist_tgt = _masked_categorical(
+                torch.einsum("nd,nmd->nm", q_tgt, k_tgt) * self.scale, tgt_mask, temperature=temp_arg
+            )
+            if tgt_given is not None:
+                a_tgt = tgt_given
+            elif deterministic:
+                a_tgt = dist_tgt.probs.argmax(dim=-1)
+            else:
+                a_tgt = dist_tgt.sample()
+            # Supervise target_unit (entity vs <NO_UNIT>) across ALL non-NO-OP commands!
+            use_tgt_m = is_cmd
         else:
-            a_tgt = dist_tgt.sample()
-        use_tgt_m = is_cmd & masks.use_target_unit.bool() if masks.use_target_unit is not None else is_cmd
+            k_tgt = self.tgt_key_proj(entity_emb).float()
+            logits_tgt = torch.einsum("nd,nmd->nm", q_tgt, k_tgt) * self.scale
+            tgt_mask = _ensure_given_legal(
+                masks.target_unit, given_actions.target_unit if given_actions is not None else None
+            )
+            dist_tgt = _masked_categorical(logits_tgt, tgt_mask, temperature=temp_arg)
+            if given_actions is not None:
+                a_tgt = given_actions.target_unit
+            elif deterministic:
+                a_tgt = dist_tgt.probs.argmax(dim=-1)
+            else:
+                a_tgt = dist_tgt.sample()
+            use_tgt_m = is_cmd & masks.use_target_unit.bool() if masks.use_target_unit is not None else is_cmd
         use_tgt_f = use_tgt_m.float()
         lp_tgt = dist_tgt.log_prob(a_tgt) * use_tgt_f
         ent_tgt = dist_tgt.entropy() * use_tgt_f
 
-        # 6. Target XY (Two-Level Coarse 16x16 + Fine 4x4 pure-linear head)
+        # 6. Target XY (Two-Level Coarse 16x16 + Fine 8x8 with v6 Skip or v7 10x10 Local Conv)
         h_xy = self._decode_state(ar_state, policy_ctx)
         q_xy = self.xy_coarse_query(h_xy).float()
         k_xy = self.xy_coarse_key(spatial_emb).float()
@@ -378,11 +444,17 @@ class AutoregressiveActionDecoder(nn.Module):
         chosen_patch = spatial_emb[torch.arange(n_batch, device=device), a_coarse]  # (N, D)
         if self.use_fine_skip and raw_spatial_patches is not None:
             # Local High-Freq Skip Connection: fuse each exact pixel (buildable/footprint/power/geyser/height)
-            # inside the chosen p x p patch with the Transformer's global tactical intent!
-            raw_patch = raw_spatial_patches[torch.arange(n_batch, device=device), a_coarse]  # (N, C, p, p)
-            pix_feat = raw_patch.flatten(2).transpose(1, 2)  # (N, p*p, C)
+            # inside the chosen patch with the Transformer's global tactical intent!
+            raw_patch = raw_spatial_patches[torch.arange(n_batch, device=device), a_coarse]  # (N, C, p+2, p+2) or (N, C, p, p)
             g_ctx = self.xy_fine_ctx_proj(torch.cat([h_xy, chosen_patch], dim=-1)).unsqueeze(1)  # (N, 1, F)
-            l_ctx = self.xy_fine_pix_proj(pix_feat.to(g_ctx.dtype)) + self.xy_fine_cell_pos.to(g_ctx.dtype)
+            if self.use_fine_conv_v7 and self.xy_fine_conv is not None:
+                # 10x10 border-aware local conv -> (N, F, p, p) -> (N, p*p, F)
+                conv_out = self.xy_fine_conv(raw_patch.to(g_ctx.dtype))
+                l_ctx = conv_out.flatten(2).transpose(1, 2) + self.xy_fine_cell_pos.to(g_ctx.dtype)
+            else:
+                assert self.xy_fine_pix_proj is not None
+                pix_feat = raw_patch.flatten(2).transpose(1, 2)  # (N, p*p, C)
+                l_ctx = self.xy_fine_pix_proj(pix_feat.to(g_ctx.dtype)) + self.xy_fine_cell_pos.to(g_ctx.dtype)
             logits_fine = self.xy_fine_scorer(g_ctx + l_ctx).squeeze(-1)  # (N, p*p)
         else:
             logits_fine = self.xy_fine_head(torch.cat([h_xy, chosen_patch], dim=-1))  # (N, p*p)

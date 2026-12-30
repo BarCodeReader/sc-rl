@@ -157,6 +157,8 @@ def _inspect_replay_header(replay_path: Path) -> dict[str, Any]:
                 ]
                 mmrs = [int(p.get("MMR") or 0) for p in players_sorted if int(p.get("MMR") or 0) > 0]
                 meta["mmr"] = min(mmrs) if mmrs else None
+                winners = [int(p.get("PlayerID", 0)) for p in players_sorted if str(p.get("Result", "")).lower() == "win"]
+                meta["winner_player_id"] = winners[0] if len(winners) == 1 else None
             return meta
     except Exception:
         pass
@@ -185,6 +187,7 @@ def build_manifest_from_dir(
     min_duration_sec: int = 180,
     max_replays: int | None = None,
     shuffle_seed: int | None = None,
+    allow_unknown_mmr: bool = False,
 ) -> dict[str, Any]:
     replays = sorted(replay_dir.rglob("*.SC2Replay"))
     if shuffle_seed is not None and len(replays) > 1:
@@ -201,15 +204,21 @@ def build_manifest_from_dir(
 
     kept: list[dict[str, Any]] = []
     skipped_mmr = 0
+    skipped_unknown_mmr = 0
     skipped_short = 0
     version_counts: dict[str, int] = collections.Counter()
 
     for info in infos:
         if max_replays is not None and len(kept) >= max_replays:
             break
-        if info["mmr"] is not None and info["mmr"] < min_mmr:
-            skipped_mmr += 1
-            continue
+        if min_mmr > 0:
+            if info["mmr"] is None:
+                if not allow_unknown_mmr:
+                    skipped_unknown_mmr += 1
+                    continue
+            elif info["mmr"] < min_mmr:
+                skipped_mmr += 1
+                continue
         if info["duration_sec"] is not None and info["duration_sec"] < min_duration_sec:
             skipped_short += 1
             continue
@@ -230,6 +239,7 @@ def build_manifest_from_dir(
         "total_scanned": len(replays),
         "kept": len(kept),
         "skipped_mmr": skipped_mmr,
+        "skipped_unknown_mmr": skipped_unknown_mmr,
         "skipped_short": skipped_short,
         "top_versions": dict(version_counts.most_common(10)),
         "manifest_path": str(manifest_path),
@@ -285,6 +295,7 @@ def main() -> None:
     parser.add_argument("--zip-password", type=str, default="", help="Optional zip password (e.g. iagreetotheeula)")
     parser.add_argument("--local-dir", type=Path, default=None, help="Existing directory of .SC2Replay files")
     parser.add_argument("--min-mmr", type=int, default=4200)
+    parser.add_argument("--allow-unknown-mmr", action="store_true", help="Keep replays with missing MMR metadata (default: reject when min-mmr > 0)")
     parser.add_argument("--min-duration-sec", type=int, default=180)
     parser.add_argument("--max-replays", type=int, default=None, help="Cap kept replays (0 or omit = all)")
     parser.add_argument("--shuffle-seed", type=int, default=42, help="Shuffle replay scan order before --max-replays cap")
@@ -353,6 +364,7 @@ def main() -> None:
         min_duration_sec=args.min_duration_sec,
         max_replays=max_replays,
         shuffle_seed=args.shuffle_seed if max_replays is not None else None,
+        allow_unknown_mmr=bool(args.allow_unknown_mmr),
     )
     if stats["kept"] == 0:
         print(

@@ -822,6 +822,62 @@ def map_ability_to_action_id_v6(ability_id: int, self_race: Race) -> int:
     return ov_start + (aid % ov_span)
 
 
+# v7 Cross-Version Ability Unification (SC2 3.16.1 <-> 4.8-4.10 equivalent ability IDs)
+# Maps version-specific duplicate ability IDs onto one canonical ID so 3.16.1 replays transfer 100% to 4.10 live!
+ABILITY_CROSS_VERSION_ALIASES: dict[int, int] = {
+    # Protoss: ChronoBoost (3.16.1=261 <-> 4.0+ EnergyCost=3755), MassRecall (MothershipCore=136 <-> Nexus=3751)
+    3755: 261,
+    136: 3751,
+    # Terran: Raven AutoTurret (3.16.1=349 <-> 4.0+=1764)
+    349: 1764,
+    # Shared generic remaps across SC2 builds (Attack/Move/Stop/Patrol/Hold/Harvest/Cancel)
+    3674: 23,    # Attack_Attack -> Attack
+    3794: 16,    # Move_Move -> Move
+    3675: 16,    # Move_Move (alt) -> Move
+    3665: 4,     # Stop_Stop -> Stop
+    3667: 18,    # HoldPosition_Hold -> HoldPosition
+    3669: 17,    # Patrol_Patrol -> Patrol
+    3670: 295,   # Harvest_Gather -> Harvest_Gather_SCV/generic
+    3671: 298,   # Harvest_Return -> Harvest_Return
+    3690: 3659,  # Cancel_Last -> Cancel
+}
+
+_LOW_PRIORITY_ABILITIES: frozenset[int] = frozenset({
+    0, 1, 4, 3665,  # NO-OP, Smart, Stop
+})
+_MED_PRIORITY_ABILITIES: frozenset[int] = frozenset({
+    16, 17, 18, 295, 298, 299, 1183, 3667, 3669, 3670, 3671, 3675, 3794,  # Move/Patrol/Hold/Harvest
+    3673, 3680, 3682, 3684, 3686, 3690, 3659,  # Rally / Cancel
+})
+_ATTACK_PRIORITY_ABILITIES: frozenset[int] = frozenset({
+    23, 3674, 24,  # Attack / Attack_Attack / Scan_Move
+})
+
+
+def map_ability_to_action_id_v7(ability_id: int, self_race: Race) -> int:
+    """v7 cross-version unified collision-free mapping (3.16.1 <-> 4.10) into [0..639]."""
+    aid = ABILITY_CROSS_VERSION_ALIASES.get(int(ability_id), int(ability_id))
+    return map_ability_to_action_id_v6(aid, self_race)
+
+
+def get_ability_priority(ability_id: int) -> int:
+    """Prioritizes macro/micro commands over high-frequency Smart/Move spam inside an 8-loop replay window.
+
+    4 = Build / Train / Morph / Research / Upgrade / Spell / Queen-Inject / Chrono / MULE
+    3 = Attack / Attack-Move
+    2 = Move / Patrol / HoldPosition / Harvest / Rally
+    1 = Smart / Stop
+    """
+    aid = ABILITY_CROSS_VERSION_ALIASES.get(int(ability_id), int(ability_id))
+    if aid in _LOW_PRIORITY_ABILITIES:
+        return 1
+    if aid in _MED_PRIORITY_ABILITIES:
+        return 2
+    if aid in _ATTACK_PRIORITY_ABILITIES:
+        return 3
+    return 4
+
+
 # ---------------------------------------------------------------------------
 # 4. Key 16 Tech Upgrades -> scalar[112:128] binary flags
 # ---------------------------------------------------------------------------

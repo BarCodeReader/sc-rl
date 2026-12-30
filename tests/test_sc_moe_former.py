@@ -638,6 +638,187 @@ class TestSCMoEFormer(unittest.TestCase):
         self.assertGreater(elo_d2_win, elo_d2_tie)
         self.assertGreater(elo_d2_win, 1000.0)
 
+    def test_v7_nonsquare_minimap_crop_and_auto_polarity_pathable(self) -> None:
+        """Verifies exact non-square (W<H and W>H) minimap letterbox cropping & 3.16.1/4.10 pathing polarity normalization."""
+        from envs.raw_extractor import RawSC2Extractor, _unpack_sc2_image
+
+        class _Sz:
+            def __init__(self, x: int, y: int) -> None:
+                self.x, self.y = x, y
+
+        class _Img:
+            def __init__(self, arr_u8: np.ndarray, bpp: int = 8) -> None:
+                self.bits_per_pixel = bpp
+                self.size = _Sz(arr_u8.shape[1], arr_u8.shape[0])
+                self.data = arr_u8.tobytes() if bpp == 8 else np.packbits(arr_u8.reshape(-1), bitorder="big").tobytes()
+
+        # Case 1: W < H (Acolyte LE 168x200), world point (140, 160) -> norm*128 = (106.7, 102.4)
+        # In SC2 top-left minimap_renders (128x128): scale = 128/200 = 0.64 -> x_tl=89.6, y_tl=(200-160)*0.64=25.6
+        raw_wh = np.zeros((128, 128), dtype=np.uint8)
+        raw_wh[24:28, 88:92] = 255
+        out_wh = _unpack_sc2_image(_Img(raw_wh, 8), target_size=128, flip_y=True, map_w=168.0, map_h=200.0)
+        assert out_wh is not None
+        ys, xs = np.where(out_wh > 128)
+        self.assertAlmostEqual(float(xs.mean()), 140.0 / 168.0 * 128.0, delta=2.0)
+        self.assertAlmostEqual(float(ys.mean()), 160.0 / 200.0 * 128.0, delta=2.0)
+
+        # Case 2: W > H (Acropolis 176x168), world point (132, 126) -> norm*128 = (96.0, 96.0)
+        # In SC2 top-left minimap_renders (128x128): scale = 128/176 = 0.7273 -> x_tl=96.0, y_tl=(168-126)*0.7273=30.5
+        raw_hw = np.zeros((128, 128), dtype=np.uint8)
+        raw_hw[29:33, 94:98] = 255
+        out_hw = _unpack_sc2_image(_Img(raw_hw, 8), target_size=128, flip_y=True, map_w=176.0, map_h=168.0)
+        assert out_hw is not None
+        ys2, xs2 = np.where(out_hw > 128)
+        self.assertAlmostEqual(float(xs2.mean()), 132.0 / 176.0 * 128.0, delta=2.0)
+        self.assertAlmostEqual(float(ys2.mean()), 126.0 / 168.0 * 128.0, delta=2.0)
+
+        # Case 3: Auto-detect 3.16.1 inverted pathing_grid (0=pathable, 1=blocked) vs 4.10 normal (1=pathable)
+        bld = np.zeros((32, 32), dtype=np.uint8)
+        bld[8:24, 8:24] = 255
+        path_316 = np.where(bld > 0, 0, 255).astype(np.uint8)  # 3.16.1 inverted!
+        path_410 = np.where(bld > 0, 255, 0).astype(np.uint8)  # 4.10 normal!
+
+        class _SR:
+            def __init__(self, pg: np.ndarray) -> None:
+                self.placement_grid = _Img(bld, 8)
+                self.pathing_grid = _Img(pg, 8)
+
+            def HasField(self, name: str) -> bool:
+                return name in ("placement_grid", "pathing_grid")
+
+        class _GI:
+            def __init__(self, pg: np.ndarray) -> None:
+                self.start_raw = _SR(pg)
+
+            def HasField(self, name: str) -> bool:
+                return name == "start_raw"
+
+        cfg_v7 = SCMoEFormerConfig.v7_base()
+        cfg_v7.spatial_size = 32
+        cfg_v7.vit_patch_size = 4
+        ext_316 = RawSC2Extractor(cfg_v7, Race.ZERG, Race.TERRAN, 168.0, 200.0, game_info=_GI(path_316))
+        ext_410 = RawSC2Extractor(cfg_v7, Race.ZERG, Race.TERRAN, 168.0, 200.0, game_info=_GI(path_410))
+        assert ext_316._static_pathable is not None and ext_410._static_pathable is not None
+        self.assertGreater(float(ext_316._static_pathable[ext_316._static_buildable > 0.5].mean()), 0.99)
+        self.assertTrue(np.allclose(ext_316._static_pathable, ext_410._static_pathable))
+
+    def test_v7_full_stack_nounit_selstate_fineconv_vocab_and_streaming(self) -> None:
+        """End-to-end test of v7: configs/v7.yaml, <NO_UNIT> zero-hijack, 10x10 Fine Conv, KV parity, dynmask & streaming."""
+        import json
+        import tempfile
+        from pathlib import Path
+        from common.models.action_heads import ActionMasks
+        from common.models.sc_moe_former import StepInput
+        from data.shard_dataset import StreamingShardDataset, collate_sequence_batch, make_synthetic_episode, write_shard
+        from envs.raw_extractor import TARGET_POINT_OR_UNIT, pack_action_mask_v7, unpack_action_mask_v7
+        from envs.sc2_vocab import get_ability_priority, map_ability_to_action_id_v7
+
+        cfg_yaml = SCMoEFormerConfig.from_yaml("configs/v7.yaml")
+        self.assertTrue(cfg_yaml.use_v7_vocab)
+        self.assertTrue(cfg_yaml.use_target_unit_null)
+        self.assertTrue(cfg_yaml.use_sel_state_v7)
+        self.assertTrue(cfg_yaml.use_fine_conv_v7)
+
+        # Cross-version unification: ChronoBoost 3.16.1 (261) == 4.10 (3755), AutoTurret 349 == 1764, Attack 23 == 3674
+        self.assertEqual(map_ability_to_action_id_v7(261, Race.PROTOSS), map_ability_to_action_id_v7(3755, Race.PROTOSS))
+        self.assertEqual(map_ability_to_action_id_v7(349, Race.TERRAN), map_ability_to_action_id_v7(1764, Race.TERRAN))
+        self.assertEqual(map_ability_to_action_id_v7(23, Race.TERRAN), map_ability_to_action_id_v7(3674, Race.TERRAN))
+        # Priority ordering: Build > Attack > Move > Smart
+        self.assertGreater(get_ability_priority(883), get_ability_priority(23))
+        self.assertGreater(get_ability_priority(23), get_ability_priority(16))
+        self.assertGreater(get_ability_priority(16), get_ability_priority(1))
+
+        # Compact v7 bit-packed dynamic action mask roundtrip (80 bytes -> 640 bools)
+        m_orig = np.zeros(640, dtype=bool)
+        m_orig[[0, 1, 23, 448, 639]] = True
+        packed = pack_action_mask_v7(m_orig)
+        self.assertEqual(packed.shape, (80,))
+        self.assertTrue(np.array_equal(m_orig, unpack_action_mask_v7(packed, 640)))
+
+        # Build small v7 model & verify parallel forward + KV-Cache step parity + <NO_UNIT> token
+        cfg = SCMoEFormerConfig(
+            spatial_channels=16,
+            spatial_size=32,
+            vit_patch_size=8,
+            entity_max_count=32,
+            d_model=64,
+            n_heads=4,
+            spatial_entity_layers=2,
+            temporal_layers=2,
+            temporal_window=8,
+            action_decoder_layers=1,
+            num_action_types=640,
+            unit_vocab_size=320,
+            use_v6_vocab=True,
+            use_v6_spatial=True,
+            use_fine_skip=True,
+            use_hybrid_2d_rope=True,
+            rope_2d_heads=2,
+            monotonic_selected_units=True,
+            use_v7_vocab=True,
+            use_target_unit_null=True,
+            use_sel_state_v7=True,
+            use_fine_conv_v7=True,
+            moe_num_routed=4,
+            moe_top_k=2,
+        )
+        torch.manual_seed(11)
+        model = SCMoEFormer(cfg).eval()
+        ep = make_synthetic_episode(cfg, self_race=2, opp_race=0, num_steps=8, seed=11)
+        ep["action_type_mask_bits"] = np.stack([pack_action_mask_v7(row) for row in ep.pop("action_type_mask")], axis=0)
+        ep["is_winner"] = np.ones(8, dtype=np.int8)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            meta = write_shard([ep], tdir / "shard_00000.bin")
+            (tdir / "index.json").write_text(
+                json.dumps({"causal_aligned": True, "shards": [meta]}), encoding="utf-8"
+            )
+            ds = StreamingShardDataset(tdir, unroll_length=4, split="all", val_ratio=0.0, buffer_shards=1)
+            samples = list(ds)
+            self.assertGreaterEqual(len(samples), 2)
+            chunk = collate_sequence_batch(samples[:2])
+            self.assertIsNotNone(chunk.is_winner)
+            with torch.no_grad():
+                out = model(chunk.seq, given_actions=chunk.actions, compute_values=True)
+                self.assertEqual(out.policy.actions.target_unit.shape, (2 * 4,))
+                self.assertTrue(torch.isfinite(out.policy.total_log_prob).all())
+                # Online act() with <NO_UNIT> produces index in [0, entity_max_count]
+                step0 = StepInput(
+                    scalar=chunk.seq.scalar[:, 0],
+                    spatial=chunk.seq.spatial[:, 0],
+                    entities=chunk.seq.entities[:, 0],
+                    entity_xy=chunk.seq.entity_xy[:, 0],
+                    entity_mask=chunk.seq.entity_mask[:, 0],
+                    self_race=chunk.seq.self_race[:, 0],
+                    opp_race=chunk.seq.opp_race[:, 0],
+                    masks=ActionMasks(
+                        action_type=chunk.seq.masks.action_type[:, 0],
+                        selected_units=chunk.seq.masks.selected_units[:, 0],
+                        target_unit=chunk.seq.masks.target_unit[:, 0],
+                    ),
+                )
+                act_out = model.act(step0, deterministic=True)
+                self.assertTrue((act_out.policy.actions.target_unit <= cfg.entity_max_count).all())
+
+        # <NO_UNIT> (entity_max_count) cleanly issues POINT target on TARGET_POINT_OR_UNIT with ZERO neutral hijack!
+        cat = SC2AbilityCatalog()
+        cat.by_id[23] = SC2AbilityMeta(ability_id=23, target_type=TARGET_POINT_OR_UNIT, name="Attack", is_building=False)
+        ctx = LiveFrameContext(
+            map_w=200.0, map_h=200.0,
+            idx_to_tag=[101, 202], idx_is_own=[True, False],
+            idx_xy_world=[(10.0, 10.0), (50.0, 50.0)], idx_alliance=[1, 3],
+            action_id_to_candidates={5: [(23, {101})]},
+        )
+        cmd_pt, ex_pt = translate_action_to_sc2_command(
+            {"action_type": 5, "selected_units": [0], "target_unit": cfg.entity_max_count, "target_xy_coarse": 2, "target_xy_fine": 3},
+            ctx, cat, cfg,
+        )
+        assert cmd_pt is not None
+        self.assertEqual(cmd_pt["target_kind"], "point")
+        self.assertFalse(ex_pt["neutral_hijack"])
+        self.assertFalse(ex_pt["neutral_attack_hijack"])
+
 
 if __name__ == "__main__":
     unittest.main()

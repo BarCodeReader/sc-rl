@@ -1,0 +1,88 @@
+# 4xA100 / 8xH100 · SC-MoE-Former v7 (100% Pure End-to-End Sim2Real + Native Dynamic Mask + <NO_UNIT> + 10x10 Fine Conv)
+project: sc-rl
+races:
+  - zerg
+  - terran
+  - protoss
+seed: 42
+
+cluster:
+  num_gpus: 4
+  gpu_model: A100-80GB
+  cpu_cores: 124
+  ram_gb: 900
+  sl_ddp_gpus: 4
+  rl_inference_gpus: 1
+  rl_learner_gpus: 3
+  num_env_workers: 64
+  precision: bf16
+
+env:
+  sc2_version: "4.10.0"
+  backend: raw_alphastar
+  maps:
+    - Catalyst
+    - Acropolis
+    - CyberForest
+    - KairosJunction
+  step_mul: 8
+  worker_restart_episodes: 200
+
+model:
+  arch: sc_moe_former_v7_base
+  d_model: 384
+  n_heads: 6
+  norm: rmsnorm
+  ffn: swiglu
+  scalar_tokens: 4
+  register_tokens: 4
+  # Module A: Spatial Vision 2.0 (128x128 @ 16ch, aspect-ratio cropped + auto-polarity pathable + 10x10 Fine Conv)
+  spatial_channels: 16
+  spatial_size: 128
+  vit_patch_size: 8
+  use_v6_spatial: true
+  use_fine_skip: true
+  use_fine_conv_v7: true
+  # Module C: Collision-free 640-action & 320-unit vocab + v7 Cross-Version Unification (3.16.1 <-> 4.10)
+  num_action_types: 640
+  unit_vocab_size: 320
+  use_v6_vocab: true
+  use_v7_vocab: true
+  # Module D1+v7: Monotonic Pointer + exact sel_summary/n_picked + GRU sel_hidden + <NO_UNIT/USE_POINT> target token
+  entity_max_count: 256
+  selected_units_max_k: 16
+  monotonic_selected_units: true
+  use_sel_state_v7: true
+  use_target_unit_null: true
+  # Module E: Hybrid 4-Head 2D RoPE + 2-Head NoPE + Low-Freq Global/Border Coords
+  use_hybrid_2d_rope: true
+  rope_2d_heads: 4
+  abs_pos_dropout: 0.15
+  # Backbone depth
+  spatial_entity_layers: 6
+  temporal_layers: 4
+  temporal_window: 64
+  action_decoder_layers: 2
+  moe:
+    race_experts: 3
+    shared_experts: 1
+    routed_experts: 8
+    top_k: 2
+    router_lr_scale: 0.1
+    router_warmup_freeze_updates: 20000
+    balance_loss_coef: 0.01
+    z_loss_coef: 0.001
+  asymmetric_critic: true
+
+training:
+  unroll_length: 64
+  max_policy_lag: 3
+  kl_to_sl_coef: 0.05
+  upgo_coef: 1.0
+  eval_interval_steps: 1_000_000
+  save_sc2_replay: true
+
+logging:
+  results_dir: results
+  checkpoints_dir: checkpoints
+  videos_dir: videos

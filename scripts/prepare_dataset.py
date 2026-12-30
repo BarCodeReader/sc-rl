@@ -482,6 +482,7 @@ def _decode_batch_pysc2(
     cfg: SCMoEFormerConfig,
     step_mul: int,
     max_steps_per_ep: int,
+    query_abilities: bool = False,
 ) -> tuple[list[tuple[bytes, str, int]], dict[int, int], dict[str, int], list[str]]:
     """Decodes a batch of same-build replays with immediate per-episode LZ4 compression (~30x lower RAM)."""
     if sc2_root is not None:
@@ -489,6 +490,8 @@ def _decode_batch_pysc2(
     _ensure_absl_flags_parsed()
     from pysc2.lib import protocol, remote_controller
     from s2clientprotocol import sc2api_pb2 as sc_pb
+    from envs.raw_extractor import SC2AbilityCatalog
+    from envs.sc2_worker_pool import _query_available_abilities
 
     compressed_episodes: list[tuple[bytes, str, int]] = []
     race_counts = {0: 0, 1: 0, 2: 0}
@@ -522,6 +525,7 @@ def _decode_batch_pysc2(
     while idx < len(entries) and restarts <= max_restarts:
         try:
             with run_cfg.start(want_rgb=False) as controller:
+                catalog: SC2AbilityCatalog | None = None
                 while idx < len(entries):
                     entry = entries[idx]
                     idx += 1
@@ -548,6 +552,11 @@ def _decode_batch_pysc2(
                                 if map_data is not None and not entry.get("_use_s2ma_cache", False):
                                     req.map_data = map_data
                             controller.start_replay(req)
+                            if query_abilities and catalog is None:
+                                try:
+                                    catalog = SC2AbilityCatalog.from_response_data(controller.data_raw())
+                                except Exception:
+                                    catalog = SC2AbilityCatalog()
 
                             game_info = controller.game_info()
                             map_w = float(game_info.start_raw.map_size.x or 200)
@@ -570,7 +579,13 @@ def _decode_batch_pysc2(
                             )
                             step_dicts: list[dict[str, np.ndarray]] = []
                             obs_prev = controller.observe()
+                            is_winner = 0
                             while len(step_dicts) < max_steps_per_ep:
+                                avail_prev = None
+                                if query_abilities:
+                                    avail_prev, _ = _query_available_abilities(
+                                        controller, obs_prev, cfg.entity_max_count
+                                    )
                                 controller.step(step_mul)
                                 obs_curr = controller.observe()
                                 step_dicts.append(
@@ -578,14 +593,21 @@ def _decode_batch_pysc2(
                                         obs_prev,
                                         action_resp=obs_curr,
                                         compact_spatial=bool(cfg.use_v6_spatial),
+                                        avail_abilities_resp=avail_prev,
+                                        catalog=catalog,
+                                        pack_action_mask=bool(query_abilities),
                                     )
                                 )
                                 obs_prev = obs_curr
                                 if obs_curr.player_result:
+                                    for pr in obs_curr.player_result:
+                                        if int(pr.player_id) == player_id and int(pr.result) == 1:
+                                            is_winner = 1
                                     break
                             if len(step_dicts) >= 32:
                                 ep = _stack_step_dicts(step_dicts)
                                 n_ep_steps = int(ep["scalar"].shape[0])
+                                ep["is_winner"] = np.full(n_ep_steps, is_winner, dtype=np.int8)
                                 race_counts[int(ep["self_race"][0])] += 1
                                 blob, b_codec = compress_bytes(serialize_episode(ep))
                                 compressed_episodes.append((blob, b_codec, n_ep_steps))
@@ -617,6 +639,7 @@ def _process_batch(
     step_mul: int,
     max_steps_per_ep: int,
     synthetic_steps: int,
+    query_abilities: bool = False,
 ) -> tuple[dict[str, Any] | None, dict[str, int], list[str]]:
     shard_path = out_dir / f"shard_{shard_id:05d}.bin"
     if backend == "synthetic" or (entries and entries[0].get("synthetic")):
@@ -640,7 +663,7 @@ def _process_batch(
         return meta, {}, []
 
     compressed_episodes, race_counts, skip_reasons, sample_errors = _decode_batch_pysc2(
-        entries, base_build, sc2_root, cfg, step_mul, max_steps_per_ep
+        entries, base_build, sc2_root, cfg, step_mul, max_steps_per_ep, query_abilities=query_abilities
     )
     if not compressed_episodes:
         return None, skip_reasons, sample_errors
@@ -716,8 +739,13 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, required=True, help="Input manifest.jsonl")
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory for compressed shards")
     parser.add_argument("--config", type=Path, default=Path("configs/base.yaml"))
-    parser.add_argument("--arch", choices=["yaml", "base", "v6", "tiny"], default="yaml")
+    parser.add_argument("--arch", choices=["yaml", "base", "v6", "v7", "tiny"], default="yaml")
     parser.add_argument("--backend", choices=["pysc2", "synthetic"], default="pysc2")
+    parser.add_argument(
+        "--query-abilities",
+        action="store_true",
+        help="v7: query Blizzard native RequestQuery(abilities) during replay decoding & store bit-packed dynamic action_type_mask (80B/step)",
+    )
     parser.add_argument("--maps-dir", type=Path, default=None, help="Optional extra directory of .SC2Map files")
     parser.add_argument("--num-workers", type=int, default=min(16, os.cpu_count() or 4))
     parser.add_argument("--episodes-per-shard", type=int, default=32)
@@ -743,6 +771,8 @@ def main() -> None:
 
     if args.arch == "tiny":
         cfg = SCMoEFormerConfig.tiny()
+    elif args.arch == "v7":
+        cfg = SCMoEFormerConfig.v7_base()
     elif args.arch == "v6":
         cfg = SCMoEFormerConfig.v6_base()
     elif args.arch == "base":
@@ -897,6 +927,7 @@ def main() -> None:
                         args.step_mul,
                         args.max_steps_per_ep,
                         args.synthetic_steps,
+                        args.query_abilities,
                     )
                 )
         else:
@@ -914,6 +945,7 @@ def main() -> None:
                         args.step_mul,
                         args.max_steps_per_ep,
                         args.synthetic_steps,
+                        args.query_abilities,
                     )
                     for sid, (bb, root_for_bb, batch) in enumerate(batch_specs)
                 ]
@@ -945,16 +977,24 @@ def main() -> None:
         "protoss": sum(m["race_counts"][2] for m in shard_metas),
     }
 
+    fmt_ver = (
+        "v7_spatial128_dynmask"
+        if (getattr(cfg, "use_v7_vocab", False) or args.query_abilities)
+        else ("v6_spatial128" if cfg.use_v6_spatial else "v5_spatial64")
+    )
     index = {
         "backend": args.backend,
         "arch": args.arch,
-        "format_version": "v6_spatial128" if cfg.use_v6_spatial else "v5_spatial64",
+        "format_version": fmt_ver,
         "spatial_size": cfg.spatial_size,
         "spatial_channels": cfg.spatial_channels,
         "vit_patch_size": cfg.vit_patch_size,
         "num_action_types": cfg.num_action_types,
         "use_v6_vocab": cfg.use_v6_vocab,
         "use_v6_spatial": cfg.use_v6_spatial,
+        "use_v7_vocab": getattr(cfg, "use_v7_vocab", False),
+        "use_target_unit_null": getattr(cfg, "use_target_unit_null", False),
+        "dynamic_action_mask": bool(args.query_abilities),
         "monotonic_selected_units": cfg.monotonic_selected_units,
         "causal_aligned": True,
         "zero_is_selected": True,
