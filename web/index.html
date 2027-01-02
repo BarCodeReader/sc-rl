@@ -1867,8 +1867,8 @@
     <nav class="side-nav" id="sidebarNav"></nav>
 
     <div class="sidebar-foot">
-      <div>⚡ 8×H100 · 188 CPU · 1.6TB RAM</div>
-      <div>🧠 SC-MoE-Former · 35.50M / 5.99M</div>
+      <div>⚡ 8×H100 / 4×A100 · 124–188 CPU</div>
+      <div>🧠 SC-MoE-Former v7 · 35.75M / 5.99M</div>
       <a href="https://github.com/BarCodeReader/sc-rl" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:none;font-weight:700">↗ GitHub · BarCodeReader/sc-rl</a>
     </div>
   </aside>
@@ -1906,20 +1906,20 @@
 
         <div class="sc2-stat-ribbon">
           <div class="sc2-stat-cell">
-            <div class="sc2-stat-val" id="kpiBaseParams">35.50M / 29.75M</div>
-            <div class="sc2-stat-lbl">Base 总参 / 激活 · 双层 MoE</div>
+            <div class="sc2-stat-val" id="kpiBaseParams">35.75M / 30.00M</div>
+            <div class="sc2-stat-lbl">v7 Base 总参 / 激活 · 双层 MoE</div>
+          </div>
+          <div class="sc2-stat-cell">
+            <div class="sc2-stat-val" style="color:#4ade80" id="kpiTests">BT Elo 949.2 ★ (+354)</div>
+            <div class="sc2-stat-lbl">v7 48k 收官 · 三族首破 Easy/Medium</div>
           </div>
           <div class="sc2-stat-cell">
             <div class="sc2-stat-val" id="kpiTinyLatency">5.99M · 18.4ms</div>
             <div class="sc2-stat-lbl">单族静态裁剪 · 纯 CPU 延迟</div>
           </div>
           <div class="sc2-stat-cell">
-            <div class="sc2-stat-val" style="color:#4ade80" id="kpiTests">13,932 sps · 51.7 GB</div>
-            <div class="sc2-stat-lbl">8×H100 实测吞吐 · 12k 盘官方录像</div>
-          </div>
-          <div class="sc2-stat-cell">
-            <div class="sc2-stat-val">8×H100 · 48 路 SC2</div>
-            <div class="sc2-stat-lbl">188 CPU · 1.6 TB RAM · 真机自博弈</div>
+            <div class="sc2-stat-val">Val 3.9129 · 72 局天梯</div>
+            <div class="sc2-stat-lbl">100% 纯端到端零补丁 · 6 胜局归档</div>
           </div>
         </div>
       </div>
@@ -4197,6 +4197,7 @@ def sample_opponent(self, rng, mode="hard", race_weights=(1,1,1)):
           <a href="#data-compute">数据管线与算力</a>
           <a href="#curves">训练曲线</a>
           <a href="#sl-experiments">SL 实验记录</a>
+          <a href="#v7-live-showcase">v7 48k 与首胜战报 🏆</a>
           <a href="#v6-v7-postmortem-lab">v6→v7 复盘与可视化</a>
           <a href="#blind-test">同卷盲测</a>
         </div>
@@ -4364,7 +4365,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         <div>
           <div class="sec-tag">PHASE 1.3 · EXPERIMENT LOGBOOK</div>
           <h2 class="sec-title">SL 迭代实验记录</h2>
-          <p class="sec-desc">完整归档 v1 到 v6（48k 收官）的实测曲线、版本演进差异与纯端到端真机成绩，并呈现经源码审计锁定的 v7 冲刺 Elite 路线图。</p>
+          <p class="sec-desc">完整归档 v1 到 v7（48k 收官 · BT Elo 949.2 ★ · 三族纯端到端首破 Easy/Medium）的实测曲线、版本演进差异、72 局天梯战报与下一步战略分叉。</p>
         </div>
       </div>
 
@@ -4372,12 +4373,12 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         <!-- Real U-Shaped Overfitting & Multi-Run Comparison Canvas (Interactive Zoom/Pan/Brush/Toggle) -->
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">
           <div>
-            <span class="placeholder-tag real">REAL TELEMETRY · v2 / v3 / v4 / v5_causal / v6_spatial128 全实测对比</span>
-            <span style="font-weight:800;font-size:15.5px;margin-left:8px">SL 多版本验证集曲线对比（v5 6.81 → v6 狂降至 3.9669 ★ · -41.8% 几乎零过拟合）</span>
+            <span class="placeholder-tag real">REAL TELEMETRY · v2 / v3 / v4 / v5_causal / v6_spatial128 / v7_dynmask 全实测对比</span>
+            <span style="font-weight:800;font-size:15.5px;margin-left:8px">SL 多版本验证集曲线对比（v5 6.81 → v6 3.9669 → v7 3.9129 ★ · 零过拟合 · BT Elo 949.2！）</span>
           </div>
           <div class="tab-bar" id="slExpZoomTabs" style="margin-bottom:0">
             <button class="tab-btn active" data-zoom="zoom" style="padding:5px 11px;font-size:12px">🔍 全程 [0~48k / 0~11]</button>
-            <button class="tab-btn" data-zoom="v6" style="padding:5px 11px;font-size:12px">🚀 v6 精看 [3.5~6.5]</button>
+            <button class="tab-btn" data-zoom="v6" style="padding:5px 11px;font-size:12px">🚀 v6/v7 精看 [3.4~6.2]</button>
             <button class="tab-btn" data-zoom="valley" style="padding:5px 11px;font-size:12px">🎯 v3/v4 拐点 [5k~15k]</button>
             <button class="tab-btn" data-zoom="full" style="padding:5px 11px;font-size:12px">📊 全局 [0~25]</button>
             <button class="tab-btn" id="slExpZoomIn" style="padding:5px 10px;font-size:12px">🔎 +</button>
@@ -4388,16 +4389,18 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:12px">
           <div id="slExpSeriesToggles" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,0.20);border:1px solid rgba(56,189,248,0.65);color:#7dd3fc;cursor:pointer;font-weight:800"><input type="checkbox" data-series="v6_val" checked style="accent-color:#38bdf8"> v6_spatial128 Val ★</label>
-            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(103,232,249,0.14);border:1px solid rgba(103,232,249,0.48);color:#a5f3fc;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v6_train" checked style="accent-color:#67e8f9"> v6 Train</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(16,185,129,0.24);border:1px solid rgba(52,211,153,0.75);color:#6ee7b7;cursor:pointer;font-weight:900"><input type="checkbox" data-series="v7_val" checked style="accent-color:#10b981"> v7_dynmask Val 🏆</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(52,211,153,0.14);border:1px solid rgba(52,211,153,0.48);color:#a7f3d0;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v7_train" checked style="accent-color:#34d399"> v7 Train</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(56,189,248,0.18);border:1px solid rgba(56,189,248,0.60);color:#7dd3fc;cursor:pointer;font-weight:800"><input type="checkbox" data-series="v6_val" checked style="accent-color:#38bdf8"> v6_spatial128 Val</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(103,232,249,0.12);border:1px solid rgba(103,232,249,0.42);color:#a5f3fc;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v6_train" style="accent-color:#67e8f9"> v6 Train</label>
             <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(251,191,36,0.16);border:1px solid rgba(251,191,36,0.55);color:#fde68a;cursor:pointer;font-weight:800"><input type="checkbox" data-series="v5_val" checked style="accent-color:#fbbf24"> v5_causal Val</label>
-            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(251,146,60,0.14);border:1px solid rgba(251,146,60,0.48);color:#fdba74;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v5_train" checked style="accent-color:#fb923c"> v5 Train</label>
+            <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(251,146,60,0.12);border:1px solid rgba(251,146,60,0.42);color:#fdba74;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v5_train" style="accent-color:#fb923c"> v5 Train</label>
             <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(34,197,94,0.14);border:1px solid rgba(34,197,94,0.45);color:#86efac;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v4_val" checked style="accent-color:#22c55e"> v4 Val</label>
             <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(248,113,113,0.14);border:1px solid rgba(248,113,113,0.45);color:#fca5a5;cursor:pointer;font-weight:700"><input type="checkbox" data-series="v3_val" checked style="accent-color:#f87171"> v3 Val</label>
             <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(52,211,153,0.12);border:1px solid rgba(52,211,153,0.38);color:#6ee7b7;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v4_train" style="accent-color:#34d399"> v4 Train</label>
             <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(148,163,184,0.12);border:1px solid rgba(148,163,184,0.35);color:#cbd5e1;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v3_train" style="accent-color:#94a3b8"> v3 Train</label>
             <label style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.4);color:#d8b4fe;cursor:pointer;font-weight:600"><input type="checkbox" data-series="v2_train" style="accent-color:#a855f7"> v2 Train</label>
-            <button class="tab-btn" id="slExpValOnly" style="padding:3px 9px;font-size:11.5px;border-color:rgba(56,189,248,0.5);color:#7dd3fc">👁 只看 Val 对比</button>
+            <button class="tab-btn" id="slExpValOnly" style="padding:3px 9px;font-size:11.5px;border-color:rgba(52,211,153,0.55);color:#6ee7b7">👁 只看 Val 对比</button>
           </div>
           <span id="slExpRangeBadge" style="color:var(--text-dim);font-family:ui-monospace,monospace">视图: Step 0 ~ 48,000 | Y: 0 ~ 11.0（滚轮缩放 / 拖拽框选 / 双击复位）</span>
         </div>
@@ -4406,8 +4409,8 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
           <div class="chart-tooltip" id="slExpTooltip" style="display:none"></div>
         </div>
 
-        <!-- 6-Generation Experiment Comparison Table -->
-        <h4 style="margin:26px 0 12px;font-size:16px;color:#7dd3fc">Phase 1 全三族 SL 实验档案总表（v1 → v6 · 48k 收官）</h4>
+        <!-- 7-Generation Experiment Comparison Table -->
+        <h4 style="margin:26px 0 12px;font-size:16px;color:#7dd3fc">Phase 1 全三族 SL 实验档案总表（v1 → v7 · 48k 收官）</h4>
         <table class="dd-table" style="margin-top:0">
           <thead>
             <tr>
@@ -4447,19 +4450,26 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               <td>吞吐 <b>~6,150 sps</b> · 11h40m<br>VRAM <code>54.69 GB×8</code><br>MoE <b><code>H = 0.998</code></b><br>离线盲测 BC <code>4.0672</code><br>非 NO-OP Top1: <code>71.26%</code><br><span style="color:#fca5a5">真机 SC2: <b>0.0% 挂机</b></span></td>
               <td><b>离线横扫 v3，但真机抓出双重因果泄露！</b>① 彻底解决 v3 过拟合（30k Val 稳在 <code>6.81</code>）；② 推上真机 SC2 4.10 时 <code>cmd_rate=0.0%</code>，6 行消融一举定位回放独占 <code>is_selected</code> + 1 帧事后 <code>u.orders</code> 泄露，直接催生 <code>v5_causal</code>！</td>
             </tr>
-            <tr style="background:rgba(251,191,36,0.09)">
-              <td><b><code>sl_allrace_v5_causal</code></b><br><span class="placeholder-tag real" style="background:rgba(251,191,36,0.2);border-color:rgba(251,191,36,0.55);color:#fde68a">🏆 30k 收官 · 现役真机冠军</span></td>
+            <tr style="background:rgba(251,191,36,0.06)">
+              <td><b><code>sl_allrace_v5_causal</code></b><br><span class="placeholder-tag" style="background:rgba(251,191,36,0.16);border-color:rgba(251,191,36,0.45);color:#fde68a">已完成 · Sim2Real 破冰</span></td>
               <td>Blizzard 3.16.1 零Mod<br><b>12,000 盘 → ~24,000 轨</b><br>在线 <b>1 帧严格因果对齐</b><br>（零重解复用 225 GB 分片）</td>
               <td><code>B=16×8, T=64</code>, <b><code>30,000 步</code></b><br><b><code>causal_align=True</code></b><br><b><code>zero_is_selected=True</code></b><br><b><code>last_act_drop=0.5</code></b><br><code>dropout=0.1, wd=0.05</code><br>NO-OP 自动门控 · 零补丁</td>
-              <td>吞吐 <b>~6,180 sps</b> · 零告警<br>VRAM <code>54.69 GB×8</code><br>MoE <b><code>H = 0.99</code></b><br><b>Best Val: <code>6.8128</code> @20k</b><br>30k Val: <code>6.8937</code> (Train <code>4.39</code>)<br>真机指令接受率: <b><code>89%–98%</code></b></td>
-              <td><b>彻底打通纯端到端 Sim2Real 闭环！</b>① 仅训 1k 步即从 v4 0% 挂机翻转为标准人族开局；② <b>20k <code>best.pt</code></b> 虫族打出 <b>3 基地 3 女王 6 狗</b>；③ <b>30k <code>latest.pt</code></b> 人族打出 <b>4 基地 4 星轨下矿骡 MULE + 37 SCV + 2 兵营 11 枪兵杀敌 525（EPM 73）</b>；④ 深度复盘定位 7 大底层瓶颈，直接立项 <code>v6</code> 肃清底座！</td>
+              <td>吞吐 <b>~6,180 sps</b> · 零告警<br>VRAM <code>54.69 GB×8</code><br>MoE <b><code>H = 0.99</code></b><br><b>Best Val: <code>6.8128</code> @20k</b><br>BT Elo: <code>492.6</code> (0W/54L)<br>建造率: <code>41.0%</code> · 均兵 <code>0.1</code></td>
+              <td><b>彻底打通纯端到端 Sim2Real 闭环！</b>① 仅训 1k 步即从 v4 0% 挂机翻转为标准人族开局；② <b>20k <code>best.pt</code></b> 虫族打出 <b>3 基地 3 女王 6 狗</b>；③ <b>30k <code>latest.pt</code></b> 人族打出 <b>4 基地 4 星轨下矿骡 MULE + 37 SCV</b>；④ 深度复盘定位 7 大底层瓶颈，直接立项 <code>v6</code> 肃清底座！</td>
             </tr>
-            <tr style="background:rgba(56,189,248,0.10)">
-              <td><b><code>sl_allrace_v6_spatial128</code></b><br><span class="placeholder-tag real" style="background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.6);color:#7dd3fc">🏆 48k 收官 · Best Val 3.9669 ★</span></td>
-              <td>Blizzard 3.16.1 重解<br><b>23,990 轨 / 3,325 万步</b><br>128×128×16ch 位打包<br><code>334 GB</code> (99.96% 解码)</td>
+            <tr style="background:rgba(56,189,248,0.08)">
+              <td><b><code>sl_allrace_v6_spatial128</code></b><br><span class="placeholder-tag" style="background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.50);color:#7dd3fc">已完成 · BT Elo 595.0</span></td>
+              <td>Blizzard 3.16.1 重解<br><b>23,990 轨 / 3,325 万步</b><br>128×128×16ch 位打包<br><code>326 GB</code> (99.96% 解码)</td>
               <td><code>configs/v6.yaml</code> (4×A100)<br><code>B=16×4, LR=2.1e-4→2.1e-5</code><br><b>1-bpp 地形 + 供电/占地/气矿</b><br><b>8×8 Fine Skip · 640/320 词表</b><br><b>D1 单调指针 · 4H 2D-RoPE</b></td>
-              <td><b>Best Val: <code>3.9669 ★</code> @45.5k (-41.8%!)</b><br>Train 46k–48k: <code>3.6805</code> (Gap <b>0.29</b>)<br><code>sel 4.08→1.61 (-60.5%)</code><br><code>tgt_u 0.66→0.10 (-85.3%)</code><br>VRAM <code>61.67 GB×4</code> · 32.2h · <code>H=0.995</code></td>
-              <td><b>全栈突破！零规则补丁真机首现神族折跃门！</b>① <b>神族 PvZ</b> 首次在水晶供电圈造出 <b>Gateway</b>，建造率 <b><code>9/10 (90%)</code></b>；② <b>人族 TvP</b> 建造率翻倍至 <b><code>69%–79%</code></b>，打出 <b>39 枪兵 + 7 兵营 + 矿骡</b> 及 <b>重工/科技实验室/防空塔</b>；③ <b>虫族 ZvT</b> 解锁 <b>蟑螂巢 + 女王</b>；④ 同行源码审计定位 P0 <b>矿脉劫持 Bug</b> 与 <code>3.16.1→4.10</code> 断层，直指 <code>v7</code>！</td>
+              <td><b>Best Val: <code>3.9669</code> @45.5k (-41.8%)</b><br><code>sel 4.08→1.61</code> · <code>tgt_u 0.66→0.10</code><br>BT Elo: <code>595.0</code> (修复环境后首现 25m 平局)<br>建造率: <code>60.4%</code> · 均兵 <code>19.0 (T)</code><br><span style="color:#fca5a5">83 次矿脉劫持 · 0 胜</span></td>
+              <td><b>128² 空间革命 + 最具含金量 CT 体检！</b>① 真机首现神族折跃门（<code>9/10=90%</code>）与人族 7 兵营 39 枪兵；② 144 场离线天梯 + 15 秒探针挖出<b>非方图 20px 黑边错位、pathable 极性反相、83 次矿脉劫持、静态/动态掩码断层</b>四大 P0 核弹，直接成就 <code>v7</code>！</td>
+            </tr>
+            <tr style="background:rgba(16,185,129,0.12)">
+              <td><b><code>sl_allrace_v7</code></b><br><span class="placeholder-tag real" style="background:rgba(16,185,129,0.28);border-color:rgba(52,211,153,0.75);color:#6ee7b7">🏆 现役冠军 · BT Elo 949.2 ★</span></td>
+              <td>Blizzard 3.16.1 严筛<br><b>MMR ≥ 4200 · 22,768 轨</b><br><b>3,157 万步 / 316.7 GB</b><br><code>CMD_RATE=36.9%</code> (+27%)<br><b>80B/帧原生动态掩码</b></td>
+              <td><code>configs/v7.yaml</code> (35.75M)<br>4×A100 <code>B=16×4 · 48k · 35.3h</code><br><code>WINNER_WEIGHT=1.2</code><br><b>裁边 128² + pathable 自检</b><br><b><code>&lt;NO_UNIT&gt;</code> + 10×10 Fine Conv</b><br><b><code>306cf1f</code> 零重训清溢出</b></td>
+              <td><b>Best Val: <code>3.9129 ★</code> @40.5k</b><br>(48k=<code>3.9239</code> 零过拟合 · Gap <code>0.12</code>)<br><code>sel 1.4888 ★</code> · <code>xy 1.2143 ★</code><br><b>BT Elo: <code>949.2 ★</code> (+354 vs v6!)</b><br>Easy <b>50% 不败 (2W/9L/7T)</b> · <b>首破 Med!</b><br>均杀 <b><code>5,732</code> (9×)</b> · <code>atk_hij 83→2</code></td>
+              <td><b>历史性破冰！三族 100% 纯端到端零补丁全部拿首胜！</b>① <code>306cf1f</code> 零重训根治 Protoss <code>idx=627</code> 溢出（<code>move 1,192→1, fb 42%→0%</code>）；② 72 局满局赛打出 <b>9.2m 46 枪兵速推、20.4m 72 狗转 16 飞龙、17.0m 坦克破 Medium、PvP 首胜</b>；③ 诚实锁定纯 SL 5 大结构天花板，直面 <b>RL vs v8</b> 战略分叉！</td>
             </tr>
           </tbody>
         </table>
@@ -4744,6 +4754,542 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
               </div>
             </div>
           </div>
+        </div>
+
+        <!-- ============================================================ -->
+        <!-- v7 48k LIVE SHOWCASE: METRICS, PROTOSS 627 FIX, VICTORIES & CEILINGS -->
+        <!-- ============================================================ -->
+        <div id="v7-live-showcase" style="margin-top:28px;padding:28px 28px 30px;border-radius:16px;border:1px solid rgba(52,211,153,0.52);background:linear-gradient(180deg,rgba(16,185,129,0.12) 0%,rgba(15,23,42,0.92) 18%,rgba(7,12,24,0.97) 100%);box-shadow:0 20px 52px rgba(2,6,23,0.52)">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:16px">
+            <div>
+              <div style="font-family:ui-monospace,monospace;font-size:11px;font-weight:800;letter-spacing:1.4px;color:#34d399;text-transform:uppercase;margin-bottom:4px">PHASE 1.3A · V7 48K PRODUCTION RUN &amp; 72-GAME LADDER AUTOPSY</div>
+              <h3 style="margin:0;font-size:21px;font-weight:900;color:#f8fafc">🏆 v7 终极统一版 48k 收官实测全报告：BT Elo 949.2 ★ · 三族纯端到端首破 Easy / Medium</h3>
+            </div>
+            <span class="placeholder-tag real" style="background:rgba(16,185,129,0.25);border-color:rgba(52,211,153,0.75);color:#6ee7b7">LIVE 48k COMPLETE · 72 FULL 25m GAMES · ZERO RULE PATCHES</span>
+          </div>
+
+          <p style="margin:0 0 18px;font-size:13.5px;color:#cbd5e1;line-height:1.78">
+            <code>sl_allrace_v7</code> 在 <b>4× NVIDIA A100-SXM4-80GB</b> 上历时 <b>35.29 小时</b>零 OOM 零中断跑满 <b>48,000 步（6.92 Epochs）</b>，在 <code>MMR ≥ 4200</code> 严筛 <code>22,768</code> 轨（<code>3,156.8 万步 / 316.65 GB</code>）上以 <b>Best Val <code>3.9129 ★</code> (@40.5k)</b> 收官（48k 仅 <code>3.9239</code> 零过拟合）。随后通过提交 <code>306cf1f</code> <b>零重训根治</b>神族 <code>idx=627</code> 双向溢出（<code>move 1,192 → 1</code>），并在 <b>72 场 18 并发 25 分钟满局 Built-in AI 阶梯赛</b>中完成从 <code>0 胜</code> 到 <b>三族全部斩获纯端到端真实首胜（含首破 Medium d=3）</b> 的历史性跨越！同时，我们也用硬数据诚实解剖了纯 35.75M SL 的 <b>5 大结构性天花板</b> 与 <b>路线 A (RL) vs 路线 B (v8)</b> 决策分叉。
+          </p>
+
+          <!-- 4 Hero Metric Badges -->
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:18px">
+            <div style="padding:14px 16px;border-radius:12px;background:rgba(16,185,129,0.12);border:1px solid rgba(52,211,153,0.45)">
+              <div style="font-size:11px;color:#6ee7b7;font-weight:800;letter-spacing:0.6px">BRADLEY-TERRY ELO</div>
+              <div style="font-size:24px;font-weight:900;color:#fff;font-family:ui-monospace,monospace;margin:2px 0">949.2 <span style="font-size:13px;color:#4ade80">+354.2 vs v6</span></div>
+              <div style="font-size:11.5px;color:#cbd5e1">v5 <code>492.6</code> → v6 <code>595.0</code> → v7 <code>934.0 / 949.2</code></div>
+            </div>
+            <div style="padding:14px 16px;border-radius:12px;background:rgba(56,189,248,0.10);border:1px solid rgba(56,189,248,0.42)">
+              <div style="font-size:11px;color:#7dd3fc;font-weight:800;letter-spacing:0.6px">72 局满局胜率与不败率</div>
+              <div style="font-size:24px;font-weight:900;color:#fff;font-family:ui-monospace,monospace;margin:2px 0">Easy 50% <span style="font-size:13px;color:#7dd3fc">不败</span></div>
+              <div style="font-size:11.5px;color:#cbd5e1">Easy <code>2W/9L/7T</code> · Medium <b>首胜 <code>1W/15L/2T</code></b> · 三族全破蛋</div>
+            </div>
+            <div style="padding:14px 16px;border-radius:12px;background:rgba(251,191,36,0.10);border:1px solid rgba(251,191,36,0.42)">
+              <div style="font-size:11px;color:#fde68a;font-weight:800;letter-spacing:0.6px">进攻端 &lt;NO_UNIT&gt; 核弹清零</div>
+              <div style="font-size:24px;font-weight:900;color:#fff;font-family:ui-monospace,monospace;margin:2px 0">83 → 2 <span style="font-size:13px;color:#4ade80">−97.6%</span></div>
+              <div style="font-size:11.5px;color:#cbd5e1">均杀 <code>626 → 5,732 (9×!)</code> · 均兵 <code>8.0 → 34.6</code> · 均农 <code>50.6</code></div>
+            </div>
+            <div style="padding:14px 16px;border-radius:12px;background:rgba(168,85,247,0.12);border:1px solid rgba(192,132,252,0.45)">
+              <div style="font-size:11px;color:#e9d5ff;font-weight:800;letter-spacing:0.6px">神族零重训起死回生 (306cf1f)</div>
+              <div style="font-size:24px;font-weight:900;color:#fff;font-family:ui-monospace,monospace;margin:2px 0">1,192 → 1 <span style="font-size:13px;color:#4ade80">fb 0%</span></div>
+              <div style="font-size:11.5px;color:#cbd5e1">拦断 <code>idx=627 (+11.01)</code> 与 637/636/659 双向溢出</div>
+            </div>
+          </div>
+
+          <!-- Quick TOC inside v7 Showcase -->
+          <div class="dd-toc" style="margin:0 0 22px;background:rgba(2,6,23,0.65);border-color:rgba(52,211,153,0.34)">
+            <a href="#v7-mod-metrics"><span class="dd-toc-num">01</span><span>v5→v6→v7 逐头跃迁、口径透明声明与 48k 演进表</span></a>
+            <a href="#v7-mod-protoss"><span class="dd-toc-num">02</span><span>Protoss idx=627 双向溢出破案 &amp; 零重训治愈图解</span></a>
+            <a href="#v7-mod-victories"><span class="dd-toc-num">03</span><span>三族实机胜局全视野时间轴 &amp; 6 盘 .SC2Replay 清单</span></a>
+            <a href="#v7-mod-ceilings"><span class="dd-toc-num">04</span><span>诚实复盘：纯 SL 5 大结构天花板 &amp; 路线 A / B 决策</span></a>
+          </div>
+
+          <!-- ============================================================ -->
+          <!-- V7 MODULE 01: METRICS COMPARISON & HONEST METHODOLOGY NOTE   -->
+          <!-- ============================================================ -->
+          <article id="v7-mod-metrics" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(52,211,153,0.38);background:rgba(10,16,32,0.84);margin-bottom:22px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+              <h4 style="margin:0;font-size:16.5px;color:#6ee7b7">① v5 → v6 → v7 离线逐头 &amp; 72 局满局实机全维对照（附严格口径透明声明）</h4>
+              <span class="placeholder-tag real">4×A100 35.29h · 62.32 GB · 1,787.5 sps · H=0.976</span>
+            </div>
+
+            <div style="overflow-x:auto;margin-bottom:14px">
+              <table class="dd-table" style="margin:0">
+                <thead>
+                  <tr>
+                    <th style="width:19%">评测维度 / 指标</th>
+                    <th style="width:17%">v5_best (@20k)</th>
+                    <th style="width:20%">v6_best_t10_fixed (@45.5k)</th>
+                    <th style="width:21%">v7_best (@40.5k · T=1.0/a1.0)</th>
+                    <th style="width:23%">v7_best_a08 (@40.5k · T=1.0/a0.8) 🏆</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style="background:rgba(16,185,129,0.08)">
+                    <td><b>离线 Held-out Val 总 Loss</b></td>
+                    <td><code>6.8128</code> (30k→<code>6.89</code>)</td>
+                    <td><code>3.9669</code> (16-batch, <code>cmd=29.1%</code>)</td>
+                    <td colspan="2"><b style="color:#4ade80"><code>3.9129 ★</code> @40.5k</b> → 48k=<code>3.9239</code>（漂移仅 <code>+0.011</code> 零过拟合 · 64-batch, <code>cmd=36.9%</code> · Gap <code>0.12</code>）</td>
+                  </tr>
+                  <tr>
+                    <td><b><code>selected_units</code> NLL ↓</b></td>
+                    <td><code>4.080</code></td>
+                    <td><code>1.6107</code></td>
+                    <td colspan="2"><b style="color:#4ade80"><code>1.4888 ★</code>（−7.6%！）</b> —— 在非空指令密度高 <b>+27%</b> 的严苛数据上仍大幅压降</td>
+                  </tr>
+                  <tr>
+                    <td><b><code>target_xy</code> (128²) NLL ↓</b></td>
+                    <td><code>1.080</code> (64²)</td>
+                    <td><code>1.2854</code> (128²)</td>
+                    <td colspan="2"><b style="color:#4ade80"><code>1.2143 ★</code>（−5.5%！）</b> —— 非方图裁边 + pathable 自检 + 10×10 Fine Conv 立功</td>
+                  </tr>
+                  <tr>
+                    <td><b><code>target_unit</code> / <code>action_type</code></b></td>
+                    <td><code>0.656</code> / <code>0.954</code></td>
+                    <td><code>0.0965</code> / <code>0.9441</code></td>
+                    <td colspan="2"><code>0.1918</code>（<b>100% 非空帧监督 <code>&lt;NO_UNIT&gt;</code>，样本密度 5.3×</b>）/ <code>0.9873</code>（动态掩码均 39 合法动作）</td>
+                  </tr>
+                  <tr>
+                    <td><b>分族 Val (Z / T / P)</b></td>
+                    <td>—</td>
+                    <td>Z <code>4.74</code> · T <code>3.13</code> · P <code>3.80</code></td>
+                    <td colspan="2">Z <code>4.5787</code> (20.6k) · T <code>3.8758</code> (28.4k) · P <code>3.1486</code> (16.6k) <span style="font-size:11px;color:#94a3b8">（见下方口径声明）</span></td>
+                  </tr>
+                  <tr style="background:rgba(56,189,248,0.09)">
+                    <td><b>单调 Bradley-Terry Elo ↑</b></td>
+                    <td><code>492.6</code></td>
+                    <td><code>595.0</code></td>
+                    <td><b style="color:#7dd3fc"><code>934.0</code></b> (+339.0)</td>
+                    <td><b style="color:#4ade80;font-size:15px"><code>949.2 ★</code> (+354.2!)</b></td>
+                  </tr>
+                  <tr>
+                    <td><b>Easy (d=2 · 18 满局)</b></td>
+                    <td><code>0W/18L/0T</code> (0%) · 9.0m</td>
+                    <td><code>0W/17L/1T</code> (0%) · 15.6m</td>
+                    <td><b style="color:#4ade80"><code>2W/9L/7T</code></b> (<b>11.1% W / 50% 不败</b>) · 21.2m</td>
+                    <td><b style="color:#4ade80"><code>2W/9L/7T</code></b> (<b>11.1% W / 50% 不败</b>) · 21.1m</td>
+                  </tr>
+                  <tr>
+                    <td><b>Medium (d=3 · 18 满局)</b></td>
+                    <td>— (d5/d7 0W/36L)</td>
+                    <td>— (d5/d7 0W/36L)</td>
+                    <td><b style="color:#4ade80"><code>1W/16L/1T</code></b> (<b>5.6% W · Z 首胜</b>) · 16.2m</td>
+                    <td><b style="color:#4ade80"><code>1W/15L/2T</code></b> (<b>5.6% W · T 首胜</b>) · 16.7m</td>
+                  </tr>
+                  <tr>
+                    <td><b>实机活跃度 (cmd / EPM)</b></td>
+                    <td><code>22.4%</code> / <code>37.6</code></td>
+                    <td><code>11.8%</code> / <code>19.8</code></td>
+                    <td><b><code>30.6%</code> / <code>51.4</code></b> (Med <code>27.6%</code>)</td>
+                    <td><b style="color:#4ade80"><code>32.3%</code> / <code>54.2</code></b> (Med <code>28.4%</code> / <code>47.7</code>)</td>
+                  </tr>
+                  <tr>
+                    <td><b>经济 / 军队 / 杀敌 (Easy)</b></td>
+                    <td>农 <code>18.1</code> · 兵 <code>0.1</code> · 杀 <code>76</code></td>
+                    <td>农 <code>25.1</code> · 兵 <code>7.6</code> · 杀 <code>626</code></td>
+                    <td>农 <b><code>50.6</code></b> · 兵 <b><code>34.0</code></b> · 矿 <code>3.33</code> · 杀 <b><code>5,540</code></b></td>
+                    <td>农 <b><code>49.5</code></b> · 兵 <b><code>34.6</code></b> · 矿 <code>2.72</code> · 杀 <b style="color:#4ade80"><code>5,732 (9×!)</code></b></td>
+                  </tr>
+                  <tr>
+                    <td><b>建造落地率 / 回退率</b></td>
+                    <td><code>41.0%</code> (89/217) · fb <code>1.4%</code></td>
+                    <td><code>60.4%</code> (282/467) · fb <code>0.6%</code></td>
+                    <td>Easy <code>54.4%</code> (703/1291) · Med <code>49.9%</code> · fb <code>1.8%</code></td>
+                    <td>Easy <b><code>56.8%</code></b> (767/1350) · Med <b><code>55.3%</code></b> · fb <code>2.4%</code></td>
+                  </tr>
+                  <tr style="background:rgba(16,185,129,0.08)">
+                    <td><b><code>atk_hijack</code> / 动态掩码对齐</b></td>
+                    <td><code>4</code> · <code>masked_p=4.0%</code></td>
+                    <td><b style="color:#fca5a5"><code>83 次打矿!</code></b> · <code>4.86%</code></td>
+                    <td><b style="color:#4ade80"><code>3 次</code></b> (Med <code>9</code>) · <code>100% 动态</code></td>
+                    <td><b style="color:#4ade80"><code>2 次 (−97.6%!)</code></b> (Med <code>2</code>) · <code>100% 动态</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="dd-callout warn" style="margin:0 0 16px;font-size:12.5px;line-height:1.72">
+              <b>⚖️ 严格口径透明声明（拒绝“跨口径虚夸”）</b>：<br>
+              1. <b>总 Val Loss 不可与 v6 粗暴相减</b>：v7 数据源严筛 <code>MMR ≥ 4200</code> 且改为优先级主指令采样，非空指令率比 v6 高 <b>+27%</b>（<code>36.9% vs 29.1%</code>，这意味着 <code>selected_units / target_xy</code> 在每帧上要扛更多监督项），同时 v7 的 <code>eval_batches = 64</code>（v6 为 <code>16</code>，所以分族分布不同：例如 v7 人族 Val <code>3.88</code> 高于 v6 的 <code>3.13</code>，神族 <code>3.15</code> 低于 v6 的 <code>3.80</code>），且 <code>action_type</code> 改为动态合法掩码（平均分母 <code>~39</code> vs v6 静态 <code>~250</code>）、<code>target_unit</code> 改为 100% <code>&lt;NO_UNIT&gt;</code> 监督（5.3× 监督密度）。<br>
+              2. <b>真正过硬的离线证据</b>：在非空指令多出 <b>+27%</b> 的更难考卷上，<b><code>selected_units</code>（<code>1.6107 → 1.4888</code>）</b> 与 <b><code>target_xy</code>（<code>1.2854 → 1.2143</code>）</b> 依然双双显著下降；而 <b>72 场满局真机天梯赛</b> 才是唯一免于口径偏差的终极试金石（<code>BT Elo 595.0 → 949.2</code>，均杀暴涨 <b>9×</b>）。
+            </div>
+
+            <h5 style="margin:12px 0 8px;font-size:14px;color:#fde68a">v7 48k 旁路录影演进轨迹（<code>watch-record</code> 7 分钟快测 vs <code>306cf1f</code> 修复前后实录）</h5>
+            <div style="overflow-x:auto">
+              <table class="dd-table" style="margin:0">
+                <thead>
+                  <tr>
+                    <th style="width:16%">检查点 / 步数</th>
+                    <th style="width:10%">Held-out Val</th>
+                    <th style="width:25%">🟣 虫族 ZvT (7m)</th>
+                    <th style="width:26%">🔵 人族 TvP (7m)</th>
+                    <th style="width:23%">🟡 神族 PvZ (7m)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><b>v7 @ 8,500 步</b></td>
+                    <td><code>4.2294</code></td>
+                    <td>2 基地 · 20 农 · 杀 100 · <code>atk_hij=0</code></td>
+                    <td><b>4 基地 · 33 农 · 15 兵 (14枪兵+2死神) · 2矿骡 · 杀 525</b> · <code>bld 24/45</code></td>
+                    <td style="color:#fca5a5">❌ <code>move=1,176</code> · <code>cmd=98.5%</code> · <code>masked_p=55%</code> (13 农卡死)</td>
+                  </tr>
+                  <tr>
+                    <td><b>v7 @ 17,000 步</b></td>
+                    <td><code>4.0453</code></td>
+                    <td><b>3 基地 · 38 农</b> · 9 房子 · 3 气 · <code>fb=0%</code></td>
+                    <td>4 基地 · 17 农 · <code>accept=97%</code></td>
+                    <td style="color:#fca5a5">❌ <code>move=1,192</code> · <code>fb=39%</code> · <code>atk_hij=27</code> (13 农卡死)</td>
+                  </tr>
+                  <tr style="background:rgba(16,185,129,0.06)">
+                    <td><b>v7 @ 25,500 步</b></td>
+                    <td><code>3.9696</code></td>
+                    <td><b>🔥 44 农 + 10 狗 + 4 蟑螂 + 6 毒爆 + 3 女王</b> · <code>bld 17/23 (74%)</code> · 杀 500</td>
+                    <td><b>🔥 5 兵营 (3反应堆+2科技室) + 17 枪兵 + 星轨矿骡</b> · 杀 525 · <code>fb=0%</code></td>
+                    <td style="color:#fca5a5">❌ <code>move=1,159</code> · <code>fb=33%</code> (4/4 局复现，触发根因排查!)</td>
+                  </tr>
+                  <tr>
+                    <td><b>v7 @ 37,000 步</b></td>
+                    <td><code>3.9238</code></td>
+                    <td>27 农 + 8 狗 + 4 蟑螂 + 2 女王 · <code>bld 12/18 (67%)</code> · 杀 450</td>
+                    <td>25 农 + 12 枪兵 + <b>2 埋地雷 + 2 BE + 2 矿骡</b> · <code>bld 25/43</code></td>
+                    <td style="color:#fca5a5">❌ <code>move=1,149</code> · <code>fb=42%</code> (确诊为 <code>idx=627</code> 溢出!)</td>
+                  </tr>
+                  <tr style="background:rgba(16,185,129,0.14)">
+                    <td><b>v7 best (@40,500)</b><br><span class="placeholder-tag real">306cf1f 零重训修复后</span></td>
+                    <td><b style="color:#4ade80"><code>3.9129 ★</code></b></td>
+                    <td><b>72 局天梯：</b>Easy 均 <b>59.2 农 / 61.7 兵 / 4.67 矿</b> · ZvZ Easy/Med 双胜！</td>
+                    <td><b>72 局天梯：</b>Easy 均 <b>42.8 农 / 27.0 兵 / 23.2m</b> · TvT Easy/Med 双胜！</td>
+                    <td><b style="color:#4ade80">✅ 满血复活！</b><code>move=1, fb=0%, bld 31/50 (62%)</code> · 2基地 21农 6水晶 BG/BF/光炮 → <b>PvP Easy 首胜</b>（均 70.2 农）！</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- ============================================================ -->
+          <!-- V7 MODULE 02: PROTOSS idx=627 OVERFLOW POSTMORTEM + SVG #1   -->
+          <!-- ============================================================ -->
+          <article id="v7-mod-protoss" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(192,132,252,0.42);background:rgba(10,16,32,0.84);margin-bottom:22px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+              <h4 style="margin:0;font-size:16.5px;color:#e9d5ff">② 零重训破案实录：动态掩码稀有溢出槽 <code>idx=627 (+11.01)</code> 与跨版本双向泄漏（Commit <code>306cf1f</code>）</h4>
+              <span class="placeholder-tag real" style="background:rgba(168,85,247,0.22);border-color:rgba(192,132,252,0.65);color:#e9d5ff">ZERO-RETRAIN FIX · 17/17 TESTS PASS</span>
+            </div>
+
+            <p style="margin:0 0 14px;font-size:13px;color:#cbd5e1;line-height:1.75">
+              训练中期 <code>watch-record</code> 在 4 个不同检查点连续复现同一怪象：虫族和人族越打越强，但神族 4/4 局全程原地刷屏 <code>move = 1,149–1,192</code>（<code>cmd=99.5%</code>、<code>fb=33–42%</code>、<code>masked_p=55–69%</code>）。我们没有将其草率归因于“随机方差”，而是用 <b>5 秒 CPU 前向探针 + SC2 4.10 全量词表审计</b> 精准定位了动态掩码下极隐蔽的 <b>双向溢出泄漏链</b>：
+            </p>
+
+            <!-- Bespoke XML-Safe SVG #1: Protoss idx=627 Causal Chain & 306cf1f Zero-Retrain Fix -->
+            <div style="margin:0 0 14px;padding:12px;border-radius:12px;background:#040812;border:1px solid rgba(192,132,252,0.34)">
+              <svg viewBox="0 0 1060 350" style="width:100%;height:auto;display:block" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrRedV7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+                  </marker>
+                  <marker id="arrGrnV7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#4ade80"/>
+                  </marker>
+                </defs>
+                <rect x="0" y="0" width="1060" height="350" rx="10" fill="#040812"/>
+
+                <!-- Left Panel: Root Cause Chain -->
+                <rect x="14" y="14" width="510" height="322" rx="10" fill="#0b1224" stroke="#ef4444" stroke-opacity="0.5"/>
+                <rect x="24" y="24" width="490" height="28" rx="6" fill="rgba(239,68,68,0.16)"/>
+                <text x="269" y="43" text-anchor="middle" fill="#fca5a5" font-size="13" font-weight="800">❌ 故障根因：动态掩码零梯度漂移 + 4.10 Move 双向溢出锁死</text>
+
+                <!-- Step 1 -->
+                <rect x="30" y="64" width="478" height="58" rx="7" fill="#131c33" stroke="#f87171" stroke-opacity="0.45"/>
+                <text x="42" y="83" fill="#fde68a" font-size="11.5" font-weight="800">1. 训练期 (3.16.1 动态掩码)：稀有溢出槽 idx=627 长期被遮盖，无负梯度</text>
+                <text x="42" y="100" fill="#cbd5e1" font-size="10.8" font-family="ui-monospace,monospace">logit[627] 正漂移至 +11.01  &gt;&gt;  NO-OP (+4.57 ~ +4.81)</text>
+                <text x="42" y="114" fill="#94a3b8" font-size="10.3">（对照组 4.10 独占技能 895/3751/3765/3739 仅 -0.76~+0.66，劫持率 &lt;1.61%，彻底排除）</text>
+
+                <line x1="269" y1="122" x2="269" y2="140" stroke="#f87171" stroke-width="2" marker-end="url(#arrRedV7)"/>
+
+                <!-- Step 2 -->
+                <rect x="30" y="142" width="478" height="66" rx="7" fill="#131c33" stroke="#f87171" stroke-opacity="0.45"/>
+                <text x="42" y="161" fill="#fca5a5" font-size="11.5" font-weight="800">2. 实机期 (4.10 remaps_to)：显式移动技能被 remap 哈希进神族溢出区！</text>
+                <text x="42" y="179" fill="#e2e8f0" font-size="10.8" font-family="ui-monospace,monospace">Move/Patrol/Hold (16/17/18) → remaps_to = 3794/3795/3793 → hash 进 625/626/627!</text>
+                <text x="42" y="196" fill="#cbd5e1" font-size="10.5">Frame 0 探机即拥有 Move → 瞬间点亮 mask[627]=True → 反向还查出 637(Z)/636(T)/659(P) 条泄露</text>
+
+                <line x1="269" y1="208" x2="269" y2="226" stroke="#f87171" stroke-width="2" marker-end="url(#arrRedV7)"/>
+
+                <!-- Step 3 -->
+                <rect x="30" y="228" width="478" height="94" rx="7" fill="#1f1018" stroke="#ef4444" stroke-opacity="0.7"/>
+                <text x="42" y="248" fill="#fca5a5" font-size="12" font-weight="800">3. 99.8% Softmax 死锁：整局刷屏空挥 move，神族直接植物人</text>
+                <text x="42" y="268" fill="#fecaca" font-size="11.2" font-family="ui-monospace,monospace">P(idx=627) = exp(11.01) / (exp(11.01) + exp(4.6)) = 99.83%</text>
+                <text x="42" y="288" fill="#e2e8f0" font-size="11">• 4/4 局实测：move = 1,149 ~ 1,192 次 | cmd_rate = 96.3% ~ 99.6%</text>
+                <text x="42" y="306" fill="#e2e8f0" font-size="11">• 回退率 fb = 33% ~ 42% | 停在 13 农 / 1 基地 / 0 水晶 / 0 兵至被推平</text>
+
+                <!-- Right Panel: 306cf1f Zero-Retrain Fix -->
+                <rect x="536" y="14" width="510" height="322" rx="10" fill="#0b1224" stroke="#22c55e" stroke-opacity="0.55"/>
+                <rect x="546" y="24" width="490" height="28" rx="6" fill="rgba(34,197,94,0.16)"/>
+                <text x="791" y="43" text-anchor="middle" fill="#86efac" font-size="13" font-weight="800">✅ Commit 306cf1f 根治：双向溢出拦断（零重训，原权重满血复活！）</text>
+
+                <!-- Fix Step 1 -->
+                <rect x="552" y="64" width="478" height="72" rx="7" fill="#0d1e22" stroke="#34d399" stroke-opacity="0.5"/>
+                <text x="564" y="83" fill="#6ee7b7" font-size="11.5" font-weight="800">A. 补全 4.10 Move 显式别名 (envs/sc2_vocab.py)</text>
+                <text x="564" y="101" fill="#e2e8f0" font-size="10.8" font-family="ui-monospace,monospace">V7_ABILITY_ALIASES: {3793: 18, 3794: 16, 3795: 17}</text>
+                <text x="564" y="119" fill="#cbd5e1" font-size="10.5">新增 is_overflow_action_id_v6(aid) 精确识别三族溢出槽边界</text>
+
+                <line x1="791" y1="136" x2="791" y2="154" stroke="#4ade80" stroke-width="2" marker-end="url(#arrGrnV7)"/>
+
+                <!-- Fix Step 2 -->
+                <rect x="552" y="156" width="478" height="68" rx="7" fill="#0d1e22" stroke="#34d399" stroke-opacity="0.5"/>
+                <text x="564" y="175" fill="#6ee7b7" font-size="11.5" font-weight="800">B. _resolve_mapped_action_ids() 双向拦截 (envs/raw_extractor.py)</text>
+                <text x="564" y="193" fill="#e2e8f0" font-size="10.6">• 正向：raw 已有显式槽时，禁止 remaps_to 把它拖入 overflow 槽</text>
+                <text x="564" y="210" fill="#e2e8f0" font-size="10.6">• 反向：raw 落入 overflow 但 remaps_to 有显式槽时，只留显式槽（清零 637/636/659 泄露）</text>
+
+                <line x1="791" y1="224" x2="791" y2="242" stroke="#4ade80" stroke-width="2" marker-end="url(#arrGrnV7)"/>
+
+                <!-- Fix Result -->
+                <rect x="552" y="244" width="478" height="78" rx="7" fill="#052e16" stroke="#22c55e" stroke-opacity="0.7"/>
+                <text x="564" y="264" fill="#86efac" font-size="12" font-weight="800">🔥 同一份 best.pt 零重训实机立竿见影（sl_v7_p_smoke + 72 局天梯）</text>
+                <text x="564" y="284" fill="#bbf7d0" font-size="11" font-family="ui-monospace,monospace">move: 1,192 → 1  |  fb: 42% → 0%  |  cmd: 99.5% → 25.9%  |  atk_hijack: 0</text>
+                <text x="564" y="304" fill="#e2e8f0" font-size="11">7m 烟测即拍出 2 基地 + 21 农 + 6 水晶 + BG + BF + 光炮 (31/50=62%) → 天梯拿下 PvP 首胜!</text>
+              </svg>
+              <div class="dd-svg-caption"><b>图 1.3-V7A</b>：动态掩码下稀有溢出槽无负梯度漂移 + 4.10 <code>remaps_to</code> 双向泄漏破案全链路。仅靠词表对齐与双向拦截，<b>无需重训 1 步</b>即让神族从 0 建筑植物人恢复为 70 农双矿运营并拿下 PvP Easy 首胜。</div>
+            </div>
+
+            <div style="overflow-x:auto">
+              <table class="dd-table" style="margin:0">
+                <thead>
+                  <tr>
+                    <th style="width:22%">神族实机诊断指标 (7m 烟测)</th>
+                    <th style="width:26%">修复前 (<code>v7 @37k</code> · 溢出锁死)</th>
+                    <th style="width:26%"><code>306cf1f</code> 零重训修复后 (<code>@40.5k</code>)</th>
+                    <th style="width:26%">72 局天梯满局表现 (<code>v7_best / a08</code>)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><b><code>move</code> 刷屏次数 / <code>cmd_rate</code></b></td>
+                    <td style="color:#fca5a5"><code>1,149 – 1,192 次</code> / <code>96.3% – 99.6%</code></td>
+                    <td style="color:#4ade80"><b><code>1 次</code> / <code>25.9%</code></b> (EPM 44)</td>
+                    <td><code>28.8% – 33.1%</code> (完全回归正常人类节奏)</td>
+                  </tr>
+                  <tr>
+                    <td><b>非法选兵回退率 (<code>fb</code>)</b></td>
+                    <td style="color:#fca5a5"><code>33% – 42%</code></td>
+                    <td style="color:#4ade80"><b><code>0.0%</code></b> (<code>masked_p = 100%</code>)</td>
+                    <td><code>1.3% – 2.4%</code> (远低于 5% 红线)</td>
+                  </tr>
+                  <tr>
+                    <td><b>建筑与经济落地</b></td>
+                    <td style="color:#fca5a5"><code>0</code> 建筑 · 13 探机 · 1 基地</td>
+                    <td style="color:#4ade80"><b><code>31/50 (62%)</code></b> · 2 基地 · 6 水晶 · BG/BF/光炮</td>
+                    <td>Easy 均 <b><code>49.8 – 70.2 农</code> / <code>2.83 – 3.67 矿</code> / <code>22 兵</code></b> · <b>PvP 首胜!</b></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- ============================================================ -->
+          <!-- V7 MODULE 03: VICTORY REPLAY TIMELINES + SVG #2 + CATALOG    -->
+          <!-- ============================================================ -->
+          <article id="v7-mod-victories" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(56,189,248,0.42);background:rgba(10,16,32,0.84);margin-bottom:22px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+              <h4 style="margin:0;font-size:16.5px;color:#7dd3fc">③ 72 场纯端到端天梯胜局解剖：3 盘全视野复盘时间轴 &amp; 6 盘已归档 <code>.SC2Replay</code></h4>
+              <span class="placeholder-tag real">6 REAL VICTORIES ARCHIVED · Z / T / P ALL WINNERS</span>
+            </div>
+
+            <p style="margin:0 0 14px;font-size:13px;color:#cbd5e1;line-height:1.75">
+              在完全零规则补丁（无自动采矿、无自动拍建筑、无自动集结进攻脚本）的前提下，我们通过 SC2 4.10 <code>disable_fog=True</code> 全视野逐帧解剖了 <code>v7_best_a08</code> 的 3 盘标志性胜局——从 <b>9.2 分钟 46 枪兵速推</b> 到 <b>20.4 分钟 72 狗顺滑转 16 飞龙</b> 再到 <b>17.0 分钟机械化坦克破 Medium</b>，全部由神经网络直接输出原始像素坐标与单调选兵指针打出：
+            </p>
+
+            <!-- Bespoke XML-Safe SVG #2: 3 Real Victory Timelines -->
+            <div style="margin:0 0 16px;padding:12px;border-radius:12px;background:#040812;border:1px solid rgba(56,189,248,0.34)">
+              <svg viewBox="0 0 1060 380" style="width:100%;height:auto;display:block" xmlns="http://www.w3.org/2000/svg">
+                <rect x="0" y="0" width="1060" height="380" rx="10" fill="#040812"/>
+                <text x="20" y="28" fill="#e2e8f0" font-size="14" font-weight="800">纯端到端实机胜局全视野时间轴（disable_fog=True · 零任何脚本补丁 · 100% 神经网络原生操作）</text>
+
+                <!-- Time Axis Header -->
+                <line x1="210" y1="48" x2="1020" y2="48" stroke="#334155" stroke-width="1.5"/>
+                <text x="210" y="43" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="ui-monospace,monospace">0m</text>
+                <text x="412" y="43" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="ui-monospace,monospace">5m</text>
+                <text x="615" y="43" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="ui-monospace,monospace">10m</text>
+                <text x="817" y="43" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="ui-monospace,monospace">15m</text>
+                <text x="1020" y="43" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="ui-monospace,monospace">20m+</text>
+                <line x1="412" y1="48" x2="412" y2="364" stroke="#1e293b" stroke-dasharray="4 4"/>
+                <line x1="615" y1="48" x2="615" y2="364" stroke="#1e293b" stroke-dasharray="4 4"/>
+                <line x1="817" y1="48" x2="817" y2="364" stroke="#1e293b" stroke-dasharray="4 4"/>
+                <line x1="1020" y1="48" x2="1020" y2="364" stroke="#1e293b" stroke-dasharray="4 4"/>
+
+                <!-- TRACK 1: TvT Easy 9.2m -->
+                <rect x="14" y="60" width="184" height="90" rx="8" fill="#0b182e" stroke="#38bdf8" stroke-opacity="0.6"/>
+                <text x="24" y="80" fill="#7dd3fc" font-size="12.5" font-weight="800">🔵 胜局 #1 · TvT Easy</text>
+                <text x="24" y="98" fill="#e2e8f0" font-size="11" font-family="ui-monospace,monospace">KairosJunctionLE</text>
+                <text x="24" y="116" fill="#4ade80" font-size="11.5" font-weight="800">WIN @ 9.2 分钟速推</text>
+                <text x="24" y="135" fill="#94a3b8" font-size="10.3">终局 78/78 人口满编</text>
+
+                <rect x="210" y="96" width="372" height="16" rx="8" fill="#0284c7" fill-opacity="0.4" stroke="#38bdf8"/>
+                <circle cx="412" cy="104" r="6" fill="#38bdf8" stroke="#fff" stroke-width="1.5"/>
+                <rect x="278" y="60" width="218" height="32" rx="5" fill="#0f2544" stroke="#38bdf8" stroke-opacity="0.5"/>
+                <text x="286" y="74" fill="#bae6fd" font-size="10.3" font-weight="700">@5m: 20 SCV · 4 兵营 · 11 枪兵 + 死神</text>
+                <text x="286" y="87" fill="#7dd3fc" font-size="10" font-family="ui-monospace,monospace">余矿仅 215 (极高花钱效率!)</text>
+
+                <circle cx="582" cy="104" r="7.5" fill="#22c55e" stroke="#fff" stroke-width="2"/>
+                <rect x="520" y="118" width="290" height="34" rx="5" fill="#052e16" stroke="#22c55e" stroke-opacity="0.65"/>
+                <text x="530" y="133" fill="#86efac" font-size="10.8" font-weight="800">🏆 @9.2m 推平：46 枪兵 + 3 死神 + 2 星轨 3 矿骡</text>
+                <text x="530" y="146" fill="#bbf7d0" font-size="10" font-family="ui-monospace,monospace">78/78 满人口正面对攻，干净利落终结比赛</text>
+
+                <!-- TRACK 2: ZvZ Easy 20.4m -->
+                <rect x="14" y="166" width="184" height="90" rx="8" fill="#180e2b" stroke="#a855f7" stroke-opacity="0.6"/>
+                <text x="24" y="186" fill="#d8b4fe" font-size="12.5" font-weight="800">🟣 胜局 #2 · ZvZ Easy</text>
+                <text x="24" y="204" fill="#e2e8f0" font-size="11" font-family="ui-monospace,monospace">WintersGateLE</text>
+                <text x="24" y="222" fill="#4ade80" font-size="11.5" font-weight="800">WIN @ 20.4 分钟清场</text>
+                <text x="24" y="241" fill="#94a3b8" font-size="10.3">终局 106/146 龙狗全灭</text>
+
+                <rect x="210" y="203" width="810" height="16" rx="8" fill="#7c3aed" fill-opacity="0.38" stroke="#a855f7"/>
+                <circle cx="412" cy="211" r="6" fill="#a855f7" stroke="#fff" stroke-width="1.5"/>
+                <rect x="336" y="166" width="154" height="30" rx="5" fill="#1f1238" stroke="#a855f7" stroke-opacity="0.5"/>
+                <text x="344" y="180" fill="#e9d5ff" font-size="10.3" font-weight="700">@5m: 46 提速狗</text>
+                <text x="344" y="192" fill="#c084fc" font-size="9.8" font-family="ui-monospace,monospace">余矿仅 25!</text>
+
+                <circle cx="615" cy="211" r="6" fill="#a855f7" stroke="#fff" stroke-width="1.5"/>
+                <rect x="536" y="224" width="160" height="30" rx="5" fill="#1f1238" stroke="#a855f7" stroke-opacity="0.5"/>
+                <text x="544" y="238" fill="#e9d5ff" font-size="10.3" font-weight="700">@10m: 72 狗狂潮</text>
+                <text x="544" y="250" fill="#c084fc" font-size="9.8" font-family="ui-monospace,monospace">余矿仅 45!</text>
+
+                <circle cx="817" cy="211" r="6" fill="#c084fc" stroke="#fff" stroke-width="1.5"/>
+                <rect x="720" y="166" width="176" height="30" rx="5" fill="#1f1238" stroke="#c084fc" stroke-opacity="0.6"/>
+                <text x="728" y="180" fill="#f3e8ff" font-size="10.3" font-weight="700">@15m: 科技转型成功!</text>
+                <text x="728" y="192" fill="#d8b4fe" font-size="9.8">55 狗 + 8 飞龙 (Mutalisk)</text>
+
+                <circle cx="1020" cy="211" r="7.5" fill="#22c55e" stroke="#fff" stroke-width="2"/>
+                <rect x="738" y="224" width="308" height="34" rx="5" fill="#052e16" stroke="#22c55e" stroke-opacity="0.65"/>
+                <text x="748" y="239" fill="#86efac" font-size="10.6" font-weight="800">🏆 @20.4m 全灭：45 狗 + 16 飞龙 + 2 龙塔 + 3 女王</text>
+                <text x="748" y="252" fill="#bbf7d0" font-size="9.8" font-family="ui-monospace,monospace">44 工蜂 · 106/146 人口 · 自主爆空军拆光残余建筑!</text>
+
+                <!-- TRACK 3: TvT Medium 17.0m -->
+                <rect x="14" y="272" width="184" height="90" rx="8" fill="#1c1607" stroke="#fbbf24" stroke-opacity="0.65"/>
+                <text x="24" y="292" fill="#fde68a" font-size="12.5" font-weight="800">🔥 胜局 #3 · TvT Medium</text>
+                <text x="24" y="310" fill="#e2e8f0" font-size="11" font-family="ui-monospace,monospace">LostandFoundLE</text>
+                <text x="24" y="328" fill="#4ade80" font-size="11.5" font-weight="800">WIN @ 17.0m 首破 d=3!</text>
+                <text x="24" y="347" fill="#94a3b8" font-size="10.3">枪兵 + 死神 + 攻城坦克</text>
+
+                <rect x="210" y="309" width="688" height="16" rx="8" fill="#d97706" fill-opacity="0.38" stroke="#fbbf24"/>
+                <circle cx="412" cy="317" r="6" fill="#fbbf24" stroke="#fff" stroke-width="1.5"/>
+                <rect x="302" y="272" width="236" height="30" rx="5" fill="#261c08" stroke="#fbbf24" stroke-opacity="0.55"/>
+                <text x="310" y="286" fill="#fef3c7" font-size="10.3" font-weight="700">@5m: 10 枪兵 + 6 死神 + 科技重工 + 2 矿骡</text>
+                <text x="310" y="298" fill="#fde68a" font-size="9.8">正面压制 Medium AI 经济线</text>
+
+                <circle cx="817" cy="317" r="6" fill="#fb923c" stroke="#fff" stroke-width="1.5"/>
+                <rect x="652" y="272" width="200" height="30" rx="5" fill="#261c08" stroke="#fb923c" stroke-opacity="0.55"/>
+                <text x="660" y="286" fill="#ffedd5" font-size="10.3" font-weight="700">@15m: 敌军全线崩溃</text>
+                <text x="660" y="298" fill="#fdba74" font-size="9.8" font-family="ui-monospace,monospace">ENE(bld=1, units=0)</text>
+
+                <circle cx="898" cy="317" r="7.5" fill="#22c55e" stroke="#fff" stroke-width="2"/>
+                <rect x="634" y="330" width="320" height="34" rx="5" fill="#052e16" stroke="#22c55e" stroke-opacity="0.65"/>
+                <text x="644" y="345" fill="#86efac" font-size="10.6" font-weight="800">🏆 @17.0m 终结 Medium：26 枪兵 + 2 死神 + 攻城坦克</text>
+                <text x="644" y="358" fill="#bbf7d0" font-size="9.8">证明纯端到端 SL 已具备击败 Medium AI 的完整火力与兵种协同!</text>
+              </svg>
+              <div class="dd-svg-caption"><b>图 1.3-V7B</b>：3 盘纯端到端实机胜局全视野时间轴。注意 @5m~10m 余矿压低至 <code>25–215</code>（高 MMR 花钱纪律）、自主二本转 16 飞龙与攻城坦克协同推进。</div>
+            </div>
+
+            <!-- Per-race 72-game breakdown + 6 archived SC2Replays -->
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:14px">
+              <div style="padding:14px 16px;border-radius:12px;background:rgba(168,85,247,0.09);border:1px solid rgba(168,85,247,0.38)">
+                <div style="font-weight:800;font-size:13.5px;color:#d8b4fe;margin-bottom:6px">🟣 虫族 Zerg（72 局最强正面兵力）</div>
+                <div style="font-size:12px;color:#e2e8f0;line-height:1.68">
+                  • <b>v7_best Easy</b>：<code>1W/3L/2T</code> · 均 <b>59.2 农 / 61.7 兵 / 4.67 矿</b> · 21.3m<br>
+                  • <b>v7_a08 Easy</b>：<code>1W/2L/3T</code> (<b>67% 不败</b>) · <code>bld 55.9%</code> · 56.3 兵<br>
+                  • <b>Medium</b>：<code>v7_best</code> 拿下 <b>ZvZ Med 首胜</b> (<code>31.7 兵</code>)
+                </div>
+              </div>
+              <div style="padding:14px 16px;border-radius:12px;background:rgba(56,189,248,0.09);border:1px solid rgba(56,189,248,0.38)">
+                <div style="font-weight:800;font-size:13.5px;color:#7dd3fc;margin-bottom:6px">🔵 人族 Terran（Easy/Med 双胜 · 最高建造率）</div>
+                <div style="font-size:12px;color:#e2e8f0;line-height:1.68">
+                  • <b>v7_best Easy</b>：<code>0W/3L/3T</code> · 均 42.8 农 / 27.0 兵 / <b>23.2m</b><br>
+                  • <b>v7_a08 Easy</b>：<b><code>1W/4L/1T</code></b> (9.2m 46 枪兵速推) · <code>bld 58.6%</code><br>
+                  • <b>v7_a08 Medium</b>：<b><code>1W/4L/1T</code></b> (17.0m 死神坦克破 Med) · <code>bld 60.9%</code>
+                </div>
+              </div>
+              <div style="padding:14px 16px;border-radius:12px;background:rgba(251,191,36,0.09);border:1px solid rgba(251,191,36,0.38)">
+                <div style="font-weight:800;font-size:13.5px;color:#fde68a;margin-bottom:6px">🟡 神族 Protoss（306cf1f 后满血复活）</div>
+                <div style="font-size:12px;color:#e2e8f0;line-height:1.68">
+                  • <b>v7_best Easy</b>：<b><code>1W/3L/2T</code> (PvP 首胜!)</b> · 49.8 农 · <code>bld 57.2%</code><br>
+                  • <b>v7_a08 Easy</b>：<code>0W/3L/3T</code> · 均 <b>70.2 农 / 22.0 兵 / 3.67 矿 / 24.4m</b><br>
+                  • <b>短板诚实记录</b>：Med 仅均 <code>7.2–9.8 兵</code>（受供电圈折跃门建造敏感性限制）
+                </div>
+              </div>
+            </div>
+
+            <div style="padding:12px 14px;border-radius:10px;background:rgba(2,6,23,0.72);border:1px solid rgba(56,189,248,0.28);font-size:12px;color:#cbd5e1;line-height:1.7">
+              <b>💾 已归档 6 盘原生 <code>.SC2Replay</code> 胜局文件（<code>results/sc2_replays/ai_ladder/</code>，可直接用 SC2 客户端回放或录 MP4 填入上方剧场）</b>：<br>
+              ① <code>v7_best_a08_d2_Easy_g02_TvT_victory.SC2Replay</code> (23K · 9.2m 46枪兵) &nbsp;·&nbsp;
+              ② <code>v7_best_a08_d2_Easy_g07_ZvZ_victory.SC2Replay</code> (54K · 20.4m 72狗转16飞龙) &nbsp;·&nbsp;
+              ③ <code>v7_best_a08_d3_Medium_g09_TvT_victory.SC2Replay</code> (31K · 17.0m 坦克破 Med)<br>
+              ④ <code>v7_best_d2_Easy_g01_PvP_victory.SC2Replay</code> (26K · 神族首胜) &nbsp;·&nbsp;
+              ⑤ <code>v7_best_d2_Easy_g08_ZvZ_victory.SC2Replay</code> (58K · 虫族 Easy 胜) &nbsp;·&nbsp;
+              ⑥ <code>v7_best_d3_Medium_g12_ZvZ_victory.SC2Replay</code> (55K · 虫族破 Med 胜)
+            </div>
+          </article>
+
+          <!-- ============================================================ -->
+          <!-- V7 MODULE 04: 5 STRUCTURAL CEILINGS & ROUTE A vs ROUTE B     -->
+          <!-- ============================================================ -->
+          <article id="v7-mod-ceilings" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(251,191,36,0.42);background:rgba(10,16,32,0.84)">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+              <h4 style="margin:0;font-size:16.5px;color:#fde68a">④ 诚实复盘：为什么纯 v7 SL 止步 ~950 BT Elo（39% Easy 平局）？—— 5 大结构性天花板 &amp; 下一步路线决策</h4>
+              <span class="placeholder-tag" style="background:rgba(251,191,36,0.18);border-color:rgba(251,191,36,0.55);color:#fde68a">NEXT DECISION · ROUTE A (RL) vs ROUTE B (v8)</span>
+            </div>
+
+            <div style="overflow-x:auto;margin-bottom:16px">
+              <table class="dd-table" style="margin:0">
+                <thead>
+                  <tr>
+                    <th style="width:21%">结构性天花板</th>
+                    <th style="width:39%">72 局硬数据实证现象</th>
+                    <th style="width:40%">物理/算法根因（为什么靠调 SL 超参救不了）</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><b>① 22.8 秒金鱼记忆 &amp; 探索失明</b></td>
+                    <td>Easy <b>7/18 (39%)</b> 局打满 25 分钟变平局——我方 50 农大军存活，但拆不完地图角落残余建筑；神族 <code>v7_a08</code> 均局 <code>24.4m</code> 却 0 胜 3 平。</td>
+                    <td>① KV-Cache <code>W=64</code> 仅记住 <b>22.8 秒</b>；② <code>visible</code> 通道只留 <code>arr==2</code> 丢弃了 <code>arr==1</code>（已探索迷雾）；③ 未喂官方 <code>start_locations</code>；④ 3.16.1 与 4.10 地图池 <b>0% 重合</b>。</td>
+                  </tr>
+                  <tr>
+                    <td><b>② 近矿禁区峰值偏置 &amp; 建造 ~56%</b></td>
+                    <td><code>T_arg=0.8</code> 让 <code>CantFindPlacementLocation</code> 从 <code>343→279</code>、建造率从 <code>54.4%→56.8%</code>（Med <code>49.9%→55.3%</code>），但 <code>CantBuildTooCloseToResources</code> 反而从 <b><code>103 → 151</code></b>！</td>
+                    <td>SC2 基地与晶体矿之间存在不可见的 3 格采矿禁区，模型坐标峰值正好系统性偏进禁区边缘，降温反而放大了系统偏差；神族则额外受水晶供电圈 <code>CantBuildTooFarFromBuildPowerSource (47)</code> 敏感性制约。</td>
+                  </tr>
+                  <tr>
+                    <td><b>③ <code>selected_units_max_k = 16</code> 添油帽</b></td>
+                    <td>200 人口成型部队无法一框全军总攻，常分成 16 单位小股分批交战，在面对 Medium AI 抱团防守时被逐个击破。</td>
+                    <td>单调指针上限写死 <code>K=16</code>；人类大师会频繁用编队热键一键选中 40~80 部队，而纯端到端无编队槽时每步最多只拉 16 个单位。</td>
+                  </tr>
+                  <tr>
+                    <td><b>④ 人类录像缺“死磕清尾”奖励信号</b></td>
+                    <td>人类天梯一旦崩盘立刻打 <code>GG</code> 退出，而 Built-in AI 会把最后一栋建筑死守到底，SL 行为克隆天然几乎没见过“全图扫荡残余建筑”样本。</td>
+                    <td>行为克隆（BC）只能逼近人类动作平均分布，没有任何胜负信号、建筑击毁奖励或拒单负反馈；<code>T=1.0</code> 下的推家收尾必须由 RL 胜负信号或显式探索机制补齐。</td>
+                  </tr>
+                  <tr>
+                    <td><b>⑤ 35.75M 三族共享容量上限</b></td>
+                    <td>48k 步末段 Val 停在 <code>3.9129</code>（40.5k→48k 平台化），三族 22.7k 轨共享 ~20–25M 有效活跃参数已逼近单卡容量平衡点。</td>
+                    <td>跨三族 640 技能 × 320 单位 × 128² 空间的复杂决策，若想单靠 SL 推向 <code>Easy≥80% / Med≥50%</code>，需要同步扩记忆、扩视野并放大参数量。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="dd-split" style="margin-top:0">
+              <div class="dd-callout ok" style="margin-top:0">
+                <b>🚀 路线 A：先跑 12–24h Phase 2 RL 闭环验证（低成本验证“胜负信号红利”）</b><br>
+                • <b>前置必做</b>：完整审计改造 <code>algos/rl_league_train.py</code> 与 <code>envs/sc2_worker_pool.py</code>，确保 100% 兼容 v7（<code>640</code> 词表 / <code>128²</code> 16ch / <code>&lt;NO_UNIT&gt;</code> / <code>10×10 Fine Conv</code> / <code>306cf1f</code> 双向拦截），过全量单测再发车。<br>
+                • <b>验证目标</b>：以 <code>v7 best.pt</code> 为主将 + 冻结 KL 锚点，在 4×A100 上直打 Built-in Easy/Medium，检验引入真实胜负奖励后能否自主学会<b>把 7 盘 25m 平局转化为胜局</b>，并自主压低近矿拒单（验证纯端到端 RL 纠偏能力）。<br>
+                • <b>投入</b>：无需重解数据，改完代码 12–24h 即出硬结论！
+              </div>
+              <div class="dd-callout" style="margin-top:0;border-color:rgba(192,132,252,0.5);background:rgba(168,85,247,0.08)">
+                <b>🧠 路线 B：立项 <code>v8</code> 超级底座（从根源破除 5 大天花板再进长程 RL）</b><br>
+                • <b>观测补全</b>：把 <code>visible</code> 拆出独立 <b><code>explored</code>（历史探索迷雾）</b>通道 + 接入官方 <b><code>start_locations</code>（合法出生点先验）</b> + 建筑禁区显式特征，彻底根治“找不到最后一座建筑”。<br>
+                • <b>记忆与选兵升级</b>：引入跨 64 步窗口的<b>持久 GRU/State 记忆</b>破除 22.8 秒金鱼窗口；把 <code>selected_units_max_k</code> 从 <b><code>16 → 48</code></b> 解放整编大军总攻。<br>
+                • <b>投入</b>：需重解 v8 分片 + 35~50h SL 重训，但将一举抬高后续整轮 Phase 2 League 的终极上限。
+              </div>
+            </div>
+          </article>
         </div>
 
         <!-- Standalone Offline Built-in AI Ladder Benchmark (Easy -> Hard -> Elite) -->
@@ -6377,7 +6923,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
             <button class="tab-btn active" data-iterf="all">全部版本</button>
             <button class="tab-btn" data-iterf="sl">Phase 1 SL</button>
             <button class="tab-btn" data-iterf="rl">RL &amp; 执行层</button>
-            <button class="tab-btn" data-iterf="planned">v7 演进</button>
+            <button class="tab-btn" data-iterf="planned">下一步 (RL / v8)</button>
           </div>
         </div>
 
@@ -6577,13 +7123,13 @@ bash scripts/launch_8xh100.sh stop rec</div>
         },
         {
           id: 1,
-          tag: "PHASE 1 · 大规模 SL 进行中 🚀",
-          cls: "st-ready",
-          title: "全三族监督学习 (8×H100 DDP)",
-          time: "暴雪官方 60k 零 Mod 录像解码 -> 90/10 Val 早停开训",
-          summary: "在 sl_allrace_v2 验证 8×H100 满载吞吐与收敛（378 轨 ~89 epochs 过拟合至 Loss=0.297）后，升级为暴雪官方 3.16.1-Pack_1 (~60,000 盘零 Mod 天梯局) + Classic Depot .s2ma 自动缓存 + Episode 级 90/10 Train/Val 切分，按 Val Loss 选 best.pt 并支持 DDP 同步早停。",
-          kpi: "Val Loss 持续收敛防过拟合 · 三族纯 SL 击败 Built-in AI Elite > 85% · 钻石 4000~4500 MMR",
-          cmd: "DECODE_WORKERS=128 bash scripts/prepare_all_data.sh && BATCH_SIZE=16 MAX_STEPS=30000 bash scripts/launch_8xh100.sh sl sl_allrace_v3_blizz316"
+          tag: "PHASE 1 · v7 48k 收官 🏆",
+          cls: "st-done",
+          title: "全三族纯端到端 SL (v1 → v7 收官)",
+          time: "已完成（4×A100 35.3h · BT Elo 949.2 ★ · 三族首破 Easy/Med）",
+          summary: "历经 v1→v7 七代实证迭代：根治双重因果泄露（v5）、升级 128²+1-bpp+2D-RoPE+单调指针（v6）、再通过探针扫清非方图 20px 黑边错位、pathable 极性反相、83 次矿脉劫持（<NO_UNIT>）与 306cf1f 神族 idx=627 零重训溢出修复（v7），在 72 场 25m 满局零补丁天梯赛把 BT Elo 从 492.6 → 595.0 → 949.2 ★，三族全获真实首胜并归档 6 盘胜局！",
+          kpi: "v7 Best Val 3.9129 @40.5k (零过拟合) · BT Elo 949.2 ★ · Easy 50% 不败 · 首破 Medium · atk_hijack 83→2",
+          cmd: "ARENA_MODELS='v7_best_a08=checkpoints/sl/sl_allrace_v7/best.pt' ARENA_DIFFS='2,3' bash scripts/launch_8xh100.sh arena"
         },
         {
           id: 2,
@@ -9401,9 +9947,10 @@ actions:
             const h = realSL.history.filter(r => r.per_head_nll && r.step > 0 && r.status !== "completed");
             const actNll = h.map(r => Number(r.per_head_nll.action_type || 0));
             const selNll = h.map(r => Number(r.per_head_nll.selected_units || 0));
+            const tgtUNll = h.map(r => Number(r.per_head_nll.target_unit || 0));
             const xyNll = h.map(r => Number(r.per_head_nll.target_xy != null ? r.per_head_nll.target_xy : ((r.per_head_nll.target_xy_coarse || 0) + (r.per_head_nll.target_xy_fine || 0))));
             const ent = h.map(r => Number((r.policy_stats && r.policy_stats.entropy_mean) || 0));
-            const maxY = Math.max(4, Math.ceil(Math.max(...actNll, ...selNll, ...xyNll, ...ent, 1) * 1.15));
+            const maxY = Math.max(4, Math.ceil(Math.max(...actNll, ...selNll, ...tgtUNll, ...xyNll, ...ent, 1) * 1.15));
             return {
               type: "line",
               xLabels: h.map(r => String(r.step)),
@@ -9411,6 +9958,7 @@ actions:
               series: [
                 { name: "action_type NLL", color: "#38bdf8", data: actNll },
                 { name: "selected_units Pointer NLL", color: "#a855f7", data: selNll },
+                { name: "target_unit (<NO_UNIT>) NLL", color: "#f472b6", data: tgtUNll },
                 { name: "target_xy (Coarse+Fine) NLL", color: "#fbbf24", data: xyNll },
                 { name: "Policy Entropy (策略探索熵)", color: "#22c55e", data: ent }
               ],
@@ -9786,14 +10334,14 @@ actions:
       drawMetricChart();
 
       // =========================
-      // 6B. PHASE 1 SL EXPERIMENT LOGBOOK COMPARISON CHART (REAL v2..v6 · INTERACTIVE ZOOM/PAN/TOOLTIP)
+      // 6B. PHASE 1 SL EXPERIMENT LOGBOOK COMPARISON CHART (REAL v2..v7 · INTERACTIVE ZOOM/PAN/TOOLTIP)
       // =========================
       let slXMin = 0, slXMax = 48000;
       let slYMin = 0, slYMax = 11.0;
       let slExpH = 460;
       let slHoverStep = null;
       let slBrushX0 = null, slBrushX1 = null;
-      const slSeriesVis = { v6_val: true, v6_train: true, v5_val: true, v5_train: true, v4_val: true, v3_val: true, v4_train: false, v3_train: false, v2_train: false };
+      const slSeriesVis = { v7_val: true, v7_train: true, v6_val: true, v6_train: false, v5_val: true, v5_train: false, v4_val: true, v3_val: true, v4_train: false, v3_train: false, v2_train: false };
       const _extractEvalPts = (run) => {
         if (!run) return [];
         if (run.evals && run.evals.length) {
@@ -9918,18 +10466,29 @@ actions:
           ctx.font = "800 11px -apple-system, sans-serif";
           ctx.fillText("v5 Best=6.81 @20k", xAt(20000) + 6, pad.t + 48);
         }
+        if (40500 >= slXMin && 40500 <= slXMax) {
+          ctx.strokeStyle = "rgba(16,185,129,0.92)";
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(xAt(40500), pad.t); ctx.lineTo(xAt(40500), pad.t + ch); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#6ee7b7";
+          ctx.font = "800 11.5px -apple-system, sans-serif";
+          ctx.fillText("🏆 v7 Best=3.91 @40.5k (BT Elo 949.2!)", xAt(40500) - 230, pad.t + 64);
+        }
         if (45500 >= slXMin && 45500 <= slXMax) {
-          ctx.strokeStyle = "rgba(56,189,248,0.88)";
-          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = "rgba(56,189,248,0.82)";
+          ctx.lineWidth = 1.5;
           ctx.setLineDash([6, 4]);
           ctx.beginPath(); ctx.moveTo(xAt(45500), pad.t); ctx.lineTo(xAt(45500), pad.t + ch); ctx.stroke();
           ctx.setLineDash([]);
           ctx.fillStyle = "#7dd3fc";
-          ctx.font = "800 11.5px -apple-system, sans-serif";
-          ctx.fillText("★ v6 Best=3.97 @45.5k (-41.8%!)", xAt(45500) - 205, pad.t + 66);
+          ctx.font = "800 11px -apple-system, sans-serif";
+          ctx.fillText("v6 Best=3.97 @45.5k", xAt(45500) - 135, pad.t + 82);
         }
 
         const runs = DATA.real_runs || [];
+        const v7 = runs.find(r => r.run_id === "sl_allrace_v7");
         const v6 = runs.find(r => r.run_id === "sl_allrace_v6_spatial128");
         const v5 = runs.find(r => r.run_id === "sl_allrace_v5_causal");
         const v4 = runs.find(r => r.run_id === "sl_allrace_v4_12k_reg");
@@ -9945,6 +10504,8 @@ actions:
         const sV5V = _extractEvalPts(v5);
         const sV6T = _extractTrainPts(v6);
         const sV6V = _extractEvalPts(v6);
+        const sV7T = _extractTrainPts(v7);
+        const sV7V = _extractEvalPts(v7);
 
         function plotPts(pts, color, width, dashed, markers) {
           if (!pts.length) return;
@@ -9975,25 +10536,31 @@ actions:
         if (slSeriesVis.v4_train) plotPts(sV4T, "rgba(52,211,153,0.55)", 1.5, true, false);
         if (slSeriesVis.v5_train) plotPts(sV5T, "rgba(251,146,60,0.62)", 1.5, true, false);
         if (slSeriesVis.v6_train) plotPts(sV6T, "rgba(103,232,249,0.58)", 1.5, true, false);
+        if (slSeriesVis.v7_train) plotPts(sV7T, "rgba(52,211,153,0.60)", 1.6, true, false);
         if (slSeriesVis.v3_val) {
-          plotPts(sV3V, "#f87171", 2.6, false, true);
+          plotPts(sV3V, "#f87171", 2.4, false, true);
           ctx.fillStyle = "#f87171"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8;
-          ctx.beginPath(); ctx.arc(xAt(6250), yAt(5.7195), 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(xAt(6250), yAt(5.7195), 5.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
         if (slSeriesVis.v4_val) {
-          plotPts(sV4V, "#22c55e", 2.8, false, true);
+          plotPts(sV4V, "#22c55e", 2.5, false, true);
           ctx.fillStyle = "#22c55e"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8;
-          ctx.beginPath(); ctx.arc(xAt(9950), yAt(6.1655), 5.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(xAt(9950), yAt(6.1655), 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
         if (slSeriesVis.v5_val) {
-          plotPts(sV5V, "#fbbf24", 3.0, false, true);
+          plotPts(sV5V, "#fbbf24", 2.8, false, true);
           ctx.fillStyle = "#fbbf24"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.0;
-          ctx.beginPath(); ctx.arc(xAt(20000), yAt(6.8128), 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(xAt(20000), yAt(6.8128), 6.0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
         if (slSeriesVis.v6_val) {
-          plotPts(sV6V, "#38bdf8", 3.8, false, true);
-          ctx.fillStyle = "#38bdf8"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.4;
-          ctx.beginPath(); ctx.arc(xAt(45500), yAt(3.9669), 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          plotPts(sV6V, "#38bdf8", 3.2, false, true);
+          ctx.fillStyle = "#38bdf8"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(xAt(45500), yAt(3.9669), 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        if (slSeriesVis.v7_val) {
+          plotPts(sV7V, "#10b981", 4.0, false, true);
+          ctx.fillStyle = "#10b981"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.arc(xAt(40500), yAt(3.9129), 7.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         }
 
         // Brush selection box
@@ -10014,6 +10581,8 @@ actions:
           ctx.lineWidth = 1.2;
           ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + ch); ctx.stroke();
           [
+            [slSeriesVis.v7_val, sV7V, "#10b981"],
+            [slSeriesVis.v7_train, sV7T, "#34d399"],
             [slSeriesVis.v6_val, sV6V, "#38bdf8"],
             [slSeriesVis.v6_train, sV6T, "#67e8f9"],
             [slSeriesVis.v5_val, sV5V, "#fbbf24"],
@@ -10035,10 +10604,10 @@ actions:
 
         // Legend top bar
         const leg = [
-          ["#38bdf8", "v6_spatial128 Val (96实测点 · 3.97@45.5k ★)", false],
-          ["#67e8f9", "v6 Train (虚线)", true],
-          ["#fbbf24", "v5_causal Val (6.81@20k)", false],
-          ["#fb923c", "v5 Train", true],
+          ["#10b981", "v7_dynmask Val (96实测点 · 3.91@40.5k 🏆)", false],
+          ["#34d399", "v7 Train (虚线)", true],
+          ["#38bdf8", "v6 Val (3.97@45.5k)", false],
+          ["#fbbf24", "v5 Val (6.81)", false],
           ["#22c55e", "v4 Val", false],
           ["#f87171", "v3 Val", false]
         ];
@@ -10121,11 +10690,14 @@ actions:
 
           if (slTooltip) {
             const runs = DATA.real_runs || [];
+            const v7 = runs.find(r => r.run_id === "sl_allrace_v7");
             const v6 = runs.find(r => r.run_id === "sl_allrace_v6_spatial128");
             const v5 = runs.find(r => r.run_id === "sl_allrace_v5_causal");
             const v4 = runs.find(r => r.run_id === "sl_allrace_v4_12k_reg");
             const v3 = runs.find(r => r.run_id === "sl_allrace_v3_blizz316");
             const v2 = runs.find(r => r.run_id === "sl_allrace_v2");
+            const p7v = _nearestVal(_extractEvalPts(v7), slHoverStep, 700);
+            const p7t = _nearestVal(_extractTrainPts(v7), slHoverStep, 450);
             const p6v = _nearestVal(_extractEvalPts(v6), slHoverStep, 700);
             const p6t = _nearestVal(_extractTrainPts(v6), slHoverStep, 450);
             const p5v = _nearestVal(_extractEvalPts(v5), slHoverStep, 600);
@@ -10136,13 +10708,11 @@ actions:
             const p3t = _nearestVal(_extractTrainPts(v3), slHoverStep, 400);
             const p2t = _nearestVal(_extractTrainPts(v2), slHoverStep, 600);
             const rows = [];
-            if (slSeriesVis.v6_val) rows.push(["#38bdf8", "v6_spatial128 Val ★", p6v ? `${p6v[1].toFixed(4)} (@${p6v[0]})` : "—"]);
+            if (slSeriesVis.v7_val) rows.push(["#10b981", "v7_dynmask Val 🏆", p7v ? `${p7v[1].toFixed(4)} (@${p7v[0]})` : "—"]);
+            if (slSeriesVis.v7_train) rows.push(["#34d399", "v7_dynmask Train", p7t ? p7t[1].toFixed(4) : "—"]);
+            if (slSeriesVis.v6_val) rows.push(["#38bdf8", "v6_spatial128 Val", p6v ? `${p6v[1].toFixed(4)} (@${p6v[0]})` : "—"]);
             if (slSeriesVis.v6_train) rows.push(["#67e8f9", "v6_spatial128 Train", p6t ? p6t[1].toFixed(4) : "—"]);
             if (slSeriesVis.v5_val) rows.push(["#fbbf24", "v5_causal Val", p5v ? `${p5v[1].toFixed(4)} (@${p5v[0]})` : "—"]);
-            if (p6v && p5v && slSeriesVis.v6_val && slSeriesVis.v5_val) {
-              const diff65 = p6v[1] - p5v[1];
-              rows.push(["#4ade80", "v6 − v5 Val 降幅", `${diff65.toFixed(3)} (${((diff65 / p5v[1]) * 100).toFixed(1)}%)`]);
-            }
             if (slSeriesVis.v5_train) rows.push(["#fb923c", "v5_causal Train", p5t ? p5t[1].toFixed(4) : "—"]);
             if (slSeriesVis.v4_val) rows.push(["#22c55e", "v4 Val Loss", p4v ? `${p4v[1].toFixed(4)} (@${p4v[0]})` : "—"]);
             if (slSeriesVis.v3_val) rows.push(["#f87171", "v3 Val Loss", p3v ? `${p3v[1].toFixed(4)} (@${p3v[0]})` : "—"]);
@@ -10169,7 +10739,7 @@ actions:
           b.classList.add("active");
           const z = b.dataset.zoom;
           if (z === "zoom") { slXMin = 0; slXMax = 48000; slYMin = 0; slYMax = 11.0; }
-          else if (z === "v6") { slXMin = 0; slXMax = 48000; slYMin = 3.5; slYMax = 6.5; }
+          else if (z === "v6") { slXMin = 0; slXMax = 48000; slYMin = 3.4; slYMax = 6.2; }
           else if (z === "valley") { slXMin = 4500; slXMax = 15500; slYMin = 3.8; slYMax = 9.5; }
           else { slXMin = 0; slXMax = 48000; slYMin = 0; slYMax = 25.0; }
           drawSLExpCompare();
@@ -10195,8 +10765,8 @@ actions:
         let onlyVal = false;
         valOnlyBtn.onclick = () => {
           onlyVal = !onlyVal;
-          slSeriesVis.v6_val = true; slSeriesVis.v5_val = true; slSeriesVis.v4_val = true; slSeriesVis.v3_val = true;
-          slSeriesVis.v6_train = !onlyVal; slSeriesVis.v5_train = !onlyVal; slSeriesVis.v4_train = false; slSeriesVis.v3_train = false; slSeriesVis.v2_train = false;
+          slSeriesVis.v7_val = true; slSeriesVis.v6_val = true; slSeriesVis.v5_val = true; slSeriesVis.v4_val = true; slSeriesVis.v3_val = true;
+          slSeriesVis.v7_train = !onlyVal; slSeriesVis.v6_train = false; slSeriesVis.v5_train = false; slSeriesVis.v4_train = false; slSeriesVis.v3_train = false; slSeriesVis.v2_train = false;
           document.querySelectorAll("#slExpSeriesToggles input[data-series]").forEach(cb => {
             cb.checked = slSeriesVis[cb.dataset.series];
           });
@@ -12210,6 +12780,11 @@ actions:
             ["data-compute", "1.1", "12k 数据管线 & 算力", false],
             ["curves", "1.2", "SL 训练曲线 & 实时指标", false],
             ["sl-experiments", "1.3", "SL 实验全记录 (v1→v7)", false],
+            ["v7-live-showcase", "1.3A", "🏆 v7 48k 与首胜战报", false],
+            ["v7-mod-metrics", "①", "v5→v6→v7 逐头与口径", true],
+            ["v7-mod-protoss", "②", "神族 idx=627 零重训破案", true],
+            ["v7-mod-victories", "③", "三族胜局时间轴 & 录像", true],
+            ["v7-mod-ceilings", "④", "5大天花板 & RL/v8路线", true],
             ["v6-v7-postmortem-lab", "1.3B", "🧪 v6 教训与 5 大图解", false],
             ["v6-mod-spatial", "①", "非方图黑边 & 极性反转", true],
             ["v6-mod-temp", "②", "稀疏动作温度解耦定律", true],
@@ -12654,18 +13229,20 @@ actions:
           return att > 0 ? ok / att : 0;
         };
         entries.sort((a, b) => {
+          const eloDiff = Number(b[1].estimated_elo || 0) - Number(a[1].estimated_elo || 0);
+          if (Math.abs(eloDiff) > 1e-6) return eloDiff;
           const sDiff = _easyScore(b[1]) - _easyScore(a[1]);
           if (Math.abs(sDiff) > 1e-6) return sDiff;
-          const bDiff = _buildRate(b[1]) - _buildRate(a[1]);
-          if (Math.abs(bDiff) > 1e-6) return bDiff;
-          return Number(b[1].estimated_elo || 0) - Number(a[1].estimated_elo || 0);
+          return _buildRate(b[1]) - _buildRate(a[1]);
         });
 
         const fmtTier = (t) => {
           if (!t || !t.games) return `<span style="color:#64748b">—</span>`;
           const pct = (Number(t.win_rate || 0) * 100).toFixed(1);
-          const col = t.win_rate >= 0.65 ? "#4ade80" : t.win_rate >= 0.35 ? "#fde047" : (t.ties > 0 ? "#fbbf24" : "#fca5a5");
-          return `<b style="color:${col}">${pct}%</b><br><span style="font-size:11px;color:#94a3b8">${t.wins}W/${t.losses}L/${t.ties}T · ${Number(t.avg_duration_min || 0).toFixed(1)}m</span>`;
+          const unbeaten = Number(t.wins || 0) + Number(t.ties || 0);
+          const col = t.win_rate >= 0.65 ? "#4ade80" : t.wins > 0 ? "#34d399" : (t.ties > 0 ? "#fbbf24" : "#fca5a5");
+          const unbNote = (t.wins > 0 && t.ties > 0) ? ` · ${((unbeaten / t.games) * 100).toFixed(0)}%不败` : "";
+          return `<b style="color:${col}">${pct}%</b><br><span style="font-size:11px;color:#94a3b8">${t.wins}W/${t.losses}L/${t.ties}T · ${Number(t.avg_duration_min || 0).toFixed(1)}m${unbNote}</span>`;
         };
 
         const rowsHtml = entries.map(([name, m], idx) => {
@@ -12689,23 +13266,24 @@ actions:
           const tempTag = m.temperature !== undefined ? `T=${m.temperature}${m.arg_temperature !== undefined && m.arg_temperature !== null ? `/a${m.arg_temperature}` : ""}` : "";
 
           const step = Number((m.meta && m.meta.step) || 0);
-          const rowBg = idx === 0 ? "background:rgba(56,189,248,0.10)" : "";
+          const rowBg = idx === 0 ? "background:rgba(16,185,129,0.13)" : (idx === 1 && Number(m.estimated_elo || 0) >= 900 ? "background:rgba(56,189,248,0.08)" : "");
           const atkHij = tierVals.reduce((s, t) => s + Number(t.neutral_attack_hijack_cnt || 0), 0);
           const neutHijRate = (Number(refTier.neutral_hijack_rate || 0) * 100).toFixed(0);
+          const atkCol = atkHij <= 5 ? "#4ade80" : (atkHij <= 15 ? "#fde047" : "#fca5a5");
           const gateOk = Boolean(tiers.d2 && tiers.d3 && tiers.d2.win_rate >= 0.8 && tiers.d3.win_rate >= 0.5 && (bAtt === 0 || (bOk / bAtt) >= 0.8));
           const gateTag = (tiers.d2 && tiers.d3)
-            ? (gateOk ? `<span class="placeholder-tag real">PASS</span>` : `<span class="placeholder-tag">待达标</span>`)
+            ? (gateOk ? `<span class="placeholder-tag real">PASS</span>` : `<span class="placeholder-tag" style="color:#fde68a;border-color:rgba(251,191,36,0.5)">破冰待达标</span>`)
             : `<span class="placeholder-tag">d2 诊断</span>`;
           return `
             <tr style="${rowBg}">
               <td><b><code>${name}</code></b><br><span style="font-size:11px;color:#94a3b8">step ${step.toLocaleString()} · ${tempTag} · cmd ${cmdPct}% · 农${wkAvg}/兵${armyAvg}</span></td>
-              <td><b style="color:#7dd3fc;font-family:ui-monospace,monospace">${Number(m.estimated_elo || 0).toFixed(0)}</b><br>${gateTag}</td>
+              <td><b style="color:${Number(m.estimated_elo || 0) >= 900 ? "#4ade80" : "#7dd3fc"};font-family:ui-monospace,monospace">${Number(m.estimated_elo || 0).toFixed(1)}</b><br>${gateTag}</td>
               <td>${fmtTier(tiers.d2)}</td>
               <td>${fmtTier(tiers.d3)}</td>
               <td>${fmtTier(tiers.d5)}</td>
               <td>${fmtTier(tiers.d7)}</td>
               <td><b>${bPct}</b><br><span style="font-size:11px;color:#94a3b8">${bOk}/${bAtt} · fb ${fbPct}</span></td>
-              <td style="font-size:11.5px">${topRej}${atkHij > 0 ? `<br><span style="color:#fca5a5">atk_hijack: ${atkHij} · neut ${neutHijRate}%</span>` : `<br><span style="color:#94a3b8">neut ${neutHijRate}%</span>`}</td>
+              <td style="font-size:11.5px">${topRej}<br><span style="color:${atkCol}">atk_hijack: ${atkHij}</span> · <span style="color:#94a3b8">neut ${neutHijRate}%</span></td>
             </tr>
           `;
         }).join("");

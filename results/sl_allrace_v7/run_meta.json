@@ -1,0 +1,73 @@
+{
+  "schema_version": 2,
+  "run_id": "sl_allrace_v7",
+  "phase": "phase1-sl",
+  "mode": "all-race",
+  "strategy_tag": "v7-sim2real-dynmask-nounit-fineconv",
+  "started_at": "2026-12-31T04:40:49+0000",
+  "hostname": "trial-306065773-trialrun-306065773-executor-0",
+  "git_commit": "unknown",
+  "hardware": {
+    "device": "NVIDIA A100-SXM4-80GB",
+    "gpu_count": 4,
+    "mem_alloc_gb": 0.26,
+    "mem_reserved_gb": 0.3,
+    "mem_peak_gb": 0.27
+  },
+  "hyperparams": {
+    "arch": "yaml",
+    "batch_size_per_gpu": 16,
+    "batch_size_global": 64,
+    "unroll_length": 64,
+    "max_steps": 48000,
+    "lr": 0.00021,
+    "min_lr": 2.1e-05,
+    "warmup_steps": 1200,
+    "dropout": 0.1,
+    "weight_decay": 0.05,
+    "router_lr_scale": 0.1,
+    "grad_clip": 1.0,
+    "bf16": true,
+    "compile": true,
+    "world_size": 4,
+    "seed": 42,
+    "val_ratio": 0.1,
+    "eval_interval": 500,
+    "early_stop_patience": 0,
+    "causal_align": true,
+    "zero_is_selected": true,
+    "last_action_dropout": 0.5,
+    "use_v6_vocab": true,
+    "use_v6_spatial": true,
+    "use_v7_vocab": true,
+    "use_target_unit_null": true,
+    "use_sel_state_v7": true,
+    "use_fine_conv_v7": true,
+    "use_hybrid_2d_rope": true,
+    "monotonic_selected_units": true,
+    "streaming_shards": false,
+    "winner_weight": 1.2,
+    "checkpoints_dir": "checkpoints/sl/sl_allrace_v7"
+  },
+  "model_params": {
+    "total": 35752580,
+    "active_per_step": 30001796,
+    "inactive_race_experts": 1769472,
+    "inactive_routed_experts": 3981312
+  },
+  "dataset_summary": {
+    "chunks_rank0": 108876,
+    "data_dir": "data/shards_v7_dynmask",
+    "backend": "pysc2",
+    "num_shards": 712,
+    "total_episodes": 22768,
+    "total_steps": 31567792,
+    "total_size_mb": 324252.22,
+    "race_totals": {
+      "zerg": 8192,
+      "terran": 8875,
+      "protoss": 5701
+    }
+  },
+  "extra": {}
+}

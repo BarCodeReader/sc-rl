@@ -1129,7 +1129,639 @@
         }
       },
       "saved_replays": []
+    },
+    "v7_best": {
+      "model_name": "v7_best",
+      "checkpoint": "checkpoints/sl/sl_allrace_v7/best.pt",
+      "meta": {
+        "step": 40500,
+        "best_val_loss": 3.9129,
+        "spatial_size": 128,
+        "num_action_types": 640,
+        "use_v6_vocab": true,
+        "use_v6_spatial": true,
+        "use_v7_vocab": true,
+        "use_target_unit_null": true,
+        "use_sel_state_v7": true,
+        "use_fine_conv_v7": true,
+        "use_hybrid_2d_rope": true,
+        "monotonic_selected_units": true
+      },
+      "deterministic": false,
+      "temperature": 1.0,
+      "arg_temperature": 1.0,
+      "forbid_neutral_attack_hijack": false,
+      "max_steps": 4200,
+      "games_per_diff": 18,
+      "estimated_elo": 934.0,
+      "evaluated_at": "2027-01-02 09:38:19",
+      "tiers": {
+        "d2": {
+          "difficulty": 2,
+          "difficulty_name": "Easy",
+          "games": 18,
+          "wins": 2,
+          "losses": 9,
+          "ties": 7,
+          "win_rate": 0.1111,
+          "loss_rate": 0.5,
+          "tie_rate": 0.3889,
+          "cmd_rate": 0.3062,
+          "cmd_accept_rate": 0.9502,
+          "build_attempts": 1291,
+          "build_accepted": 703,
+          "build_accept_rate": 0.5445,
+          "fallback_units_rate": 0.0179,
+          "neutral_hijack_cnt": 1806,
+          "neutral_attack_hijack_cnt": 3,
+          "neutral_hijack_rate": 0.0952,
+          "avg_masked_prob_mass": 0.9996,
+          "epm": 51.4,
+          "peak_workers": 50.6,
+          "peak_army": 34.0,
+          "expansions": 3.33,
+          "killed_value": 5540.3,
+          "kill_loss_ratio": 55.403,
+          "avg_duration_min": 21.2,
+          "top_reject_codes": [
+            [
+              "CantFindPlacementLocation",
+              384
+            ],
+            [
+              "CantLandLocationInvalid",
+              170
+            ],
+            [
+              "NotSupported",
+              109
+            ],
+            [
+              "CantBuildTooCloseToResources",
+              99
+            ],
+            [
+              "MustBuildRefineryFirst",
+              27
+            ],
+            [
+              "RequiresHealTarget",
+              26
+            ]
+          ],
+          "top_build_reject_codes": [
+            [
+              "CantFindPlacementLocation",
+              343
+            ],
+            [
+              "CantBuildTooCloseToResources",
+              103
+            ],
+            [
+              "NotSupported",
+              51
+            ],
+            [
+              "CantLandLocationInvalid",
+              27
+            ],
+            [
+              "CantBuildTooFarFromBuildPowerSource",
+              23
+            ],
+            [
+              "TargetIsOutOfRange",
+              22
+            ]
+          ],
+          "per_race": {
+            "zerg": {
+              "games": 6,
+              "wins": 1,
+              "losses": 3,
+              "ties": 2,
+              "win_rate": 0.1667,
+              "cmd_rate": 0.3071,
+              "cmd_accept_rate": 0.9582,
+              "build_attempts": 414,
+              "build_accepted": 205,
+              "build_accept_rate": 0.4952,
+              "epm": 51.6,
+              "peak_workers": 59.2,
+              "peak_army": 61.7,
+              "expansions": 4.67,
+              "avg_duration_min": 21.3
+            },
+            "terran": {
+              "games": 6,
+              "wins": 0,
+              "losses": 3,
+              "ties": 3,
+              "win_rate": 0.0,
+              "cmd_rate": 0.3236,
+              "cmd_accept_rate": 0.9475,
+              "build_attempts": 410,
+              "build_accepted": 231,
+              "build_accept_rate": 0.5634,
+              "epm": 54.4,
+              "peak_workers": 42.8,
+              "peak_army": 27.0,
+              "expansions": 2.5,
+              "avg_duration_min": 23.2
+            },
+            "protoss": {
+              "games": 6,
+              "wins": 1,
+              "losses": 3,
+              "ties": 2,
+              "win_rate": 0.1667,
+              "cmd_rate": 0.2877,
+              "cmd_accept_rate": 0.945,
+              "build_attempts": 467,
+              "build_accepted": 267,
+              "build_accept_rate": 0.5717,
+              "epm": 48.3,
+              "peak_workers": 49.8,
+              "peak_army": 13.3,
+              "expansions": 2.83,
+              "avg_duration_min": 18.9
+            }
+          },
+          "elapsed_sec": 1435.8
+        },
+        "d3": {
+          "difficulty": 3,
+          "difficulty_name": "Medium",
+          "games": 18,
+          "wins": 1,
+          "losses": 16,
+          "ties": 1,
+          "win_rate": 0.0556,
+          "loss_rate": 0.8889,
+          "tie_rate": 0.0556,
+          "cmd_rate": 0.2761,
+          "cmd_accept_rate": 0.9461,
+          "build_attempts": 942,
+          "build_accepted": 470,
+          "build_accept_rate": 0.4989,
+          "fallback_units_rate": 0.0129,
+          "neutral_hijack_cnt": 1429,
+          "neutral_attack_hijack_cnt": 9,
+          "neutral_hijack_rate": 0.1027,
+          "avg_masked_prob_mass": 0.9995,
+          "epm": 46.4,
+          "peak_workers": 36.2,
+          "peak_army": 19.1,
+          "expansions": 2.11,
+          "killed_value": 3051.1,
+          "kill_loss_ratio": 30.511,
+          "avg_duration_min": 16.2,
+          "top_reject_codes": [
+            [
+              "CantFindPlacementLocation",
+              208
+            ],
+            [
+              "CantBuildTooCloseToResources",
+              186
+            ],
+            [
+              "CantLandLocationInvalid",
+              98
+            ],
+            [
+              "NotSupported",
+              61
+            ],
+            [
+              "MustBuildRefineryFirst",
+              35
+            ],
+            [
+              "CantBuildTooFarFromBuildPowerSource",
+              32
+            ]
+          ],
+          "top_build_reject_codes": [
+            [
+              "CantBuildTooCloseToResources",
+              193
+            ],
+            [
+              "CantFindPlacementLocation",
+              186
+            ],
+            [
+              "CantBuildTooFarFromBuildPowerSource",
+              32
+            ],
+            [
+              "NotSupported",
+              28
+            ],
+            [
+              "CantLandLocationInvalid",
+              13
+            ],
+            [
+              "CantBuildLocationInvalid",
+              12
+            ]
+          ],
+          "per_race": {
+            "zerg": {
+              "games": 6,
+              "wins": 1,
+              "losses": 5,
+              "ties": 0,
+              "win_rate": 0.1667,
+              "cmd_rate": 0.2735,
+              "cmd_accept_rate": 0.9388,
+              "build_attempts": 337,
+              "build_accepted": 107,
+              "build_accept_rate": 0.3175,
+              "epm": 45.9,
+              "peak_workers": 32.0,
+              "peak_army": 31.7,
+              "expansions": 2.33,
+              "avg_duration_min": 14.7
+            },
+            "terran": {
+              "games": 6,
+              "wins": 0,
+              "losses": 5,
+              "ties": 1,
+              "win_rate": 0.0,
+              "cmd_rate": 0.2615,
+              "cmd_accept_rate": 0.9432,
+              "build_attempts": 275,
+              "build_accepted": 164,
+              "build_accept_rate": 0.5964,
+              "epm": 43.9,
+              "peak_workers": 30.8,
+              "peak_army": 18.5,
+              "expansions": 2.17,
+              "avg_duration_min": 17.2
+            },
+            "protoss": {
+              "games": 6,
+              "wins": 0,
+              "losses": 6,
+              "ties": 0,
+              "win_rate": 0.0,
+              "cmd_rate": 0.2933,
+              "cmd_accept_rate": 0.9564,
+              "build_attempts": 330,
+              "build_accepted": 199,
+              "build_accept_rate": 0.603,
+              "epm": 49.3,
+              "peak_workers": 45.8,
+              "peak_army": 7.2,
+              "expansions": 1.83,
+              "avg_duration_min": 16.7
+            }
+          },
+          "elapsed_sec": 1377.3
+        }
+      },
+      "saved_replays": [
+        {
+          "file": "v7_best_d2_Easy_g01_PvP_victory.SC2Replay",
+          "difficulty": "Easy",
+          "outcome": "victory",
+          "race": "protoss"
+        },
+        {
+          "file": "v7_best_d2_Easy_g08_ZvZ_victory.SC2Replay",
+          "difficulty": "Easy",
+          "outcome": "victory",
+          "race": "zerg"
+        },
+        {
+          "file": "v7_best_d3_Medium_g12_ZvZ_victory.SC2Replay",
+          "difficulty": "Medium",
+          "outcome": "victory",
+          "race": "zerg"
+        }
+      ]
+    },
+    "v7_best_a08": {
+      "model_name": "v7_best_a08",
+      "checkpoint": "checkpoints/sl/sl_allrace_v7/best.pt",
+      "meta": {
+        "step": 40500,
+        "best_val_loss": 3.9129,
+        "spatial_size": 128,
+        "num_action_types": 640,
+        "use_v6_vocab": true,
+        "use_v6_spatial": true,
+        "use_v7_vocab": true,
+        "use_target_unit_null": true,
+        "use_sel_state_v7": true,
+        "use_fine_conv_v7": true,
+        "use_hybrid_2d_rope": true,
+        "monotonic_selected_units": true
+      },
+      "deterministic": false,
+      "temperature": 1.0,
+      "arg_temperature": 0.8,
+      "forbid_neutral_attack_hijack": false,
+      "max_steps": 4200,
+      "games_per_diff": 18,
+      "estimated_elo": 949.2,
+      "evaluated_at": "2027-01-02 10:25:19",
+      "tiers": {
+        "d2": {
+          "difficulty": 2,
+          "difficulty_name": "Easy",
+          "games": 18,
+          "wins": 2,
+          "losses": 9,
+          "ties": 7,
+          "win_rate": 0.1111,
+          "loss_rate": 0.5,
+          "tie_rate": 0.3889,
+          "cmd_rate": 0.3226,
+          "cmd_accept_rate": 0.9514,
+          "build_attempts": 1350,
+          "build_accepted": 767,
+          "build_accept_rate": 0.5681,
+          "fallback_units_rate": 0.0235,
+          "neutral_hijack_cnt": 1381,
+          "neutral_attack_hijack_cnt": 2,
+          "neutral_hijack_rate": 0.0669,
+          "avg_masked_prob_mass": 0.9996,
+          "epm": 54.2,
+          "peak_workers": 49.5,
+          "peak_army": 34.6,
+          "expansions": 2.72,
+          "killed_value": 5732.2,
+          "kill_loss_ratio": 57.322,
+          "avg_duration_min": 21.1,
+          "top_reject_codes": [
+            [
+              "CantFindPlacementLocation",
+              333
+            ],
+            [
+              "CantBuildTooCloseToResources",
+              149
+            ],
+            [
+              "NotSupported",
+              136
+            ],
+            [
+              "CantLandLocationInvalid",
+              104
+            ],
+            [
+              "CantBuildTooFarFromBuildPowerSource",
+              47
+            ],
+            [
+              "RequiresHealTarget",
+              46
+            ]
+          ],
+          "top_build_reject_codes": [
+            [
+              "CantFindPlacementLocation",
+              279
+            ],
+            [
+              "CantBuildTooCloseToResources",
+              151
+            ],
+            [
+              "NotSupported",
+              61
+            ],
+            [
+              "CantBuildTooFarFromBuildPowerSource",
+              47
+            ],
+            [
+              "CantBuildLocationInvalid",
+              25
+            ],
+            [
+              "TargetIsOutOfRange",
+              15
+            ]
+          ],
+          "per_race": {
+            "zerg": {
+              "games": 6,
+              "wins": 1,
+              "losses": 2,
+              "ties": 3,
+              "win_rate": 0.1667,
+              "cmd_rate": 0.3054,
+              "cmd_accept_rate": 0.952,
+              "build_attempts": 487,
+              "build_accepted": 272,
+              "build_accept_rate": 0.5585,
+              "epm": 51.3,
+              "peak_workers": 44.2,
+              "peak_army": 56.3,
+              "expansions": 3.17,
+              "avg_duration_min": 20.5
+            },
+            "terran": {
+              "games": 6,
+              "wins": 1,
+              "losses": 4,
+              "ties": 1,
+              "win_rate": 0.1667,
+              "cmd_rate": 0.3314,
+              "cmd_accept_rate": 0.9546,
+              "build_attempts": 220,
+              "build_accepted": 129,
+              "build_accept_rate": 0.5864,
+              "epm": 55.7,
+              "peak_workers": 34.2,
+              "peak_army": 25.5,
+              "expansions": 1.33,
+              "avg_duration_min": 18.3
+            },
+            "protoss": {
+              "games": 6,
+              "wins": 0,
+              "losses": 3,
+              "ties": 3,
+              "win_rate": 0.0,
+              "cmd_rate": 0.3311,
+              "cmd_accept_rate": 0.9476,
+              "build_attempts": 643,
+              "build_accepted": 366,
+              "build_accept_rate": 0.5692,
+              "epm": 55.6,
+              "peak_workers": 70.2,
+              "peak_army": 22.0,
+              "expansions": 3.67,
+              "avg_duration_min": 24.4
+            }
+          },
+          "elapsed_sec": 1419.4
+        },
+        "d3": {
+          "difficulty": 3,
+          "difficulty_name": "Medium",
+          "games": 18,
+          "wins": 1,
+          "losses": 15,
+          "ties": 2,
+          "win_rate": 0.0556,
+          "loss_rate": 0.8333,
+          "tie_rate": 0.1111,
+          "cmd_rate": 0.2841,
+          "cmd_accept_rate": 0.9441,
+          "build_attempts": 945,
+          "build_accepted": 523,
+          "build_accept_rate": 0.5534,
+          "fallback_units_rate": 0.0157,
+          "neutral_hijack_cnt": 1129,
+          "neutral_attack_hijack_cnt": 2,
+          "neutral_hijack_rate": 0.0825,
+          "avg_masked_prob_mass": 0.9995,
+          "epm": 47.7,
+          "peak_workers": 40.6,
+          "peak_army": 26.1,
+          "expansions": 2.44,
+          "killed_value": 3852.8,
+          "kill_loss_ratio": 38.528,
+          "avg_duration_min": 16.7,
+          "top_reject_codes": [
+            [
+              "CantFindPlacementLocation",
+              218
+            ],
+            [
+              "CantBuildTooCloseToResources",
+              144
+            ],
+            [
+              "CantLandLocationInvalid",
+              124
+            ],
+            [
+              "NotSupported",
+              77
+            ],
+            [
+              "CantBuildTooFarFromBuildPowerSource",
+              35
+            ],
+            [
+              "RequiresHealTarget",
+              25
+            ]
+          ],
+          "top_build_reject_codes": [
+            [
+              "CantFindPlacementLocation",
+              181
+            ],
+            [
+              "CantBuildTooCloseToResources",
+              145
+            ],
+            [
+              "CantBuildTooFarFromBuildPowerSource",
+              35
+            ],
+            [
+              "NotSupported",
+              27
+            ],
+            [
+              "CantBuildLocationInvalid",
+              19
+            ],
+            [
+              "TargetIsOutOfRange",
+              10
+            ]
+          ],
+          "per_race": {
+            "zerg": {
+              "games": 6,
+              "wins": 0,
+              "losses": 5,
+              "ties": 1,
+              "win_rate": 0.0,
+              "cmd_rate": 0.2817,
+              "cmd_accept_rate": 0.926,
+              "build_attempts": 332,
+              "build_accepted": 149,
+              "build_accept_rate": 0.4488,
+              "epm": 47.3,
+              "peak_workers": 43.8,
+              "peak_army": 35.2,
+              "expansions": 2.67,
+              "avg_duration_min": 14.9
+            },
+            "terran": {
+              "games": 6,
+              "wins": 1,
+              "losses": 4,
+              "ties": 1,
+              "win_rate": 0.1667,
+              "cmd_rate": 0.2872,
+              "cmd_accept_rate": 0.948,
+              "build_attempts": 276,
+              "build_accepted": 168,
+              "build_accept_rate": 0.6087,
+              "epm": 48.2,
+              "peak_workers": 37.7,
+              "peak_army": 33.2,
+              "expansions": 2.5,
+              "avg_duration_min": 18.4
+            },
+            "protoss": {
+              "games": 6,
+              "wins": 0,
+              "losses": 6,
+              "ties": 0,
+              "win_rate": 0.0,
+              "cmd_rate": 0.2835,
+              "cmd_accept_rate": 0.9583,
+              "build_attempts": 337,
+              "build_accepted": 206,
+              "build_accept_rate": 0.6113,
+              "epm": 47.6,
+              "peak_workers": 40.2,
+              "peak_army": 9.8,
+              "expansions": 2.17,
+              "avg_duration_min": 16.7
+            }
+          },
+          "elapsed_sec": 1395.8
+        }
+      },
+      "saved_replays": [
+        {
+          "file": "v7_best_a08_d2_Easy_g02_TvT_victory.SC2Replay",
+          "difficulty": "Easy",
+          "outcome": "victory",
+          "race": "terran"
+        },
+        {
+          "file": "v7_best_a08_d2_Easy_g07_ZvZ_victory.SC2Replay",
+          "difficulty": "Easy",
+          "outcome": "victory",
+          "race": "zerg"
+        },
+        {
+          "file": "v7_best_a08_d3_Medium_g09_TvT_victory.SC2Replay",
+          "difficulty": "Medium",
+          "outcome": "victory",
+          "race": "terran"
+        }
+      ]
     }
   },
-  "updated_at": "2026-12-30 07:12:37"
+  "updated_at": "2027-01-02 10:25:19"
 }

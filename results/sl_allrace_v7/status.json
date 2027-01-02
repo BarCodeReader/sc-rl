@@ -1,0 +1,16 @@
+{
+  "timestamp": "2027-01-01T15:58:03+0000",
+  "elapsed_sec": 127034.7,
+  "run_id": "sl_allrace_v7",
+  "phase": "phase1-sl",
+  "mode": "all-race",
+  "strategy_tag": "v7-sim2real-dynmask-nounit-fineconv",
+  "status": "completed",
+  "gpu_count": 4,
+  "gpu_mem_peak_gb": 62.32,
+  "step": 48000,
+  "total_steps": 48000,
+  "loss": 3.9129,
+  "steps_per_sec": 0.0,
+  "val_loss": 3.9129
+}

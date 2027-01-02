@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
-  "updated_at": "2026-12-30 16:40 CST",
-  "title": "SC-RL 全版本演进与迭代总日志（v1 → v6 → v7）",
-  "subtitle": "单一数据源（results/version_iteration_log.json）：完整沉淀每个版本暴露的核心问题、工程/算法解法、量化训练与真机效果，以及经同行代码审计确认的 v7 演进方案；运行 build_report.py 自动同步 HTML 与 docs/ITERATION_LOG.md。",
+  "updated_at": "2027-01-02 19:45 CST",
+  "title": "SC-RL 全版本演进与迭代总日志（v1 → v7 · 下一步路线）",
+  "subtitle": "单一数据源（results/version_iteration_log.json）：完整沉淀 v1→v7 每个版本暴露的核心问题、工程/算法解法、量化训练与 72 场真机胜率实测，以及 v7 结构性天花板与下一步路线决策；运行 build_report.py 自动同步 HTML 与 docs/ITERATION_LOG.md。",
   "versions": [
     {
       "id": "v1_arch_and_data_bootstrap",
@@ -254,11 +254,11 @@
     {
       "id": "v6_spatial2_rope_canonical",
       "version": "v6",
-      "codename": "sl_allrace_v6_spatial128 · 全栈 A+B+C+D1+E（Val -41.8% · 真机首现神族折跃门 🏆）",
-      "phase": "Phase 1 · 现役 SL 冠军 🏆",
+      "codename": "sl_allrace_v6_spatial128 · 全栈 A+B+C+D1+E（Val -41.8% · 真机首现神族折跃门）",
+      "phase": "Phase 1 · 128² 空间基座（已被 v7 超越）",
       "category": "sl",
-      "status": "completed",
-      "status_label": "已完成 · 48k 收官 (Val 3.9669 ★)",
+      "status": "superseded",
+      "status_label": "已迭代 · 48k 收官 (BT Elo 595.0)",
       "date": "2026-12-24 ~ 12-30",
       "commit": "49dbf29",
       "dataset": "Blizzard 3.16.1 重解 12,000 盘 → 23,990 轨 / 3,324.8 万步（750 分片，334.08 GB，99.96% 解码，Z:8551 T:9325 P:6114）",
@@ -294,38 +294,70 @@
     {
       "id": "v7_sl_elite_blueprint",
       "version": "v7",
-      "codename": "v7 终极统一版 · 非方图裁边 + pathable 自动极性 + 暴雪原生动态掩码 + <NO_UNIT> + 10×10 Fine 卷积",
-      "phase": "Phase 1 v7 · 代码与配置已全部落地 🚀",
+      "codename": "sl_allrace_v7 · 全栈 Sim2Real 对齐 + 原生动态掩码 + <NO_UNIT>（BT Elo 949.2 ★ · 三族首破 Easy/Medium 🏆）",
+      "phase": "Phase 1 · 现役 SL 冠军 🏆",
       "category": "sl",
-      "status": "active",
-      "status_label": "代码已落地 · 待节点验证并开跑 prepare-v7 / sl-v7",
-      "date": "2026-12-30 ~",
-      "commit": "v7.0",
-      "dataset": "统一 v7 全栈重解：非方图裁边 128² + 自动极性 pathable + 暴雪原生 RequestQuery 动态掩码 (80B/帧) + 优先级主指令 + 跨版本别名 + 拒收 MMR=None + StreamingShardDataset + is_winner 软加权",
-      "config_summary": "configs/v7.yaml | 100% 纯端到端零规则补丁：aspect-crop 128² + auto-polarity pathable + native RequestQuery(abilities) mask + target_unit <NO_UNIT/USE_POINT> + sel_summary/n_picked + GRU sel_hidden + 10×10 Fine Depthwise Conv + cross-version vocab + --temperature 1.0 --arg-temperature 0.8",
-      "headline": "144 场天梯评测 + 15 秒/5 秒双探针 100% 挖出全部底层 Sim2Real 核弹！v7 全栈代码（模型/解包/原生动态掩码/流式加载/启动器）已一次性落地并通过全量单测，节点 sync + 1 分片对齐自检后即可正式开训冲刺 Easy ≥ 80% / Medium ≥ 50%！",
+      "status": "completed",
+      "status_label": "🏆 48k 收官 · BT Elo 949.2 ★",
+      "date": "2026-12-30 ~ 2027-01-02",
+      "commit": "f8c99de → 306cf1f",
+      "dataset": "Blizzard 3.16.1 严筛 MMR≥4200 重解 11,386 盘 → 22,768 轨 / 3,156.8 万步（712 分片，316.65 GB，99.98% 解码，Z:8192 T:8875 P:5701，CMD_RATE=36.9%，80B/帧原生动态掩码）",
+      "config_summary": "configs/v7.yaml (35.75M / 30.00M active) | 4×A100-80GB B=16×4=64 LR=2.1e-4→2.1e-5 48,000 步 WINNER_WEIGHT=1.2 | 非方图裁边 128² + pathable 自动极性 + 暴雪原生 RequestQuery 掩码 + <NO_UNIT> + sel_summary/n_picked + GRU sel_hidden + 10×10 Fine Conv + 306cf1f 双向溢出零重训修复",
+      "headline": "4×A100 历时 35.3 小时零故障跑满 48,000 步（40.5k best.pt Val=3.9129 ★，48k 仅 3.9239 零过拟合）；通过 306cf1f 零重训根治 Protoss idx=627 双向溢出，在 72 场纯端到端零补丁 25 分钟满局天梯赛中实现历史性破冰：BT Elo 从 v6 的 595.0 暴涨 +354 分至 949.2 ★，三族全破 0 胜，Easy 达 50% 不败（2W/9L/7T）、首破 Medium（1W/15L/2T），并归档 6 盘真机胜局（含 9.2m 46 枪兵速推、20.4m 72 狗转 16 飞龙、17.0m 死神坦克破 Medium）！",
       "problems_discovered": [
-        "【探针 100% 实锤 · 空间核弹 #1】非正方形地图（`Acolyte LE 168×200` 等）上 SC2 `minimap_renders` 按 `max(W,H)` 补黑边，导致 `creep/visible/height` 及 4.10 `buildable/pathable` 与单位坐标错位高达 ~20 像素 / 29 格！",
-        "【探针 100% 实锤 · 空间核弹 #2】`3.16.1` 无 `mr.pathable` 回退 `start_raw.pathing_grid`（`0=可通行`），而 `4.10` `mr.pathable` 为 `1=可通行`，整个 `ch01` 在真机 100% 黑白颠倒！",
-        "【天梯 100% 实锤 · 进攻核弹 #3】`v6_best_t10_fixed` 18 局 Easy 触发 **1,925 次中立劫持（35.1%）**、**83 次 `Attack/Move` 打矿**、**17 次 `CantTargetInvulnerableUnits`**。",
-        "【探针 100% 实锤 · 掩码与建筑 #4】静态 vs 动态掩码造成 `masked_prob_mass = 4.86%`（探针证实 3.16.1 回放 25/25 步原生支持 `RequestQuery(abilities)`，仅 0.38s！）；`CantFindPlacementLocation = 161` 指向 `sel_summary/16` 与 Fine 1×1 视野；双版本开局 `pc.larva_count=0`。"
+        "【训练中实机惊魂 · Protoss 4/4 局刷屏 `move=1,149~1,192`（`fb=33~42%`, `cmd=99.5%`, `masked_p=55~69%`）】真机探针与 5 秒 CPU 前向审计一锤定音：动态掩码下稀有溢出槽 `idx=627`（神族 `[624..639]`）正漂移至原始 logit **`+11.01`**（远超 `NO-OP = +4.57`；而 4.10 独占技能 `895/3751/3765/3739` 仅 `-0.76~+0.66`，劫持率 `<1.61%`）；SC2 4.10 又把显式 `16/17/18` (`Move/Patrol/Hold`) 的 `remaps_to` 指向 `3794/3795/3793`，直接哈希进神族溢出槽 `625/626/627`，开局第 0 帧即把 `mask[627]` 点亮锁死 99.8% Softmax！同时发现全局 **637(Z) / 636(T) / 659(P)** 条反向 `overflow → explicit` 泄漏（`SprayProtoss 30→3684`、`NexusMassRecall 3757→3686`、`stop 5..9→3665`）。",
+        "【72 场满局天梯揭示纯 SL 五大结构性天花板】① **22.8 秒金鱼记忆 + 丢弃已探索迷雾 + 缺官方出生点 + 0% 地图重叠**：`KV-Cache W=64` 仅记 22.8 秒、`visible` 丢弃 `arr==1` 已探索区、无 `start_locations`、3.16.1 与 4.10 地图 0 重合，导致 Easy `7/18 (39%)` 打满 25 分钟找不到敌方残余建筑变平局；② **建造落地率卡在 55~61% 且 `T_arg=0.8` 加剧近矿拒单**：`CantBuildTooCloseToResources` 在降温后不降反升（Easy `103→151`），暴露 3 格不可见采矿禁区像素峰值偏置与神族折跃门供电区敏感性；③ **单次框选上限 `selected_units_max_k=16`**：200 人口大军只能 16 个一组添油冲锋；④ **人类录像无“追杀死战不退电脑最后一座建筑”样本**：缺乏胜负奖励闭环；⑤ **35.75M（~20~25M 有效）三族共享容量**限制复杂多线上限。"
       ],
       "solutions_implemented": [
-        "【空间 Sim2Real 彻底对齐 (`envs/raw_extractor.py`)】① `_unpack_sc2_image` 传入 `(map_w, map_h)` 先裁切 `arr[:h_px, :w_px]` 再 `flip_y` 缩放到 128²，消除全部非方图 20 像素错位；② `start_raw.pathing_grid` 自动用 `placement_grid>0` 重叠均值自检极性，`<0.5` 自动取反 `1-pathable`；③ `scalar[9]` 改为 `max(pc.larva_count, raw_larva_cnt)`。",
-        "【纯端到端 v7 架构 3 项升级 (`common/models/*` + `configs/v7.yaml`)】① `target_unit` 增加可学习 `<NO_UNIT / USE_POINT>` token（索引 `N_e`），全非空指令统一监督，根治 83 次矿脉劫持；② `sel_summary / n_picked.clamp(min=1)` + 融合 GRU 终态 `sel_hidden`；③ `Fine Head` 改读 `10×10` 越界邻域 + `3×3` 深度可分离卷积（5×5 像素 = ~6×6 格局部视野）。",
-        "【暴雪原生动态掩码 + 无损解包 + 流式扩容 (`prepare_dataset.py` / `sc2_vocab.py` / `shard_dataset.py` / `sl_train.py` / `launch_8xh100.sh`)】① `prepare_dataset.py --query-abilities` 直接用暴雪原生 `RequestQuery(abilities)` 存 80B/帧 动态掩码（100% 零手写规则）；② 优先级主指令提取（`Build/Train/Spell > Attack > Smart`）消灭 `break`；③ `sc2_vocab.py` 统一 `3.16.1↔4.10` 等价技能别名（ChronoBoost `261↔3755` 等）；④ `download_replays.py` 拒收 `MMR=None`，新增 `StreamingShardDataset` 突破 900 GB RAM 墙与 `--winner-weight` 软加权，启动器新增 `prepare-v7` / `sl-v7`。"
+        "【全栈 v7 底座落地 (`f8c99de`)】① 非方图 `arr[:h_px, :w_px]` 裁边 + `start_raw.pathing_grid` 自动极性自检 + `larva=max(pc,raw)`；② `target_unit` 可学习 `<NO_UNIT/USE_POINT>` 全非空指令统一监督，实战将 `atk_hijack` 从 v6 的 **83 次暴降 97.6% 至 2 次**；③ `sel_summary/n_picked` + GRU `sel_hidden` + `10×10 Fine Depthwise Conv`；④ `prepare_dataset.py --query-abilities` 80B/帧原生动态掩码 + 优先级主指令 + 跨版本技能别名 + 严筛 `MMR≥4200` + `WINNER_WEIGHT=1.2`。",
+        "【零重训起死回生 · 双向溢出根治 (`306cf1f`)】在 `envs/sc2_vocab.py` 新增 `is_overflow_action_id_v6()` 与 SC2 4.10 Move 别名（`3793:18, 3794:16, 3795:17`）；在 `envs/raw_extractor.py` 实现 `_resolve_mapped_action_ids()` 同时拦断 `explicit→overflow` 与 `overflow→explicit` 双向泄漏（训练+实机统一门控）；新增全三族单测 `test_v7_overflow_leak_elimination_all_races`（17/17 PASS）。零重训实机立竿见影：Protoss `move 1,192→1`、`fb 42%→0%`、`atk_hijack=0`，7 分钟双基地 21 农 6 水晶 + BG + BF + 光炮（建造 `31/50=62%`）！",
+        "【72 场 18 并发离线满局天梯 + 胜局回放全视野解剖】完成 `v7_best (T=1.0/a1.0)` 与 `v7_best_a08 (T=1.0/a0.8)` 各 36 场（Easy+Medium，25m 满局，1:1:1 严格三族平衡）并行评测，并借助 `disable_fog=True` 回放解剖归档全部 6 盘真机胜局时间轴。"
       ],
       "training_results": {
-        "train_loss": "v7 全栈代码与 `configs/v7.yaml` 已落地；待节点 1 分片双探针自检后开跑 `prepare-v7` + `sl-v7`",
-        "val_loss": "`eval_batches=64` + 单调 Bradley-Terry MLE Elo 已上线",
-        "blind_test": "全量单元测试覆盖非方图 W<H & W>H 裁边对齐、pathable 自动极性反转、`<NO_UNIT>` 零劫持、`10×10` Fine Conv、暴雪原生位图掩码、优先级指令与流式加载器",
-        "live_sc2": "SL→RL 毕业红线（100% 纯端到端零补丁）：三族 `cmd_rate≥20%` & `fallback<5%`、建造落地率 `≥80%`、Built-in `Easy (d=2) ≥ 80%` 且 `Medium (d=3) ≥ 50%`；评估默认 `--temperature 1.0 --arg-temperature 0.8`",
-        "throughput": "18 并发离线 SC2 4.10 评测 ~10–15 分钟/组",
-        "moe_health": "100% 纯端到端，零规则补丁、零手写过滤表"
+        "train_loss": "末段 46k–48k 均值 3.6551（40.5k 附近均值 3.7885，Train-Val Gap 仅 0.12），ActionTop1 53.68%，PPL 2.56",
+        "val_loss": "5.8142 (0.5k) → 4.3848 (5k) → 4.1729 (10k) → 4.0453 (17k) → 3.9696 (25.5k) → 3.9238 (37k) → 3.9129 ★ (40.5k best.pt) → 3.9239 (48k 零过拟合!)｜分头: act=0.9873, sel=1.4888 ★ (-7.6% vs v6!), tgt_u=0.1918 (100% <NO_UNIT>), xy=1.2143 ★ (-5.5% vs v6!)｜64-batch 分族: Z=4.5787, T=3.8758, P=3.1486（注：eval_batches=64 且 cmd_rate=36.9% 比 v6 29.1% 高 +27%，口径不可粗暴直减）",
+        "blind_test": "72 场 18 并发 25m 满局 Built-in AI 阶梯赛：v7_best BT Elo = 934.0 | v7_best_a08 BT Elo = 949.2 ★（较 v6_t10_fixed 595.0 暴涨 +354.2 分！较 v5 492.6 暴涨 +456.6 分！）",
+        "live_sc2": "v7_best_a08 (T=1.0/a0.8)：Easy(d=2) 2W/9L/7T (11.1% W / 50% 不败, cmd=32.3%, EPM=54.2, bld=767/1350=56.8%, wk=49.5, army=34.6, kill=5,732, dur=21.1m, atk_hij=2, masked_p=100%)；Medium(d=3) 1W/15L/2T (5.6% W, EPM=47.7, bld=55.3%, wk=40.6, army=26.1, kill=3,853, dur=16.7m, atk_hij=2)；三族全拿真实首胜（TvT Easy 9.2m 46枪兵、ZvZ Easy 20.4m 72狗转16飞龙、PvP Easy 胜、TvT Med 17.0m 死神坦克、ZvZ Med 胜）",
+        "throughput": "1,787.5 steps/s 中位（4×A100-80GB 满载 35.29h，VRAM 62.32 GB ×4，零 OOM 零中断）",
+        "moe_health": "H = 0.9761（moe_balance_loss = 1.034，8 专家全程稳定，100% 纯端到端零规则补丁）"
       },
-      "key_takeaway": "15 秒探针救了 v7 一条命——把非方图 20 像素错位、3.16.1 pathable 黑白颠倒、83 次矿脉劫持与静态/动态掩码鸿沟全部一次性根除后，v7 终于拥有了真正 0 错位、0 补丁的纯端到端星际底座！",
+      "key_takeaway": "v7 彻底打穿了纯端到端星际 AI 从「能造农民但 0 胜」到「三族真机正面对攻推平 Built-in Easy/Medium」的历史性拐点（BT Elo 595→949.2，均兵 19→34.6，均杀 626→5,732 暴涨 9×，矿脉劫持 83→2 骤降 97.6%）！同时它也用 72 场硬数据诚实划出了纯 35.75M SL 的结构天花板：接下来的大跃迁不再是调 SL 小修小补，而是直面「RL 胜负闭环」与「v8 记忆/视野/选兵架构升级」的路线抉择。",
       "open_questions": [
-        "【立即执行】节点 `sync` 后先跑 15 秒 `W<H` (3.16.1) + `W>H` (4.10 Acropolis) 坐标对齐验证，确认 16 通道误差 `< 1 px` 且极性 100% 一致后，一键开跑 `prepare-v7` 与 `sl-v7`。"
+        "【核心拐点决策】v7 已证明零补丁纯 Transformer 能打出 46 枪兵/72 狗转 16 飞龙/坦克推进，但离 Easy≥80% 毕业线仍受 5 大结构性天花板约束——请直接决策进入下方「路线 A（Phase 2 RL 12–24h 闭环验证）」或「路线 B（v8 架构底座升级）」。"
+      ]
+    },
+    {
+      "id": "next_phase_rl_vs_v8",
+      "version": "Next",
+      "codename": "下一步战略分叉 · 路线 A（v7→Phase 2 RL 闭环验证）vs 路线 B（v8 记忆与视野架构升级）",
+      "phase": "决策拐点 · 待用户拍板",
+      "category": "planned",
+      "status": "planned",
+      "status_label": "待决策 · 路线 A vs 路线 B",
+      "date": "2027-01-02 ~",
+      "commit": "TBD",
+      "dataset": "路线 A：零重解，直接加载 v7 best.pt 在线 48 路 SC2 4.10 RL｜路线 B：新增 explored 迷雾/start_locations/K=48 扩展重解",
+      "config_summary": "路线 A: 先审计 rl_league_train.py 与 v7 (640词表/128²/16ch/<NO_UNIT>/306cf1f) 100% 兼容，再跑 12–24h 4×A100 V-Trace+UPGO+KL 验证能否自动学会推家清尾｜路线 B: v8 底座升级（explored fog + start_locations + 跨窗持久 GRU 记忆 + selected_units_max_k=48 + 更大容量）",
+      "headline": "v7 已经用 72 场满局实测证明纯端到端模型具备完整的宏运营、爆兵、转科技与正面攻坚能力，但也诚实暴露出 39% 平局（不会拆完残余建筑）与 5 大结构瓶颈。现在面临最关键的算力投入抉择：先用 RL 教会 v7 赢，还是先升级 v8 架构底座？",
+      "problems_discovered": [
+        "【路线 A 前置风险（必须先审计再发车）】`algos/rl_league_train.py` 与 `envs/sc2_worker_pool.py` 是按 v5 时代（564 词表 / 64² 空间 / 无 `<NO_UNIT>` / 无 `use_fine_conv_v7`）写的，若直接塞入 `v7 best.pt` 可能存在动作维度、Rollout 内存占用或优势估计口径不匹配。",
+        "【路线 B 投入边界】升级 v8（跨窗持久状态记忆 + explored 迷雾 + start_locations + `K=48` + 更大模型）需重解分片并重新跑 35~50 小时 SL，但能从根源抬高后续 Phase 2 RL 的终极上限。"
+      ],
+      "solutions_implemented": [
+        "【路线 A（推荐先做 12–24h 快速验证）】对 `algos/rl_league_train.py` 做全链路 v7 适配审计与单测，随后在 4×A100 上以 `v7 best.pt` 为起点/KL 锚点，专打 Built-in Easy→Medium→Hard 验证：引入真实胜负奖励 + 拆建筑/杀敌奖励后，能否在 12–24 小时内把 7 盘 25m 平局转化为胜局、将 Easy 胜率从 11% 拉破 60%+，同时验证 RL 能否自主压低 `CantBuildTooCloseToResources` 拒单！",
+        "【路线 B（若追求冲刺 Elite/宗师终极底座）】立项 `v8`：把 `visible` 拆分为 `visible + explored` 历史探索通道、接入官方 `start_locations`、给时序模块加跨 64 步窗口的持久记忆状态（破除 22.8 秒金鱼记忆）、将 `selected_units_max_k` 从 16 扩至 48，并同步扩充模型容量与高 MMR 数据池。"
+      ],
+      "training_results": {
+        "train_loss": "待决策启动",
+        "val_loss": "当前最优锚点：`sl_allrace_v7/best.pt` (@40.5k, Val=3.9129, BT Elo=949.2)",
+        "blind_test": "路线 A 验收靶标：Easy ≥ 60% / Medium ≥ 30%（打通 RL 正向增益闭环）",
+        "live_sc2": "路线 B 验收靶标：SL 阶段直接消灭 25m 找不到敌人平局并突破 K=16 交战上限",
+        "throughput": "4×A100-80GB 124 核就绪待命",
+        "moe_health": "继续坚持 100% 纯端到端零规则补丁"
+      },
+      "key_takeaway": "v7 已经把所有隐蔽 Sim2Real 断层全部清零并拿到全三族首胜——无论先跑 12–24h Phase 2 RL 验证胜负信号红利，还是先造 v8 记忆/视野超级底座，我们都已经站在了完全真实、零自欺欺人的坚实地基上。",
+      "open_questions": [
+        "【二选一拍板】① 优先 **路线 A**：先审计改造 `rl_league_train.py` 适配 v7，4×A100 跑 12–24h Phase 2 RL 验证“推家清尾+降低近矿拒单”增益；② 优先 **路线 B**：直接立项 v8 架构升级（持久记忆 + explored 迷雾 + start_locations + K=48）。"
       ]
     }
   ]
