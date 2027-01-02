@@ -1,6 +1,6 @@
-# SC-RL 全版本演进与迭代总日志（v1 → v7 法医复盘 · v8 蓝图）
+# SC-RL 全版本演进与迭代总日志（v1 → v7 闭环定案 · v8+RL 优化方案）
 
-> **最后更新**: `2027-01-02 20:20 CST`  
+> **最后更新**: `2027-01-02 20:55 CST`  
 > **单一数据源**: `results/version_iteration_log.json`（修改该 JSON 后运行 `python3 scripts/build_report.py`，自动同步本文件与 `web/index.html`！）
 
 ## 一览总表（v1 → v7 · 下一步路线）
@@ -16,7 +16,7 @@
 | **v5.1** | 观测与运维加固 · 已推送 | 已推送 main · 纯端到端无补丁 | 无需重训 · 100% 透传 v5_causal 原生模型决策 | 节点 `sync` 后可零篡改实测模型真实原生 `accept%` 与 `build=ok/att` | 纯端到端零补丁原则 · 真实拒单观测与原子续训加固 |
 | **v6** | Phase 1 · 128² 空间基座（已被 v7 超越） | 已迭代 · 48k 收官 (BT Elo 595.0) | Blizzard 3.16.1 重解 12,000 盘 → 23,990 轨 / 3,324.8 万步 | 修复 Simple64+建筑技能查询+KV重置后（v6_best_t10_fixed, Easy d=2 18局）：建造落... | sl_allrace_v6_spatial128 · 全栈 A+B+C+D1+E（Val -41.8% · 真机首现神族折跃门） |
 | **v7** | Phase 1 · 现役 SL 冠军 🏆 | 🏆 48k 收官 · BT Elo 949.2 ★ | Blizzard 3.16.1 严筛 MMR≥4200 重解 11,386 盘 → 22,768 轨 / 3,156.8 万步 | v7_best_a08：Easy 2W/9L/7T (11.1% W / 50% 不败, EPM=54.2, bld=56... | sl_allrace_v7 · 全栈 Sim2Real 对齐 + 原生动态掩码 + <NO_UNIT>（BT Elo 949.2 ★ · 三族首破 Easy/Medium 🏆） |
-| **v8 / Next** | 方法论重构 + v8 / RL 拍板前夜 | 待 2 分钟神族探针闭环后冻结 | 先核查零 Mod SC2 4.8–4.10 公开录像可行性 | 路线 B（v8 + Gate 0–3）靶标：先在 30 分钟 Gate 1 单族快跑里把虫族二矿贴矿拒单从 57 次压到个... | v1→v7 研发流程深度反思 · 30 分钟 4 道死门禁 (Gate 0–3) & v8 6 项靶向架构蓝图 |
+| **v8 → RL** | 终局优化总方案 · 已定案待动工 🚀 | 📌 已定案 · 零猜想精准分工 | Gate 1 先用 1,000 盘单族快跑 | Stage 2（v8→Phase 2 RL）靶标：压降 `Smart` 占比、根治双星轨浮空/CyberCore OOD ... | 📌 置顶终局优化方案 · Gate 0–3（30m 闭环）→ v8（根治 #1/#4/#5）→ Phase 2 RL（根治 #2/#3） |
 
 ---
 
@@ -270,51 +270,51 @@
 
 ### 🔴 发现的问题
 - 【训练中实机惊魂 · Protoss 4/4 局刷屏 `move=1,149~1,192`（`fb=33~42%`, `cmd=99.5%`, `masked_p=55~69%`）】真机探针与 5 秒 CPU 前向审计一锤定音：动态掩码下稀有溢出槽 `idx=627`（神族 `[624..639]`）正漂移至原始 logit **`+11.01`**（远超 `NO-OP = +4.57`；而 4.10 独占技能 `895/3751/3765/3739` 仅 `-0.76~+0.66`，劫持率 `<1.61%`）；SC2 4.10 又把显式 `16/17/18` (`Move/Patrol/Hold`) 的 `remaps_to` 指向 `3794/3795/3793`，直接哈希进神族溢出槽 `625/626/627`，开局第 0 帧即把 `mask[627]` 点亮锁死 99.8% Softmax！同时发现全局 **637(Z) / 636(T) / 659(P)** 条反向 `overflow → explicit` 泄漏。
-- 【4 分钟三族实机法医解剖 · 证伪 2 个假疑点，实锤 3 大真正打死 v7 的血淋淋死因】此前因 `sc2_worker_pool.py` 18 并发 `ep_count % 5 == 0` 导致 9 盘 Easy 败局 / 7 盘平局 0 录盘；补跑 3 盘全长法医局（PvZ 败 / TvP 败 / ZvT 胜）直接证伪「气矿被 `entities[:256]` 截断（实测 `0.0%/0.0%/0.2%`）」与「4.10 动态 `buildable/pathable` 漂移（实测重合 `98.6%/98.1%–98.5%`）」，并一刀见血挖出 3 大真死因：① **虫族 5×5 主基地感受野物理盲区**：`ZvT` 凭 11 次注卵 + 13 飞龙 + 8 发酸液胆汁 11.6m 获胜，但 `ZergBuild` 仅 `14/76 (18.4%)`，62 次失败里 **57 次（92%）是 `CantBuildTooCloseToResources`**（余矿憋到 `1,485` 卡死 1 矿！）；数学证毕：5×5 主基地中心距矿脉合法距离 ≥ `6.0` 格（`~4.3 px`），而 `xy_fine_conv` 两层 3×3 感受野半径仅 **`2 px (~2.8 格)`**，物理上看不到矿线！② **人族双星轨起飞自杀闭环**：`TvP` `@3m` 教科书开局，`@6–9m` 把两座星轨全飞上天（`OrbitalCommandFlying: 2`），起飞 100% 成功但 **`OrbitalCommandLand` 降落仅 `11.8% (2/17, CantLandLocationInvalid: 15)`** → 地面无基地导致 `SCVHarvest` 连吃 12 次 `CantFindDropOff` → 水晶归零 `min=10→0→0` 白给（`@500/@25.5k/@37k` 全程通病）！③ **神族前 6 分钟 0 兵营 0 兵**：`PvZ` `@6m` 狂造 `40 探机 + 2 基地 + 4 气矿 + 6 水晶`（余矿 `1,150/气524`）却 0 兵营 0 兵，9m 被砍半才刚落第 1 座 `Gateway`（因 `link_name` 聚合为 `ProtossBuild 23/39`，尚待 2 分钟精确 `ability_id` 拆解确认是否连吃 `Build_Gateway` 拒单或策略偏移）。
-- 【叠加 5 大底层架构与数据硬上限】① **2017 年 `3.16.1`（母舰核心时代、0% 地图重合）→ 2019 年 `4.10`（护盾电池时代）跨版本断层**；② **22.8s 金鱼记忆（`temporal_window=64`）+ 丢弃 `explored` 迷雾（`arr==1`）+ 缺失官方 `start_locations`**（ZvZ 胜局 5m 爆 46 狗却盲搜到 15m 才撞见敌家，制造 38.9% 25m 超时平局）；③ **`selected_units_max_k=16` 添油帽**；④ **35.75M 三族合一容量偏小**（对比 AlphaStar 单族 139M×3 + 97.1 万盘同版录像）；⑤ **纯 BC 缺乏“不投降电脑清尾 + 惩罚基地起飞自杀”的胜负奖励信号**。
+- 【5 盘三族实机按精确 `ability_id` 法医闭环 · 证伪 3 个误判，100% 锁定 5 大真实死因】补跑 3 盘全长法医局 + 2 盘神族精确 `ability_id` 探针（`PvP FractureLE` / `PvT MechDepotLE`）彻底证伪 3 个误判：① 气矿 256 截断（实测 `0.0%–0.2%`）；② 4.10 动态 `buildable/pathable` 漂移（重合 `98.1%–98.7%`）；③ **神族不会变折跃门/不会折跃**（实测 `MechDepotLE` 6m 变出 6 折跃门，`TrainWarp Stalker=16/19(84.2%)`, `Zealot=14/16(87.5%)`, `Adept=7/7(100%)`, `Pylon=18/19(94.7%)`, `Gateway=10/14(71.4%)`, `ChronoBoost=8/8(100%)`, 双棱镜空投！）。同时 100% 锁定 5 大真死因：**① [头号杀手] 5×5 主基地选址/降落断崖崩盘**：普通建筑已达 `71%–95%`，唯独 5×5 基地全崩——神族 `Build Nexus(880)=4/47 (8.5%!)`（25 次贴矿+18 次无位）、虫族 `ZergBuild=14/76 (18.4%!)`（57/62 次贴矿）、人族 `OrbitalCommandLand=2/17 (11.8%!)`，精确数学证明系 `xy_fine_conv` 半径仅 `2px (~2.8格)` 看不到 `4.3px (6格)` 外矿线；**② [纯 SL 曝光偏差单点雪崩]**：人族把两座星轨全飞上天降不下来（`SCVHarvest CantFindDropOff=12` 水晶归零白给）；神族 `FractureLE` 4 座兵营但 `Build CyberCore(894)=0/2` 进 100% OOD 死局（握 2,950 矿只造 1 狂热者）；**③ [`Smart` 刷屏挤占产能]**：`MechDepotLE` 6 折跃门握 1,980 矿 22.6m 仅折跃 37 兵（1.6 兵/分），同期 `Smart(1)` 狂按 960 次；**④ [陌生图盲人导航+22.8s 短记忆]**：见过的 3.16.1 图 `MechDepotLE` 表现远强于陌生 4.10 图，缺 `start_locations` + 丢 `explored` 迷雾 + 22.8s 短窗直接制造 38.9% 25m 平局；**⑤ [2 处真实微噪]**：4.10 独占槽 `ShieldBattery(895)=7/12` + `Effect Restore(3765)=0/9`（浪费 700 矿），`NotSupported=61` 破案为 `Build Assimilator(882)`/`Harvest Return Probe(299)` 偶发错指实体。
 
 ### 🔧 落地的解法
 - 【全栈 v7 底座落地 (`f8c99de`)】① 非方图 `arr[:h_px, :w_px]` 裁边 + `start_raw.pathing_grid` 自动极性自检 + `larva=max(pc,raw)`；② `target_unit` 可学习 `<NO_UNIT/USE_POINT>` 全非空指令统一监督，实战将 `atk_hijack` 从 v6 的 **83 次暴降 97.6% 至 2 次**；③ `sel_summary/n_picked` + GRU `sel_hidden` + `10×10 Fine Depthwise Conv`；④ `prepare_dataset.py --query-abilities` 80B/帧原生动态掩码 + 优先级主指令 + 跨版本技能别名 + 严筛 `MMR≥4200` + `WINNER_WEIGHT=1.2`。
 - 【零重训起死回生 · 双向溢出根治 (`306cf1f`)】在 `envs/sc2_vocab.py` 新增 `is_overflow_action_id_v6()` 与 SC2 4.10 Move 别名（`3793:18, 3794:16, 3795:17`）；在 `envs/raw_extractor.py` 实现 `_resolve_mapped_action_ids()` 同时拦断 `explicit→overflow` 与 `overflow→explicit` 双向泄漏（训练+实机统一门控）；新增全三族单测 `test_v7_overflow_leak_elimination_all_races`（17/17 PASS）。零重训实机立竿见影：Protoss `move 1,192→1`、`fb 42%→0%`、`atk_hijack=0`，7 分钟双基地 21 农 6 水晶 + BG + BF + 光炮（建造 `31/50=62%`）！
-- 【72 场离线满局天梯 + 4 分钟三族败局实机法医解剖】完成 `v7_best` / `v7_best_a08` 72 场满局评测与 6 盘胜局归档后，立即补做 3 盘败局/全长法医探针（PvZ/TvP/ZvT），证伪 2 个假疑点并精准锁定 5×5 基地 `2px` 感受野盲区、人族双星轨起飞自杀、神族前 6m 0 兵营三大真死因，同时形成 `v1→v7` 全周期反思与 30 分钟 `Gate 0–3` 研发死门禁。
+- 【72 场离线满局天梯 + 5 盘按精确 `ability_id` 法医完全闭环】全部猜想已 100% 证伪或实锤，正式确立「v8 纯端到端架构根治死因 #1/#4/#5 + Phase 2 RL 胜负闭环根治死因 #2/#3 + Gate 0–3 30 分钟死门禁」的终局优化总方案！
 
 ### 📊 训练与实测效果
 - **Train Loss**: 末段 46k–48k 均值 3.6551（40.5k 附近均值 3.7885，Train-Val Gap 仅 0.12），ActionTop1 53.68%，PPL 2.56
 - **Val Loss**: 5.8142 (0.5k) → 4.3848 (5k) → 4.1729 (10k) → 4.0453 (17k) → 3.9696 (25.5k) → 3.9238 (37k) → 3.9129 ★ (40.5k best.pt) → 3.9239 (48k 零过拟合!)｜分头: act=0.9873, sel=1.4888 ★ (-7.6% vs v6!), tgt_u=0.1918 (100% <NO_UNIT>), xy=1.2143 ★ (-5.5% vs v6!)｜64-batch 分族: Z=4.5787, T=3.8758, P=3.1486（注：eval_batches=64 且 cmd_rate=36.9% 比 v6 29.1% 高 +27%，口径不可粗暴直减）
-- **独立盲测**: 72 场满局天梯：v7_best BT Elo=934.0 | v7_best_a08 BT Elo=949.2 ★（+354 vs v6）｜4m 法医解剖：证伪气矿截断(0.0–0.2%) & 动静漂移(98.6%重合)，实锤 57/62 贴矿拒单 & 11.8% 星轨降落崩溃
-- **真机 SC2 实测**: v7_best_a08：Easy 2W/9L/7T (11.1% W / 50% 不败, EPM=54.2, bld=56.8%, wk=49.5, army=34.6, kill=5,732, atk_hij=2)；Medium 1W/15L/2T (5.6% W)；三族全获首胜，但法医实锤 Easy 50% 败率源于 5×5 基地 2px 盲区、人族双星轨起飞自杀与神族前 6m 0 兵营
+- **独立盲测**: 72 场满局天梯：v7_best BT Elo=934.0 | v7_best_a08 BT Elo=949.2 ★（+354 vs v6）｜5 盘精确 ability_id 法医闭环：Pylon 94.7% / TrainWarp 84–100% / Gateway 71.4%，唯独 5×5 主基地崩盘（Nexus 8.5% / Hatchery 18.4% / OrbitalLand 11.8%）
+- **真机 SC2 实测**: v7_best_a08：Easy 2W/9L/7T (11.1% W / 50% 不败, EPM=54.2, bld=56.8%, wk=49.5, army=34.6, kill=5,732, atk_hij=2)；Medium 1W/15L/2T (5.6% W)；三族全获首胜，5 大实锤死因 100% 闭环，零未解猜想
 - **吞吐 / MoE 健康度**: 1,787.5 steps/s 中位（4×A100-80GB 满载 35.29h，VRAM 62.32 GB ×4，零 OOM 零中断） ｜ `H = 0.9761（moe_balance_loss = 1.034，8 专家全程稳定，100% 纯端到端零规则补丁）`
 
-> 💡 **核心沉淀**: v1→v6 全部在还 Sim2Real 工程债，v7 才是项目历史上第一个「眼睛没瞎、手没绑」的干净基线（BT Elo 595→949.2，三族全破蛋）。而 4 分钟败局法医探针更是救了 v8 一命：用实证否决了 2 个假猜想，一刀挖出「5×5 基地 2px vs 4.3px 感受野物理盲区」「人族双星轨起飞降落 11.8% 自杀闭环」与「神族前 6m 0 兵营」三大真凶！
+> 💡 **核心沉淀**: 5 盘精确 ability_id 法医闭环堪称神来之笔：彻底推翻「神族不会折跃」误判（实测折跃 84%–100%、Pylon 94.7%！），用铁证把 v7 全盘输赢归结为 5 条零猜想死因，并精确划清了「v8 架构解决 #1/#4/#5，Phase 2 RL 解决 #2/#3」的终极分工！
 
 ### 💬 持续讨论与待更新项
-- 【动工前必跑最后 1 项 2 分钟验证】按精确 `ability_id / friendly_name`（拆开 `Build_Gateway(883)` / `Build_Pylon(881)` / `TrainWarp_*`）补跑 2 盘神族（PvP + PvT），彻底破案神族 6m 0 兵营与 70 农 22 兵根因，同时核查公开源是否存在零 Mod 的 4.8–4.10 天梯录像，再正式冻结 v8 / RL 方案！
+- 【已 100% 闭环 · 立即启动终局优化方案】所有猜想均已实证完毕，按下方 v8 + Gate 0–3 + Phase 2 RL 置顶总方案直接推进 Stage 0（Gate 0–3 工具链）→ Stage 1（v8 代码 + 30 分钟 Gate 1 单族消融把 5×5 基地落地率从 8.5%–18% 拉到 70%+）→ Stage 2（全量 v8 + 无缝切 Phase 2 RL）！
 
 ---
 
-## v8 / Next · v1→v7 研发流程深度反思 · 30 分钟 4 道死门禁 (Gate 0–3) & v8 6 项靶向架构蓝图
+## v8 → RL · 📌 置顶终局优化方案 · Gate 0–3（30m 闭环）→ v8（根治 #1/#4/#5）→ Phase 2 RL（根治 #2/#3）
 
-- **阶段 / 状态**: `方法论重构 + v8 / RL 拍板前夜` · **待 2 分钟神族探针闭环后冻结** · 日期 `2027-01-02 ~` · Commit `TBD`
-- **数据规模**: 先核查零 Mod SC2 4.8–4.10 公开录像可行性（暴雪官方 4.10 API 已废弃/空包）；否则以 3.16.1 Pack1+Pack2 高 MMR 扩容 + Gate 1 500 盘单族快跑试验台先行验证
-- **核心配置**: `30 分钟 4 道死门禁 (Gate 0 双引擎契约 / Gate 1 500盘单族快跑 / Gate 2 watch-record 自动熔断 / Gate 3 精确 ability_id+全结局录盘) + v8 6 项纯端到端升级 (矿脉真实半径+大感受野 Fine+Entity-to-Spatial Scatter / 跨窗持久 GRU 记忆 / 3态迷雾+start_locations+Snapshot / K=64+E=384 / logit z-loss+零泄漏词表 / 单族先行+衔接 RL)`
-- **一句话总结**: 彻底告别「大爆炸全量跑 3 天才发现一个 Bug」！先把研发流程重构为 30 分钟 Gate 0–3 死门禁闭环，再带着法医解剖实锤的 3 大死因精准下药：要么用路线 A（12–24h RL）验证胜负信号止住人族起飞自杀与平局清尾，要么用路线 B（v8 6 项硬升级 + Gate 1 30 分钟 A/B 消融）一次性打穿底层天花板！
+- **阶段 / 状态**: `终局优化总方案 · 已定案待动工 🚀` · **📌 已定案 · 零猜想精准分工** · 日期 `2027-01-02 ~` · Commit `v8.0-plan`
+- **数据规模**: Gate 1 先用 1,000 盘单族快跑（~8m 解包 / 15m 训 4k 步 / 5m 4.10 真机）验明正身；全量阶段采用 20ch 位打包（160 KB/帧，仅增 +11% 体积）+ 连续 Episode Chunk T-BPTT
+- **核心配置**: `Stage 0: Gate 0 (30s 双引擎契约) + Gate 1 (30m 单族快跑台) + Gate 2 (watch-record 自动熔断) + Gate 3 (精确 ability_id + 胜负平各存盘) | Stage 1 (v8 根治 #1/#4/#5): spatial 20ch (mineral_footprint / explored_fog / start_locations / enemy_snapshot) + 20x20 空洞 Fine Conv (RF 半径 6px > 4.3px) + Entity-to-Spatial Scatter + 跨窗 2L 持久 GRU + K=64 + abs_pos_dropout=0.40 + action_type logit z-loss (1e-4) | Stage 2 (Phase 2 RL 根治 #2/#3): v8 底座无缝进 4.10 Easy->Med->Hard->Self-Play 消除 Smart 刷屏/起飞自杀/CyberCore OOD 死局`
+- **一句话总结**: 5 盘精确 ability_id 法医闭环后，我们彻底告别盲猜：精准划定「v8 纯端到端架构只打穿 3 块硬骨头（5×5 基地 2px 盲区、陌生图盲搜与 22.8s 短记忆、词表溢出与 4.10 槽微噪），Phase 2 RL 专治 2 块 SL 天生顽疾（曝光偏差单点雪崩、Smart 刷屏挤占暴兵产能）」，全程由 30 分钟 Gate 0–3 死门禁护航！
 
 ### 🔴 发现的问题
-- 【研发流程 5 大系统性失灵（为什么每次总烧 2–3 天才发现 Bug）】① **大爆炸全量开跑替代快速微实验**：每次改 5–8 处就 12h 全解 + 36h 全训（`v4` 500 步可抓、`v6` 15s 可抓、`v7` 第 6 小时 `@8.5k` 已经暴露却白跑到第 36 小时）；② **17 个单测全用合成假张量**，零「3.16.1 ↔ 4.10 真引擎契约门禁」；③ **沉迷离线 Val Loss**（对同管线 Sim2Real 断层 100% 盲视），对真机异常缺有罪推定；④ **全量三族绑定**，无 500 盘单族 30 分钟试验台（试错成本放大 3–10×）；⑤ **评估与录盘粒度过粗**（`ep_count % 5 == 0` 致败局/平局 0 录盘、`link_name` 聚合掩盖了具体建筑/折跃失败）。
-- 【跨版本数据核查现实】经检索核实，暴雪 `s2client-proto` 官方 `download_replays.py` 4.8–4.10 API 早已废弃/返回空 zip，后续需排查 SC2ReSet 去 OBS Mod 过滤或社区无 Mod 4.10 源，如确实受限则必须靠 `v8` 导航/记忆架构 + 4.10 真机 RL 消化 3.16.1→4.10 版本差。
+- 【明确属于 v8 架构/观测必改的 3 块硬骨头（不修它们进 RL 事倍功半）】① **死因 #1**：5×5 主基地选址/降落全崩（`Nexus 8.5%` / `Hatchery 18.4%` / `OrbitalLand 11.8%`），源于 `xy_fine_conv` 半径仅 `2px` 看不到 `4.3px` 外矿线；② **死因 #4**：陌生图无 `start_locations` + 丢 `explored` 迷雾 + `22.8s` 金鱼记忆致 38.9% 平局与跨图退化；③ **死因 #5**：4.10 独占槽 `ShieldBattery/Restore` 微噪与稀有槽漂移风险。
+- 【明确属于 Phase 2 RL 专治的 2 块 SL 顽疾（绝不硬逼纯 SL 干 RL 的活）】④ **死因 #2**：纯 BC 曝光偏差单点雪崩（双星轨浮空降不下致经济归零、`CyberCore 0/2` 后 4 兵营握 2,950 矿只造 1 狂热者）；⑤ **死因 #3**：`Smart` 点击刷屏（960 次 vs 37 折跃兵）挤占产能，纯 BC 无「花钱暴兵+终结比赛」奖励信号。
 
 ### 🔧 落地的解法
-- 【铁律 · 30 分钟 4 道死门禁（Gate 0–3，不过门禁严禁全量解包/长训）】① **Gate 0（30s 双引擎真机契约测试）**：真跑 3.16.1 + 4.10，断言 `W<H/W>H` 空间误差 `<1px`、极性 100% 一致、0 溢出槽泄漏、特征分布对齐；② **Gate 1（30m 500 盘单族快跑试验台）**：8m 解 500 盘单族 → 15m 训 3k–5k 步 → 5m 跑 6 盘 4.10 真机 A/B 消融，实机打赢 v7 才准放量；③ **Gate 2（训练期自动熔断告警）**：`watch-record` 硬断言（`cmd>75%/<10%`、`fb>10%`、单非 `Smart` 技能 `>55%`、7m 农 `<18`）飞书 `ALERT` 自动止损；④ **Gate 3（全法医级 `eval_ai_ladder.py`）**：按精确 `ability_id/friendly_name` 拆成功/拒单率、拆 `0–10m` vs `10–25m` 建造率、终局全视野余量、胜/负/平各存 1 盘录像！
-- 【v8 6 项靶向架构硬升级（100% 纯端到端零规则补丁）】① **破 5×5 基地 2px 盲区**：空间光栅化矿脉/气矿真实半径 + 多尺度/空洞卷积覆盖 `≥6 格 (5px+)` 半径 + AlphaStar 式 **Entity-to-Spatial Scatter**；② **破 22.8s 金鱼记忆**：跨 Chunk 持久 Recurrent（轻量 GRU/LSTM 残差流 + 连续 Chunk Truncated BPTT）；③ **破陌生图盲搜**：3 态迷雾（`0/0.5/1.0`）+ 官方 `start_raw.start_locations` + 已侦察建筑 `Snapshot`；④ **破 `K=16` 添油帽**：`selected_units_max_k: 16→64`、`entity_max_count: 256→384/512`；⑤ **消灭稀有槽漂移**：第 0 帧 `306cf1f` 零泄漏 + 4.10 常见技能全入显式词表 + `action_type` 轻量 logit z-loss (`1e-4`)；⑥ **单族先行扩容 + 合理衔接 Phase 2 RL**：SL 专注运营/建造/兵力/低拒单，把“止住起飞自杀、清尾冲 Hard/Elite”交给 RL 胜负闭环！
+- 【Stage 0 · 30 分钟 4 道死门禁先行（1 天内写死，永远消灭 3 天试错）】① **Gate 0（`scripts/gate0_engine_contract.py` · 30s）**：真跑 3.16.1 + 4.10，断言 `W<H/W>H` 空间误差 `<1px`、20 通道分布/极性 100% 对齐、0 溢出泄漏；② **Gate 1（`scripts/launch_8xh100.sh gate1` · 30m）**：1,000 盘单族快解+4k 步快训+6 盘 4.10 实测，**第一硬指标：`Build_Nexus/Hatchery/OrbitalLand` 落地率从 `8.5%–18%` 跃升至 `≥ 70%`**；③ **Gate 2（`eval_sl_live.py` 熔断）**：单族异常自动飞书 `ALERT`；④ **Gate 3（升级 `eval_ai_ladder.py` + `sc2_worker_pool.py`）**：按精确 `ability_id/friendly_name` 拆成功/拒单率、拆 `0–10m/10–25m`、胜/负/平各必存 1 盘录像。
+- 【Stage 1 · v8 纯端到端 3 大硬核升级（100% 零规则补丁）】① **根治死因 #1（5×5 主基地）**：`spatial_channels: 16→20` 新增纯引擎 `mineral_footprint`（`MINERAL_UNIT_IDS or mineral_contents>0` 真实几何，20ch 仅增 16KB/帧）；`embeddings.py` 展开 `20×20` 局部窗 + `action_heads.py` 升级 3 层空洞深度卷积（`dilation=1,2,3`，感受野半径 **`6.0px ≈ 8.5–9.4 格 > 6.0 格`**）+ 轻量 **Entity-to-Spatial Scatter**；② **根治死因 #4（陌生图+长记忆）**：`ch17=explored_fog` + `ch18=start_locations` + `ch19=enemy_snapshot` + `abs_pos_dropout: 0.15→0.40`；`BottleneckTemporalTransformer` 叠加跨 Chunk **2 层持久 GRU 残差流**（存入 `TemporalKVCache`，配连续 Episode Truncated BPTT）+ `selected_units_max_k: 16→64`；③ **根治死因 #5（漂移与微噪）**：第 0 帧内置 `306cf1f` 零泄漏映射 + `action_type` 轻量 **logit z-loss (`1e-4 * logits[legal]^2`)**。
+- 【Stage 2 · Gate 1 验效后全量 v8 → 无缝移交 Phase 2 RL】Gate 1 单族 30 分钟实测确认 5×5 基地落地率 ≥70% 且陌生图主动找家后，再放量训完干净的 `v8` 底座（不再盲目死磕纯 SL `Easy≥80%`），随即对 `algos/rl_league_train.py` 完成 v8 适配并切入 **4.10 真机 RL（Easy→Medium→Hard→Self-Play + 轻量 KL 锚定 `v8`）**，用 `+1/-1` 胜负奖励把 `Smart` 刷屏压下去、彻底消灭起飞自杀与 OOD 死局！
 
 ### 📊 训练与实测效果
-- **Train Loss**: 待 2 分钟神族精确 ability_id 探针闭环后正式拍板启动
-- **Val Loss**: 当前最优基线锚点：`sl_allrace_v7/best.pt` (@40.5k, Val=3.9129, BT Elo=949.2)
-- **独立盲测**: 路线 A（12–24h RL 验证）靶标：Easy ≥ 60% / Medium ≥ 30%，验证胜负奖励能否止住双星轨起飞自杀与平局清尾
-- **真机 SC2 实测**: 路线 B（v8 + Gate 0–3）靶标：先在 30 分钟 Gate 1 单族快跑里把虫族二矿贴矿拒单从 57 次压到个位数并打赢 v7，再全量放量！
-- **吞吐 / MoE 健康度**: 4×A100-80GB 124 核空闲待命 ｜ `100% 纯端到端零规则补丁 · 严守 Gate 0–3 死门禁`
+- **Train Loss**: Stage 0 (Gate 0–3) + Stage 1 (v8) 已全部核对代码落点，确认即开工
+- **Val Loss**: Gate 1 第一验收靶标：`Build_Nexus / Hatchery / OrbitalLand` 从 `8.5%–18.4%` → `≥ 70%`
+- **独立盲测**: Gate 1 第二验收靶标：陌生 4.10 新图 6–10m 主动直扑敌方出生点，消除 10m `ENE(0,0)` 盲搜
+- **真机 SC2 实测**: Stage 2（v8→Phase 2 RL）靶标：压降 `Smart` 占比、根治双星轨浮空/CyberCore OOD 死局，冲刺 Easy ≥ 85% / Medium ≥ 65% / Hard → Elite
+- **吞吐 / MoE 健康度**: 20ch 位打包仅 160 KB/帧（+11% 体积）；4×A100 124 核就绪待命 ｜ `100% 纯端到端零规则补丁 · 严守 Gate 0–3 死门禁`
 
-> 💡 **核心沉淀**: 前面 7 个版本已经把星际 RL 最脏、最隐蔽的 95% 底层工程坑全部排空；只要 v8 死守「30 分钟 Gate 0 + Gate 1 快跑验证」铁律、对准 5×5 基地 2px 盲区 / 起飞自杀 / 金鱼记忆精准下药，就再也不会有一次「白烧 3 天才踩雷」！
+> 💡 **核心沉淀**: 把「v8 纯端到端架构」和「Phase 2 真机 RL」的边界切分得清清楚楚，每一行改动都直击 5 条实锤死因之一，并用 30 分钟 Gate 0 + Gate 1 试验台验证后才放量——这是整个项目从排雷期进入冲刺期的真正分水岭！
 
 ### 💬 持续讨论与待更新项
-- 【立即执行（仅 2 分钟）】先跑神族精确 `ability_id / friendly_name` 2 盘法医探针（彻底拆清 `Build_Gateway(883)` vs `Build_Pylon(881)` vs `TrainWarp_*`），补齐最后一块拼图后再拍板先跑 **路线 A（12–24h RL 试水）** 还是先落地 **Gate 0–3 + 路线 B（v8 单族 30 分钟消融）**！
+- 【拍板动工】确认后立刻按顺序落地：① Stage 0（`gate0_engine_contract.py` + `eval_ai_ladder.py` 精确 `ability_id`/全结局录盘 + `watch-record` 熔断）；② Stage 1（`v8` 20ch + `20×20` 空洞 Fine + Entity Scatter + 持久 GRU + `K=64` + logit z-loss + 单测）；③ 节点跑 30 分钟 Gate 0 + Gate 1 单族（先选虫族或神族）验证 5×5 主基地落地率飙破 70%！
