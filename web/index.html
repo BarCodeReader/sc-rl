@@ -4769,7 +4769,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
           </div>
 
           <p style="margin:0 0 18px;font-size:13.5px;color:#cbd5e1;line-height:1.78">
-            <code>sl_allrace_v7</code> 在 <b>4× NVIDIA A100-SXM4-80GB</b> 上历时 <b>35.29 小时</b>零 OOM 零中断跑满 <b>48,000 步（6.92 Epochs）</b>，在 <code>MMR ≥ 4200</code> 严筛 <code>22,768</code> 轨（<code>3,156.8 万步 / 316.65 GB</code>）上以 <b>Best Val <code>3.9129 ★</code> (@40.5k)</b> 收官（48k 仅 <code>3.9239</code> 零过拟合）。随后通过提交 <code>306cf1f</code> <b>零重训根治</b>神族 <code>idx=627</code> 双向溢出（<code>move 1,192 → 1</code>），并在 <b>72 场 18 并发 25 分钟满局 Built-in AI 阶梯赛</b>中完成从 <code>0 胜</code> 到 <b>三族全部斩获纯端到端真实首胜（含首破 Medium d=3）</b> 的历史性跨越！同时，我们也用硬数据诚实解剖了纯 35.75M SL 的 <b>5 大结构性天花板</b> 与 <b>路线 A (RL) vs 路线 B (v8)</b> 决策分叉。
+            <code>sl_allrace_v7</code> 在 <b>4× NVIDIA A100-SXM4-80GB</b> 上历时 <b>35.29 小时</b>零 OOM 零中断跑满 <b>48,000 步（6.92 Epochs）</b>，在 <code>MMR ≥ 4200</code> 严筛 <code>22,768</code> 轨（<code>3,156.8 万步 / 316.65 GB</code>）上以 <b>Best Val <code>3.9129 ★</code> (@40.5k)</b> 收官（48k 仅 <code>3.9239</code> 零过拟合）。随后通过提交 <code>306cf1f</code> <b>零重训根治</b>神族 <code>idx=627</code> 双向溢出（<code>move 1,192 → 1</code>），并在 <b>72 场 18 并发 25 分钟满局 Built-in AI 阶梯赛</b>中完成从 <code>0 胜</code> 到 <b>三族全部斩获纯端到端真实首胜（含首破 Medium d=3）</b> 的历史性跨越！紧接着我们没有急着拍脑袋改代码，而是补跑了 <b>4 分钟三族实机败局法医解剖</b>，当场证伪 2 个假疑点并一刀挖出 <b>3 大血淋淋真死因（5×5 基地 2px 盲区 / 人族双星轨起飞自杀 / 神族 6m 0 兵营）</b>，并完成 <code>v1 → v7</code> 全周期深度工程反思与 <b>30 分钟 4 道死门禁（Gate 0–3）</b>方法论升级。
           </p>
 
           <!-- 4 Hero Metric Badges -->
@@ -4800,8 +4800,10 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
           <div class="dd-toc" style="margin:0 0 22px;background:rgba(2,6,23,0.65);border-color:rgba(52,211,153,0.34)">
             <a href="#v7-mod-metrics"><span class="dd-toc-num">01</span><span>v5→v6→v7 逐头跃迁、口径透明声明与 48k 演进表</span></a>
             <a href="#v7-mod-protoss"><span class="dd-toc-num">02</span><span>Protoss idx=627 双向溢出破案 &amp; 零重训治愈图解</span></a>
-            <a href="#v7-mod-victories"><span class="dd-toc-num">03</span><span>三族实机胜局全视野时间轴 &amp; 6 盘 .SC2Replay 清单</span></a>
-            <a href="#v7-mod-ceilings"><span class="dd-toc-num">04</span><span>诚实复盘：纯 SL 5 大结构天花板 &amp; 路线 A / B 决策</span></a>
+            <a href="#v7-mod-victories"><span class="dd-toc-num">03</span><span>三族实机胜局时间轴 &amp; 6 盘 .SC2Replay 清单</span></a>
+            <a href="#v7-mod-forensic"><span class="dd-toc-num">04</span><span>4 分钟三族败局法医解剖：2 假疑点证伪 + 3 大真死因</span></a>
+            <a href="#v7-mod-retro"><span class="dd-toc-num">05</span><span>v1→v7 深度反思：为何总烧 3 天 &amp; 30 分钟 4 道死门禁</span></a>
+            <a href="#v7-mod-ceilings"><span class="dd-toc-num">06</span><span>v8 6 项靶向蓝图 &amp; 路线 A (RL) / 路线 B (v8) 拍板矩阵</span></a>
           </div>
 
           <!-- ============================================================ -->
@@ -5185,7 +5187,7 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
                 <text x="644" y="345" fill="#86efac" font-size="10.6" font-weight="800">🏆 @17.0m 终结 Medium：26 枪兵 + 2 死神 + 攻城坦克</text>
                 <text x="644" y="358" fill="#bbf7d0" font-size="9.8">证明纯端到端 SL 已具备击败 Medium AI 的完整火力与兵种协同!</text>
               </svg>
-              <div class="dd-svg-caption"><b>图 1.3-V7B</b>：3 盘纯端到端实机胜局全视野时间轴。注意 @5m~10m 余矿压低至 <code>25–215</code>（高 MMR 花钱纪律）、自主二本转 16 飞龙与攻城坦克协同推进。</div>
+              <div class="dd-svg-caption"><b>图 1.3-V7B</b>：3 盘纯端到端实机胜局时间轴（注：<code>observed_player_id=1</code> 下 <code>raw_data.units</code> 只呈现己方视野内敌军，因此 <code>ZvZ</code> 在 <code>@5m</code> 已有 46 狗、<code>@10m</code> 已有 72 狗却显示 <code>ENE(0,0)</code>，恰恰实锤了“在陌生图盲搜 10 分钟直到 15m 才撞见敌家”！而 <code>TvT Easy</code> 在 <code>@5m</code> 恰好撞见敌军即 9.2m 速通）。</div>
             </div>
 
             <!-- Per-race 72-game breakdown + 6 archived SC2Replays -->
@@ -5228,48 +5230,310 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
           </article>
 
           <!-- ============================================================ -->
-          <!-- V7 MODULE 04: 5 STRUCTURAL CEILINGS & ROUTE A vs ROUTE B     -->
+          <!-- V7 MODULE 04: 4-MIN 3-RACE FORENSIC AUTOPSY + SVG #3         -->
+          <!-- ============================================================ -->
+          <article id="v7-mod-forensic" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(248,113,113,0.48);background:rgba(10,16,32,0.86);margin-bottom:22px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+              <h4 style="margin:0;font-size:16.5px;color:#fca5a5">④ 4 分钟三族败局法医解剖：先证伪 2 个假猜想，再一刀挖出打死 v7 的 3 大血淋淋真死因！</h4>
+              <span class="placeholder-tag" style="background:rgba(239,68,68,0.18);border-color:rgba(248,113,113,0.6);color:#fca5a5">FORENSIC AUTOPSY · 3 FULL GAMES · 2 FALSIFIED / 3 PROVEN</span>
+            </div>
+
+            <p style="margin:0 0 14px;font-size:13px;color:#cbd5e1;line-height:1.75">
+              回顾 72 场天梯后，同行评审及时喊停了一个重大盲区：由于 <code>envs/sc2_worker_pool.py#L908</code> 写的是 <code>term_r &gt; 0.25 or (worker_id &lt;= 1 and ep_count % 5 == 0)</code>，18 并发每人只打 1 盘时，<b>9 盘 Easy 败局、7 盘 Easy 平局、15 盘 Medium 败局居然一盘录像都没存下来！</b>「缺 <code>start_locations</code>」最多只能解释 25m 平局，完全解释不了为什么 <b>50% 的局会被 Easy 电脑反推打死</b>。于是我们在动任何 <code>v8</code> 代码之前，先用 4 分钟对 <code>v7_best_a08</code> 跑了 3 盘全长法医局（<code>PvZ 败 / TvP 败 / ZvT 胜</code>），逐 3 分钟追踪经济、部队位置、按技能拆分的拒单码与实体截断状态——结果<b>直接推翻 2 个假猜想，并把 3 大真正死因摊在了桌面上</b>：
+            </p>
+
+            <!-- 2 Falsified Hypotheses Callout -->
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:16px">
+              <div style="padding:12px 15px;border-radius:10px;background:rgba(34,197,94,0.08);border:1px solid rgba(52,211,153,0.42);font-size:12.3px;color:#d1fae5;line-height:1.68">
+                <b style="color:#6ee7b7">✅ 假疑点 #1 证伪：气矿是否被 <code>entities[:256]</code> 截断？</b><br>
+                曾怀疑 112 块晶体矿 <code>vocab_id</code> 排在气矿前会导致中后期气矿被截出 256 实体表——实机三盘实测 <code>geyser_truncated_steps</code> 仅为 <b><code>0.0% / 0.0% / 0.2%</code></b>（<code>gey=32/32, 28/28, 32/32</code>，<code>max_raw_units=221~262</code>），<b>彻底证伪，幸好没瞎修！</b>
+              </div>
+              <div style="padding:12px 15px;border-radius:10px;background:rgba(34,197,94,0.08);border:1px solid rgba(52,211,153,0.42);font-size:12.3px;color:#d1fae5;line-height:1.68">
+                <b style="color:#6ee7b7">✅ 假疑点 #2 证伪：4.10 动态 vs 3.16.1 静态地形漂移？</b><br>
+                曾怀疑 4.10 动态 <code>minimap_renders</code> 在建筑落成后变 0 会干扰中后期选址——实测第 10 分钟动静重合度高达 <b><code>buildable_eq = 98.6%–98.7%</code>、<code>pathable_eq = 97.9%–98.5%</code></b>（均值差仅 <code>0.001–0.008</code>），<b>完全对齐，彻底证伪！</b>
+              </div>
+            </div>
+
+            <!-- 3 Real Proven Fatal Causes Table -->
+            <div style="overflow-x:auto;margin-bottom:16px">
+              <table class="dd-table" style="margin:0">
+                <thead>
+                  <tr>
+                    <th style="width:20%">实锤死因 &amp; 实测样本</th>
+                    <th style="width:42%">逐分钟法医现场还原（铁证数据）</th>
+                    <th style="width:38%">精准机理诊断 &amp; 靶向药方</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style="background:rgba(248,113,113,0.09)">
+                    <td><b>💀 死因 1：5×5 主基地选址感受野物理盲区</b><br><span class="placeholder-tag" style="color:#fca5a5;border-color:rgba(248,113,113,0.5)">Game 3 · ZvT 胜但卡 1 矿</span></td>
+                    <td><code>ZvT KairosJunctionLE</code> 运营微操堪称大师级：<b>11 次女王注卵 (100%)、11 菌毯瘤、8 次火蟑螂酸液胆汁 (89%)、13 飞龙 + 4 火蟑螂、3m 主动侦察、<code>attack</code> 直指敌家 (<code>avg_dEne=43.5</code>)</b>，11.6m 赢下 Easy。<br>但整局<b>死活卡在 1 基地（余矿憋到 <code>1,070 → 1,485</code>）</b>！<code>ZergBuild</code> 76 次只成 14 次（<b><code>18.4%</code></b>），62 次失败里 <b><code>57 次 (92%!)</code> 全是 <code>CantBuildTooCloseToResources</code></b>（而 <code>CantFindPlacementLocation</code> 全场仅 4 次！）。这也是 Medium 虫族建造跌到 <code>31.8%</code>、0 胜的直接死因。</td>
+                    <td><b>精确几何数学证毕（见下方图 <code>1.3-V7C</code>）</b>：<br>5×5 主基地中心到矿脉中心合法距离 <code>≥ 2.5(半宽) + 3.0(禁建圈) + 0.5(矿半宽) = 6.0 格 ≈ 4.3 px</code>（128²）；而 <code>action_heads.py#L182-187</code> 的 <code>xy_fine_conv</code>（两层 3×3）感受野半径仅 <b><code>2 px (~2.8 格)</code></b>，且 <code>buildable</code> 在禁区内仍为 <code>1.0</code>、<code>spatial[14]</code> 仅 1 个 <code>0.25</code> 弱点——<b>Fine 头在合法像素处物理上看不到 4.3px 外的矿线！</b></td>
+                  </tr>
+                  <tr style="background:rgba(248,113,113,0.09)">
+                    <td><b>💀 死因 2：人族双星轨起飞降落 11.8% 自杀闭环</b><br><span class="placeholder-tag" style="color:#fca5a5;border-color:rgba(248,113,113,0.5)">Game 2 · TvP 16m 败</span></td>
+                    <td><code>TvP CyberForestLE</code>：<code>@3.0m</code> 教科书开局（21 SCV、双气、兵营科技室、重工、地堡、星轨）→ <code>@6.0m</code> 飞起主基地星轨与兵营 → <b><code>@9.0m</code> 把两座星轨全飞上天（<code>OrbitalCommandFlying: 2</code>）</b>！<br>接下来 7 分钟彻底经济自杀：<b><code>OrbitalCommandLand</code> 尝试 17 次仅成 2 次（<code>11.8%</code>，15 次 <code>CantLandLocationInvalid</code>）</b> → 地面无基地交矿 → <b><code>SCVHarvest</code> 12 次 <code>CantFindDropOff</code></b> → 水晶直接归零 <b><code>min = 10 → 0 → 0</code></b>！全场狂按 <b>32 次建筑起飞/降落</b>，而 <code>BarracksTrain</code> 只按了 7 次，0 兵被推平！</td>
+                    <td>回查 <code>@500 / @25.5k / @37k</code> 历史日志，<b>这是 <code>v7</code> 人族通病而非偶发</b>：<br>① 起飞是 <code>TARGET_NONE</code>（100% 成功），但 5×5 星轨降落同样撞上死因 1 的 <code>2px</code> 盲区（仅 <code>11.8%</code> 成功）；<br>② 纯 SL 模仿人类起飞换位，但既无降落失败负反馈、也无跨 22.8s 长期纠错记忆，一旦双基地浮空就是 100% 不可逆经济自杀——需「大感受野+Entity Scatter」配「Phase 2 RL 负反馈」双管齐下根治！</td>
+                  </tr>
+                  <tr style="background:rgba(251,191,36,0.08)">
+                    <td><b>💀 死因 3：神族前 6 分钟狂爆 40 农却 0 兵营 0 兵</b><br><span class="placeholder-tag" style="color:#fde68a;border-color:rgba(251,191,36,0.5)">Game 1 · PvZ 11.9m 败</span></td>
+                    <td><code>PvZ PortAleksanderLE</code>：<code>@3.0m</code> 24 探机 + 2 基地 + 3 气 + 4 水晶（0 兵营）→ <b><code>@6.0m</code> 40 探机 + 2 基地 + 4 气 + 6 水晶（余矿 <code>1,150</code> / 气 <code>524</code>），依然 0 兵营 0 兵！</b><br>直到 <code>@9.0m</code> 被 Easy 虫族冲家砍半探机才刚拍出第 1 座 <code>Gateway + CyberCore</code>，全场 11.9m <b><code>GatewayTrain = 0</code></b>、0 兵被推平（<code>attack</code> 均距己方 <code>25.3</code>、距敌家 <code>135.4</code>；<code>ProtossBuild: 23/39</code> 含 11 次 <code>CantFindPlacementLocation</code>）。</td>
+                    <td><b>保留最后 1 个精准悬念（严守实证，不靠猜）</b>：<br>因 <code>data_raw().link_name</code> 把神族所有建筑聚合成 <code>ProtossBuild</code>，需先跑 <b>2 分钟按精确 <code>ability_id / friendly_name</code> 拆解探针</b>（分清 <code>Build_Gateway(883)</code> / <code>Build_Pylon(881)</code> / <code>TrainWarp_*</code>），一锤定音确认：前 6m 究竟是连吃 11 次 <code>Build_Gateway</code> 拒单，还是压根没选过 <code>Build_Gateway</code>（3.16.1 母舰核心时代开局偏移），以及 24.4m 局里折跃失败率如何！</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Bespoke XML-Safe SVG #3: 5x5 Townhall 6-Tile Clearance vs 2px xy_fine_conv Blind Spot -->
+            <div style="padding:12px;border-radius:12px;background:#040812;border:1px solid rgba(248,113,113,0.38)">
+              <svg viewBox="0 0 1060 340" style="width:100%;height:auto;display:block" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrRed7C" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+                  </marker>
+                  <marker id="arrCyn7C" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+                  </marker>
+                  <marker id="arrGrn7C" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#4ade80"/>
+                  </marker>
+                </defs>
+                <rect x="0" y="0" width="1060" height="340" rx="10" fill="#040812"/>
+
+                <!-- Left Panel: v7 2px Receptive Field Physical Blind Spot -->
+                <rect x="14" y="14" width="510" height="312" rx="10" fill="#0b1224" stroke="#ef4444" stroke-opacity="0.55"/>
+                <rect x="24" y="24" width="490" height="28" rx="6" fill="rgba(239,68,68,0.16)"/>
+                <text x="269" y="43" text-anchor="middle" fill="#fca5a5" font-size="13" font-weight="800">❌ v7 物理盲区：xy_fine_conv 半径仅 2px (2.8格) 看不到 4.3px 外的矿线！</text>
+
+                <!-- 128x128 Pixel Grid Background (cell = 28px) -->
+                <g stroke="#1e293b" stroke-width="1">
+                  <line x1="56" y1="74" x2="492" y2="74"/><line x1="56" y1="102" x2="492" y2="102"/><line x1="56" y1="130" x2="492" y2="130"/>
+                  <line x1="56" y1="158" x2="492" y2="158"/><line x1="56" y1="186" x2="492" y2="186"/><line x1="56" y1="214" x2="492" y2="214"/><line x1="56" y1="242" x2="492" y2="242"/>
+                  <line x1="84" y1="74" x2="84" y2="242"/><line x1="112" y1="74" x2="112" y2="242"/><line x1="140" y1="74" x2="140" y2="242"/>
+                  <line x1="168" y1="74" x2="168" y2="242"/><line x1="196" y1="74" x2="196" y2="242"/><line x1="224" y1="74" x2="224" y2="242"/>
+                  <line x1="252" y1="74" x2="252" y2="242"/><line x1="280" y1="74" x2="280" y2="242"/><line x1="308" y1="74" x2="308" y2="242"/>
+                  <line x1="336" y1="74" x2="336" y2="242"/><line x1="364" y1="74" x2="364" y2="242"/><line x1="392" y1="74" x2="392" y2="242"/>
+                  <line x1="420" y1="74" x2="420" y2="242"/><line x1="448" y1="74" x2="448" y2="242"/>
+                </g>
+
+                <!-- Mineral Line on the Left -->
+                <rect x="64" y="88" width="22" height="140" rx="5" fill="#0284c7" fill-opacity="0.7" stroke="#38bdf8" stroke-width="1.8"/>
+                <text x="75" y="154" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-weight="800">矿</text>
+                <text x="75" y="168" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-weight="800">脉</text>
+                <text x="75" y="182" text-anchor="middle" fill="#7dd3fc" font-size="9" font-family="ui-monospace,monospace">0.25</text>
+
+                <!-- Invisible 3-tile Exclusion Buffer (buildable=1.0!) -->
+                <rect x="86" y="82" width="112" height="152" fill="rgba(239,68,68,0.18)" stroke="#ef4444" stroke-dasharray="5 3"/>
+                <text x="142" y="101" text-anchor="middle" fill="#fca5a5" font-size="10.2" font-weight="800">3 格禁建缓冲带</text>
+                <text x="142" y="116" text-anchor="middle" fill="#fecaca" font-size="9.6" font-family="ui-monospace,monospace">buildable = 1.0!</text>
+                <text x="142" y="226" text-anchor="middle" fill="#fca5a5" font-size="9.6">(肉眼可见 · 通道隐形)</text>
+
+                <!-- 5x5 Townhall Center & 5x5 pixel RF box (radius=2px = 56px on diagram) -->
+                <rect x="266" y="102" width="140" height="140" rx="4" fill="rgba(251,191,36,0.12)" stroke="#fbbf24" stroke-width="2" stroke-dasharray="6 3"/>
+                <rect x="294" y="130" width="84" height="84" rx="5" fill="rgba(168,85,247,0.22)" stroke="#c084fc" stroke-width="2"/>
+                <circle cx="336" cy="172" r="6" fill="#fde047" stroke="#fff" stroke-width="1.5"/>
+                <text x="336" y="156" text-anchor="middle" fill="#e9d5ff" font-size="10.8" font-weight="800">5×5 基地中心</text>
+                <text x="336" y="196" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700">xy_fine_conv 视野</text>
+                <text x="336" y="209" text-anchor="middle" fill="#fde68a" font-size="9.5" font-family="ui-monospace,monospace">5×5 px (半径 2px)</text>
+
+                <!-- Gap callout between RF edge (x=266) and Mineral center (x=75) -->
+                <line x1="86" y1="258" x2="336" y2="258" stroke="#f87171" stroke-width="2" marker-start="url(#arrRed7C)" marker-end="url(#arrRed7C)"/>
+                <text x="211" y="274" text-anchor="middle" fill="#fca5a5" font-size="10.8" font-weight="800">合法中心距 ≥ 6.0 格 (≈ 4.3 px) &gt; 2.0 px 感受野半径!</text>
+                <text x="269" y="294" text-anchor="middle" fill="#cbd5e1" font-size="10.5">后果：虫族二矿连吃 57/62 次 CantBuildTooCloseToResources · 人族星轨降落仅 11.8% (2/17)</text>
+                <text x="269" y="311" text-anchor="middle" fill="#94a3b8" font-size="10.2">降温 T_arg=0.8 反而放大峰值系统偏置，使 Easy 近矿拒单从 103 飙升至 151！</text>
+
+                <!-- Right Panel: v8 Pure End-to-End Solution -->
+                <rect x="536" y="14" width="510" height="312" rx="10" fill="#0b1224" stroke="#22c55e" stroke-opacity="0.55"/>
+                <rect x="546" y="24" width="490" height="28" rx="6" fill="rgba(34,197,94,0.16)"/>
+                <text x="791" y="43" text-anchor="middle" fill="#86efac" font-size="13" font-weight="800">✅ v8 100% 纯端到端解法：大感受野 + 真实矿径 + Entity Scatter</text>
+
+                <rect x="556" y="66" width="470" height="66" rx="8" fill="#0d1e22" stroke="#34d399" stroke-opacity="0.5"/>
+                <text x="570" y="86" fill="#6ee7b7" font-size="11.8" font-weight="800">1. 空间观测补全矿脉/气矿真实引擎半径 (u.radius · 零决策规则)</text>
+                <text x="570" y="104" fill="#e2e8f0" font-size="10.6">不再只画 1 像素 0.25 弱点，按 SC2 真实几何光栅化矿脉占位，配合 128² 清晰边界</text>
+                <text x="570" y="121" fill="#94a3b8" font-size="10.2">同步保留 3 态迷雾 (0/0.5/1.0) + 官方 start_locations + 已侦察建筑 Snapshot</text>
+
+                <rect x="556" y="146" width="470" height="72" rx="8" fill="#0d1e22" stroke="#38bdf8" stroke-opacity="0.55"/>
+                <text x="570" y="166" fill="#7dd3fc" font-size="11.8" font-weight="800">2. Entity-to-Spatial Scatter + 多尺度/空洞卷积 (RF ≥ 5px / 7 格!)</text>
+                <text x="570" y="185" fill="#e2e8f0" font-size="10.6">• 将 Transformer 编码后的每个矿脉/气矿/水晶/敌兵实体语义 Scatter 回对应 (x,y) 像素</text>
+                <text x="570" y="203" fill="#e2e8f0" font-size="10.6">• Fine Head 升级大核/空洞卷积覆盖 ≥ 11×11 像素（半径 ≥ 5px &gt; 4.3px），直接看见整条矿线！</text>
+
+                <rect x="556" y="232" width="470" height="80" rx="8" fill="#052e16" stroke="#22c55e" stroke-opacity="0.65"/>
+                <text x="570" y="253" fill="#86efac" font-size="11.8" font-weight="800">3. Phase 2 RL 胜负 + 拒单纠偏闭环（根治人族双星轨起飞自杀）</text>
+                <text x="570" y="272" fill="#bbf7d0" font-size="10.6">• 无需任何「禁止星轨起飞」的手写规则补丁！一旦双基地起飞降落失败触发经济归零与</text>
+                <text x="570" y="289" fill="#bbf7d0" font-size="10.6">  终局 -1 败局，V-Trace + UPGO 会自然淘汰无意义起飞，并在 30 分钟 Gate 1 优先验效！</text>
+                <text x="570" y="305" fill="#86efac" font-size="10.2" font-family="ui-monospace,monospace">100% Pure End-to-End · Zero Placement Snapping · Zero Hand-Written Filters</text>
+              </svg>
+              <div class="dd-svg-caption"><b>图 1.3-V7C</b>：5×5 主基地（虫族开分矿 &amp; 人族星轨降落）<code>6.0 格 (≈4.3px)</code> 合法矿线距 vs <code>v7 xy_fine_conv</code> <code>2.0px</code> 感受野半径的物理盲区剖面，以及 <code>v8</code> 100% 纯端到端根治方案。</div>
+            </div>
+          </article>
+
+          <!-- ============================================================ -->
+          <!-- V7 MODULE 05: V1->V7 RETROSPECTIVE & 30-MIN GATE 0-3 + SVG #4 -->
+          <!-- ============================================================ -->
+          <article id="v7-mod-retro" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(56,189,248,0.45);background:rgba(10,16,32,0.86);margin-bottom:22px">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+              <h4 style="margin:0;font-size:16.5px;color:#7dd3fc">⑤ 全周期深度反思：为什么迭代 7 版还没拿到达标 SL、每次总要烧 2–3 天？—— 确立「30 分钟 4 道死门禁」</h4>
+              <span class="placeholder-tag real" style="background:rgba(14,165,233,0.22);border-color:rgba(56,189,248,0.65);color:#7dd3fc">METHODOLOGY OVERHAUL · 3 DAYS → 30 MIN LOOP</span>
+            </div>
+
+            <div class="dd-split" style="margin-top:0;margin-bottom:16px">
+              <div class="dd-callout warn" style="margin-top:0">
+                <b>🪞 残酷真相 #1：前 6 版全在还 Sim2Real 工程债，<code>v7</code> 才是第一个干净基线！</b><br>
+                • <code>v1–v3</code> 从未上过真机；<code>v4</code> 离线 Top-1 85.7% 却真机 0% 挂机；<code>v5</code> 1-bpp 地形全黑 + 64² 过粗；<code>v6</code> 非方图错位 29 格 + <code>pathable</code> 反相 + 83 次打矿劫持；<br>
+                • 直到 <code>v7</code>（修完 <code>306cf1f</code>）神经网络才历史上第一次“眼睛没瞎、手没绑”，BT Elo 瞬间从 <code>595 → 949.2</code>；<br>
+                • <b>真正卡住 <code>v7</code> 的是 <code>v1</code> 第一天埋下从未动过的底层短板</b>：2017 年 <code>3.16.1</code>（母舰核心时代、0% 地图重合）→ 2019 年 <code>4.10</code>（护盾电池时代，且暴雪官方 4.10 API 已废弃/空包）；22.8s 金鱼记忆 + 缺 <code>explored</code> / <code>start_locations</code>；<code>2px</code> 基地盲区 + <code>K=16</code>；以及 35.75M 三族合一（对比 AlphaStar 单族 139M×3 + 97.1 万盘同版录像）。
+              </div>
+              <div class="dd-callout" style="margin-top:0;border-color:rgba(248,113,113,0.48);background:rgba(239,68,68,0.07)">
+                <b>⏱️ 残酷真相 #2：为什么每次都要烧 2–3 天才踩雷？（5 大研发流程失灵）</b><br>
+                1. <b>大爆炸全量开跑替代微实验</b>：每次改 5–8 处就 12h 全解 + 36h 训满才测——<code>v4</code> 500 步可抓、<code>v6</code> 15s 探针可抓、<code>v7</code> 神族 <code>627</code> 在第 6 小时（<code>@8.5k</code>）已暴露却白跑到第 36 小时！<br>
+                2. <b>17 个单测全用合成假张量</b>：零「3.16.1 ↔ 4.10 真引擎契约测试」。<br>
+                3. <b>沉迷离线 Val Loss</b>：验证集与训练集同管线，对 Sim2Real 断层 100% 盲视。<br>
+                4. <b>全量三族强绑定</b>：无 500 盘单族 30 分钟快跑台，试错成本放大 3–10 倍。<br>
+                5. <b>评测与录盘粒度过粗</b>：<code>ep_count % 5 == 0</code> 致败局/平局 0 录盘；<code>link_name</code> 聚合掩盖具体建筑失败。
+              </div>
+            </div>
+
+            <!-- Bespoke XML-Safe SVG #4: 3-Day Big-Bang Loop vs 30-Min Gate 0-3 Loop -->
+            <div style="margin:0 0 16px;padding:12px;border-radius:12px;background:#040812;border:1px solid rgba(56,189,248,0.34)">
+              <svg viewBox="0 0 1060 320" style="width:100%;height:auto;display:block" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrRed7D" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+                  </marker>
+                  <marker id="arrGrn7D" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#4ade80"/>
+                  </marker>
+                </defs>
+                <rect x="0" y="0" width="1060" height="320" rx="10" fill="#040812"/>
+
+                <!-- Top Row: Old 3-Day Big-Bang Anti-Pattern -->
+                <rect x="14" y="14" width="1032" height="106" rx="10" fill="#180d14" stroke="#ef4444" stroke-opacity="0.5"/>
+                <text x="28" y="36" fill="#fca5a5" font-size="13" font-weight="800">❌ v1→v7 旧模式：大爆炸全量瀑布（单次试错 48–60 小时，第 3 天才抓出第 1 分钟就存在的 Bug）</text>
+
+                <rect x="28" y="50" width="170" height="54" rx="7" fill="#23121a" stroke="#f87171" stroke-opacity="0.5"/>
+                <text x="113" y="71" text-anchor="middle" fill="#fecaca" font-size="11.5" font-weight="800">改 5–8 处代码</text>
+                <text x="113" y="89" text-anchor="middle" fill="#94a3b8" font-size="10">合成假数据单测全绿</text>
+
+                <line x1="198" y1="77" x2="226" y2="77" stroke="#f87171" stroke-width="2" marker-end="url(#arrRed7D)"/>
+
+                <rect x="228" y="50" width="210" height="54" rx="7" fill="#23121a" stroke="#f87171" stroke-opacity="0.5"/>
+                <text x="333" y="71" text-anchor="middle" fill="#fecaca" font-size="11.5" font-weight="800">全量重解 12,000 盘三族</text>
+                <text x="333" y="89" text-anchor="middle" fill="#fca5a5" font-size="10.2" font-family="ui-monospace,monospace">耗时 6–12 小时 (320 GB)</text>
+
+                <line x1="438" y1="77" x2="466" y2="77" stroke="#f87171" stroke-width="2" marker-end="url(#arrRed7D)"/>
+
+                <rect x="468" y="50" width="225" height="54" rx="7" fill="#23121a" stroke="#f87171" stroke-opacity="0.5"/>
+                <text x="580" y="71" text-anchor="middle" fill="#fecaca" font-size="11.5" font-weight="800">4×A100 跑满 48,000 步</text>
+                <text x="580" y="89" text-anchor="middle" fill="#fca5a5" font-size="10.2" font-family="ui-monospace,monospace">耗时 32–36 小时 · 只盯 Val</text>
+
+                <line x1="693" y1="77" x2="721" y2="77" stroke="#f87171" stroke-width="2" marker-end="url(#arrRed7D)"/>
+
+                <rect x="723" y="50" width="308" height="54" rx="7" fill="#301018" stroke="#ef4444" stroke-width="1.6"/>
+                <text x="877" y="71" text-anchor="middle" fill="#fca5a5" font-size="11.5" font-weight="800">跑完天梯才发现 0 胜 / 溢出 / 错位!</text>
+                <text x="877" y="89" text-anchor="middle" fill="#fecaca" font-size="10">无败局录盘 → 补写脚本排查 → 重头再烧 3 天</text>
+
+                <!-- Bottom Row: New 30-Min Gate 0-3 Methodology -->
+                <rect x="14" y="134" width="1032" height="172" rx="10" fill="#071a16" stroke="#22c55e" stroke-opacity="0.55"/>
+                <text x="28" y="157" fill="#86efac" font-size="13" font-weight="800">✅ v8 铁律：30 分钟 4 道死门禁（Gate 0–3 · 任意一关不过绝对禁止全量解包或 36 小时训练！）</text>
+
+                <!-- Gate 0 -->
+                <rect x="28" y="172" width="222" height="118" rx="8" fill="#0b241d" stroke="#34d399" stroke-width="1.6"/>
+                <text x="40" y="192" fill="#6ee7b7" font-size="12" font-weight="800">Gate 0 · 30 秒阻断解包</text>
+                <text x="40" y="210" fill="#e2e8f0" font-size="10.4">双引擎真机契约测试 (3.16+4.10)</text>
+                <text x="40" y="227" fill="#cbd5e1" font-size="9.8">• W&lt;H / W&gt;H 空间误差 &lt; 1 px</text>
+                <text x="40" y="242" fill="#cbd5e1" font-size="9.8">• pathable 极性 100% 一致</text>
+                <text x="40" y="257" fill="#cbd5e1" font-size="9.8">• 4.10 合法技能 0 溢出槽泄漏</text>
+                <text x="40" y="274" fill="#86efac" font-size="9.8" font-weight="700">拦杀 v6 空间 &amp; v7 627 核弹!</text>
+
+                <line x1="250" y1="231" x2="276" y2="231" stroke="#4ade80" stroke-width="2" marker-end="url(#arrGrn7D)"/>
+
+                <!-- Gate 1 -->
+                <rect x="278" y="172" width="240" height="118" rx="8" fill="#0b241d" stroke="#38bdf8" stroke-width="1.6"/>
+                <text x="290" y="192" fill="#7dd3fc" font-size="12" font-weight="800">Gate 1 · 30 分钟阻断全训</text>
+                <text x="290" y="210" fill="#e2e8f0" font-size="10.4">500 盘单族快跑 A/B 试验台</text>
+                <text x="290" y="227" fill="#cbd5e1" font-size="9.8">• 8m 解 500 盘单族分片</text>
+                <text x="290" y="242" fill="#cbd5e1" font-size="9.8">• 15m 4×A100 快训 3k–5k 步</text>
+                <text x="290" y="257" fill="#cbd5e1" font-size="9.8">• 5m 上 4.10 真机打 6 盘验收</text>
+                <text x="290" y="274" fill="#7dd3fc" font-size="9.8" font-weight="700">真机打赢 v7 才允许全量放量!</text>
+
+                <line x1="518" y1="231" x2="544" y2="231" stroke="#4ade80" stroke-width="2" marker-end="url(#arrGrn7D)"/>
+
+                <!-- Gate 2 -->
+                <rect x="546" y="172" width="232" height="118" rx="8" fill="#0b241d" stroke="#fbbf24" stroke-width="1.6"/>
+                <text x="558" y="192" fill="#fde68a" font-size="12" font-weight="800">Gate 2 · 训练期自动熔断</text>
+                <text x="558" y="210" fill="#e2e8f0" font-size="10.4">watch-record 硬断言止损</text>
+                <text x="558" y="227" fill="#cbd5e1" font-size="9.8">• cmd &gt; 75% 或 &lt; 10% 立即告警</text>
+                <text x="558" y="242" fill="#cbd5e1" font-size="9.8">• fb &gt; 10% / 7m 农 &lt; 18 告警</text>
+                <text x="558" y="257" fill="#cbd5e1" font-size="9.8">• 单一非 Smart 技能 &gt; 55% 熔断</text>
+                <text x="558" y="274" fill="#fde68a" font-size="9.8" font-weight="700">飞书 ALERT 止损，绝不白跑 30h!</text>
+
+                <line x1="778" y1="231" x2="804" y2="231" stroke="#4ade80" stroke-width="2" marker-end="url(#arrGrn7D)"/>
+
+                <!-- Gate 3 -->
+                <rect x="806" y="172" width="226" height="118" rx="8" fill="#0b241d" stroke="#c084fc" stroke-width="1.6"/>
+                <text x="818" y="192" fill="#e9d5ff" font-size="12" font-weight="800">Gate 3 · 全法医天梯落盘</text>
+                <text x="818" y="210" fill="#e2e8f0" font-size="10.4">升级 eval_ai_ladder 一步到位</text>
+                <text x="818" y="227" fill="#cbd5e1" font-size="9.8">• 拆 0–10m vs 10–25m 建造率</text>
+                <text x="818" y="242" fill="#cbd5e1" font-size="9.8">• 按精确 ability_id 拆成功/拒单</text>
+                <text x="818" y="257" fill="#cbd5e1" font-size="9.8">• 胜 / 负 / 平各必存 1 盘录像</text>
+                <text x="818" y="274" fill="#e9d5ff" font-size="9.8" font-weight="700">零二次补跑，一眼看穿死因!</text>
+              </svg>
+              <div class="dd-svg-caption"><b>图 1.3-V7D</b>：从「48–60 小时大爆炸全量瀑布」彻底升级为「30 秒 Gate 0 + 30 分钟 Gate 1 单族消融 + Gate 2 自动熔断 + Gate 3 全法医落盘」的工程研发闭环。</div>
+            </div>
+          </article>
+
+          <!-- ============================================================ -->
+          <!-- V7 MODULE 06: V8 6-POINT BLUEPRINT & ROUTE A vs ROUTE B      -->
           <!-- ============================================================ -->
           <article id="v7-mod-ceilings" style="padding:22px 24px;border-radius:14px;border:1px solid rgba(251,191,36,0.42);background:rgba(10,16,32,0.84)">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
-              <h4 style="margin:0;font-size:16.5px;color:#fde68a">④ 诚实复盘：为什么纯 v7 SL 止步 ~950 BT Elo（39% Easy 平局）？—— 5 大结构性天花板 &amp; 下一步路线决策</h4>
-              <span class="placeholder-tag" style="background:rgba(251,191,36,0.18);border-color:rgba(251,191,36,0.55);color:#fde68a">NEXT DECISION · ROUTE A (RL) vs ROUTE B (v8)</span>
+              <h4 style="margin:0;font-size:16.5px;color:#fde68a">⑥ v8 6 项纯端到端靶向蓝图 &amp; 路线 A (RL) vs 路线 B (v8) 战略拍板矩阵</h4>
+              <span class="placeholder-tag" style="background:rgba(251,191,36,0.18);border-color:rgba(251,191,36,0.55);color:#fde68a">NEXT DECISION · 2-MIN PROTOSS PROBE → FREEZE PLAN</span>
+            </div>
+
+            <div class="dd-callout" style="margin:0 0 14px;border-color:rgba(56,189,248,0.55);background:rgba(14,165,233,0.10);font-size:12.5px;line-height:1.7">
+              <b>🔎 动工前最后 1 件 2 分钟小事（闭环神族最后一个问号）</b>：按精确 <code>ability_id / friendly_name</code>（拆开 <code>Build_Gateway(883)</code> / <code>Build_Pylon(881)</code> / <code>TrainWarp_*</code>）补跑 2 盘神族（PvP + PvT），彻底确认神族 6m 0 兵营与 70 农 22 兵的根因，并核查公开源是否存在零 Mod 的 4.8–4.10 天梯录像（已核实暴雪官方 <code>s2client-proto</code> 4.10 下载 API 已废弃/空包）。
             </div>
 
             <div style="overflow-x:auto;margin-bottom:16px">
               <table class="dd-table" style="margin:0">
                 <thead>
                   <tr>
-                    <th style="width:21%">结构性天花板</th>
-                    <th style="width:39%">72 局硬数据实证现象</th>
-                    <th style="width:40%">物理/算法根因（为什么靠调 SL 超参救不了）</th>
+                    <th style="width:11%">优先级</th>
+                    <th style="width:27%">对应实锤死因 / 瓶颈</th>
+                    <th style="width:62%"><code>v8</code> 100% 纯端到端靶向方案（零启发式规则补丁 · 全部先过 Gate 0 + Gate 1 30 分钟消融！）</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td><b>① 22.8 秒金鱼记忆 &amp; 探索失明</b></td>
-                    <td>Easy <b>7/18 (39%)</b> 局打满 25 分钟变平局——我方 50 农大军存活，但拆不完地图角落残余建筑；神族 <code>v7_a08</code> 均局 <code>24.4m</code> 却 0 胜 3 平。</td>
-                    <td>① KV-Cache <code>W=64</code> 仅记住 <b>22.8 秒</b>；② <code>visible</code> 通道只留 <code>arr==2</code> 丢弃了 <code>arr==1</code>（已探索迷雾）；③ 未喂官方 <code>start_locations</code>；④ 3.16.1 与 4.10 地图池 <b>0% 重合</b>。</td>
+                  <tr style="background:rgba(248,113,113,0.08)">
+                    <td><b>P0-1</b></td>
+                    <td><b>5×5 基地 2px 盲区</b><br>(虫族 57/62 贴矿 · 人族星轨降落 11.8%)</td>
+                    <td>① 按引擎真实 <code>u.radius</code> 光栅化矿脉/气矿占位边界；② 引入 AlphaStar 式 <b>Entity-to-Spatial Scatter</b>（把 Transformer 实体语义投射回对应 <code>(x,y)</code> 像素）；③ Fine Head 升级大核/空洞卷积覆盖 <b><code>≥ 5px (7 格)</code> 半径</b>，物理上看清整条矿线！</td>
+                  </tr>
+                  <tr style="background:rgba(248,113,113,0.08)">
+                    <td><b>P0-2</b></td>
+                    <td><b>22.8 秒金鱼记忆</b><br>(38.9% 25m 平局 · 忘侦察)</td>
+                    <td>在 <code>BottleneckTemporalTransformer</code> 上增加<b>跨 Chunk 持久 Recurrent 隐状态（轻量 2 层 GRU/LSTM 残差流）</b>，训练改为连续 Episode Chunk 顺序传递隐状态（Truncated BPTT），推理贯穿整局 25 分钟！</td>
                   </tr>
                   <tr>
-                    <td><b>② 近矿禁区峰值偏置 &amp; 建造 ~56%</b></td>
-                    <td><code>T_arg=0.8</code> 让 <code>CantFindPlacementLocation</code> 从 <code>343→279</code>、建造率从 <code>54.4%→56.8%</code>（Med <code>49.9%→55.3%</code>），但 <code>CantBuildTooCloseToResources</code> 反而从 <b><code>103 → 151</code></b>！</td>
-                    <td>SC2 基地与晶体矿之间存在不可见的 3 格采矿禁区，模型坐标峰值正好系统性偏进禁区边缘，降温反而放大了系统偏差；神族则额外受水晶供电圈 <code>CantBuildTooFarFromBuildPowerSource (47)</code> 敏感性制约。</td>
+                    <td><b>P0-3</b></td>
+                    <td><b>陌生图盲人导航</b><br>(ZvZ 46 狗盲搜 10m 找不到家)</td>
+                    <td>① 空间保留完整 <b>3 态迷雾</b>（<code>unexplored=0 / explored=0.5 / visible=1.0</code>）；② 注入官方 <b><code>start_raw.start_locations</code></b> 敌方出生点通道；③ 确认保留引擎自带的已侦察敌方建筑 <b><code>Snapshot</code></b> 灰影。</td>
                   </tr>
                   <tr>
-                    <td><b>③ <code>selected_units_max_k = 16</code> 添油帽</b></td>
-                    <td>200 人口成型部队无法一框全军总攻，常分成 16 单位小股分批交战，在面对 Medium AI 抱团防守时被逐个击破。</td>
-                    <td>单调指针上限写死 <code>K=16</code>；人类大师会频繁用编队热键一键选中 40~80 部队，而纯端到端无编队槽时每步最多只拉 16 个单位。</td>
+                    <td><b>P0-4</b></td>
+                    <td><b><code>K=16</code> 大部队添油帽</b></td>
+                    <td><code>selected_units_max_k: 16 → 64</code>、<code>entity_max_count: 256 → 384/512</code>，打通 200 人口满编大部队一键拉扯与总攻。</td>
                   </tr>
                   <tr>
-                    <td><b>④ 人类录像缺“死磕清尾”奖励信号</b></td>
-                    <td>人类天梯一旦崩盘立刻打 <code>GG</code> 退出，而 Built-in AI 会把最后一栋建筑死守到底，SL 行为克隆天然几乎没见过“全图扫荡残余建筑”样本。</td>
-                    <td>行为克隆（BC）只能逼近人类动作平均分布，没有任何胜负信号、建筑击毁奖励或拒单负反馈；<code>T=1.0</code> 下的推家收尾必须由 RL 胜负信号或显式探索机制补齐。</td>
+                    <td><b>P0-5</b></td>
+                    <td><b>稀有溢出槽 <code>+11</code> 漂移</b></td>
+                    <td>第 0 帧即启用 <code>306cf1f</code> 零泄漏映射、将 4.10 常见技能全收显式词表，并在 <code>action_type_head</code> 加极轻量 <b>logit z-loss（<code>1e-4 * logits[legal]²</code>）</b> 锚定合法 logit 尺度。</td>
                   </tr>
                   <tr>
-                    <td><b>⑤ 35.75M 三族共享容量上限</b></td>
-                    <td>48k 步末段 Val 停在 <code>3.9129</code>（40.5k→48k 平台化），三族 22.7k 轨共享 ~20–25M 有效活跃参数已逼近单卡容量平衡点。</td>
-                    <td>跨三族 640 技能 × 320 单位 × 128² 空间的复杂决策，若想单靠 SL 推向 <code>Easy≥80% / Med≥50%</code>，需要同步扩记忆、扩视野并放大参数量。</td>
+                    <td><b>P0-6</b></td>
+                    <td><b>35.75M 三族稀释 + BC 上限</b></td>
+                    <td>① <b>先单族打穿再扩三族</b>（或扩容 80M–120M + 吃满 <code>Pack 1 + Pack 2</code> 4–6 万盘高 MMR / 优先 4.10 零 Mod 录像）；② <b>重新对齐 SL→RL 交接标准</b>：SL 专注运营/建造/兵力/低拒单，把“止住人族起飞自杀、拆完顽固残余建筑、冲 Hard/Elite 90%”明确交给 <b>Phase 2 真机 RL</b>！</td>
                   </tr>
                 </tbody>
               </table>
@@ -5277,16 +5541,14 @@ MAX_REPLAYS=20000 DECODE_WORKERS=128 FORCE_REDECODE=1 bash scripts/prepare_all_d
 
             <div class="dd-split" style="margin-top:0">
               <div class="dd-callout ok" style="margin-top:0">
-                <b>🚀 路线 A：先跑 12–24h Phase 2 RL 闭环验证（低成本验证“胜负信号红利”）</b><br>
-                • <b>前置必做</b>：完整审计改造 <code>algos/rl_league_train.py</code> 与 <code>envs/sc2_worker_pool.py</code>，确保 100% 兼容 v7（<code>640</code> 词表 / <code>128²</code> 16ch / <code>&lt;NO_UNIT&gt;</code> / <code>10×10 Fine Conv</code> / <code>306cf1f</code> 双向拦截），过全量单测再发车。<br>
-                • <b>验证目标</b>：以 <code>v7 best.pt</code> 为主将 + 冻结 KL 锚点，在 4×A100 上直打 Built-in Easy/Medium，检验引入真实胜负奖励后能否自主学会<b>把 7 盘 25m 平局转化为胜局</b>，并自主压低近矿拒单（验证纯端到端 RL 纠偏能力）。<br>
-                • <b>投入</b>：无需重解数据，改完代码 12–24h 即出硬结论！
+                <b>🚀 路线 A：先跑 12–24h Phase 2 RL 闭环验证（零重解 · 立刻验证胜负信号红利）</b><br>
+                • <b>先审计再发车</b>：全量审计升级 <code>algos/rl_league_train.py</code> 与 <code>envs/sc2_worker_pool.py</code> 兼容 v7（640 词表 / 128² / <code>&lt;NO_UNIT&gt;</code> / <code>306cf1f</code>），过单测再起跑。<br>
+                • <b>靶向验证</b>：以 <code>v7 best.pt</code> 为底座在 4.10 上直打 Easy→Medium，检验 <code>+1/-1</code> 终局胜负奖励能否直接<b>止住人族双星轨起飞自杀、消化 38.9% 25m 平局、适应 4.10 新图</b>；若 24h 拉到 Easy 70%+ 即顺势冲 Hard/Elite，若卡在 40–50% 再带着跑通的 RL 框架无缝升级 <code>v8</code>！
               </div>
               <div class="dd-callout" style="margin-top:0;border-color:rgba(192,132,252,0.5);background:rgba(168,85,247,0.08)">
-                <b>🧠 路线 B：立项 <code>v8</code> 超级底座（从根源破除 5 大天花板再进长程 RL）</b><br>
-                • <b>观测补全</b>：把 <code>visible</code> 拆出独立 <b><code>explored</code>（历史探索迷雾）</b>通道 + 接入官方 <b><code>start_locations</code>（合法出生点先验）</b> + 建筑禁区显式特征，彻底根治“找不到最后一座建筑”。<br>
-                • <b>记忆与选兵升级</b>：引入跨 64 步窗口的<b>持久 GRU/State 记忆</b>破除 22.8 秒金鱼窗口；把 <code>selected_units_max_k</code> 从 <b><code>16 → 48</code></b> 解放整编大军总攻。<br>
-                • <b>投入</b>：需重解 v8 分片 + 35~50h SL 重训，但将一举抬高后续整轮 Phase 2 League 的终极上限。
+                <b>🧠 路线 B：先落地 Gate 0–3 + <code>v8</code> 单族 30 分钟消融（从根源打穿 5×5 盲区与短记忆）</b><br>
+                • <b>彻底杜绝 3 天白烧</b>：先写死 Gate 0 (30s) + Gate 1 (30m 单族 500 盘) + Gate 3 (全法医落盘)，用半小时低成本 A/B 验证「大感受野+Entity Scatter 能否把虫族二矿 57 次贴矿拒单打到个位数」「<code>explored + start_locations + GRU</code> 能否消除盲搜平局」。<br>
+                • <b>放量准入</b>：单族 30 分钟微实验在 4.10 真机实打实超过 <code>v7</code> 后，才允许全量扩容与长程 RL！
               </div>
             </div>
           </article>
@@ -12780,11 +13042,13 @@ actions:
             ["data-compute", "1.1", "12k 数据管线 & 算力", false],
             ["curves", "1.2", "SL 训练曲线 & 实时指标", false],
             ["sl-experiments", "1.3", "SL 实验全记录 (v1→v7)", false],
-            ["v7-live-showcase", "1.3A", "🏆 v7 48k 与首胜战报", false],
+            ["v7-live-showcase", "1.3A", "🏆 v7 48k 与法医复盘", false],
             ["v7-mod-metrics", "①", "v5→v6→v7 逐头与口径", true],
             ["v7-mod-protoss", "②", "神族 idx=627 零重训破案", true],
             ["v7-mod-victories", "③", "三族胜局时间轴 & 录像", true],
-            ["v7-mod-ceilings", "④", "5大天花板 & RL/v8路线", true],
+            ["v7-mod-forensic", "④", "4分钟败局法医 · 3大死因", true],
+            ["v7-mod-retro", "⑤", "v1→v7 反思 & 30m 4门禁", true],
+            ["v7-mod-ceilings", "⑥", "v8 6项蓝图 & RL/v8决策", true],
             ["v6-v7-postmortem-lab", "1.3B", "🧪 v6 教训与 5 大图解", false],
             ["v6-mod-spatial", "①", "非方图黑边 & 极性反转", true],
             ["v6-mod-temp", "②", "稀疏动作温度解耦定律", true],
