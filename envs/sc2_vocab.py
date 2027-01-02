@@ -805,6 +805,12 @@ _RACE_OVERFLOW_SLICE: dict[Race, tuple[int, int]] = {
 }
 
 
+def is_overflow_action_id_v6(action_id: int, self_race: Race) -> bool:
+    """Returns True iff `action_id` falls inside the race's 16-slot hash overflow bucket."""
+    ov_start, ov_span = _RACE_OVERFLOW_SLICE.get(self_race, (240, 16))
+    return ov_start <= int(action_id) < (ov_start + ov_span)
+
+
 def map_ability_to_action_id_v6(ability_id: int, self_race: Race) -> int:
     """Collision-free v6 mapping of SC2 `ability_id` into [0..639] (shared + race slice)."""
     aid = int(ability_id)
@@ -832,6 +838,9 @@ ABILITY_CROSS_VERSION_ALIASES: dict[int, int] = {
     # Shared engine-verified generic remaps (from SC2 4.10 data_raw):
     3665: 4,     # Stop (generic) -> Stop
     3674: 23,    # GeneralAttack -> Attack
+    3793: 18,    # Move_HoldPosition (4.10 remap) -> HoldPosition
+    3794: 16,    # Move_Move (4.10 remap) -> Move
+    3795: 17,    # Move_Patrol (4.10 remap) -> Patrol
 }
 
 _LOW_PRIORITY_ABILITIES: frozenset[int] = frozenset({

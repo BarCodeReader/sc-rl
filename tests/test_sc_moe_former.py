@@ -863,6 +863,60 @@ class TestSCMoEFormer(unittest.TestCase):
         self.assertFalse(ex_pt["neutral_hijack"])
         self.assertFalse(ex_pt["neutral_attack_hijack"])
 
+    def test_v7_overflow_leak_elimination_all_races(self) -> None:
+        """Verifies bidirectional overflow leak fix across Z/T/P without harming explicit abilities or legacy v5."""
+        from envs.raw_extractor import RawSC2Extractor, SC2AbilityCatalog, SC2AbilityMeta
+        from envs.sc2_vocab import is_overflow_action_id_v6, map_ability_to_action_id_v7
+
+        # 4.10 Move remaps unify with canonical 16/17/18
+        for r in (Race.ZERG, Race.TERRAN, Race.PROTOSS):
+            self.assertEqual(map_ability_to_action_id_v7(3794, r), map_ability_to_action_id_v7(16, r))
+            self.assertEqual(map_ability_to_action_id_v7(3795, r), map_ability_to_action_id_v7(17, r))
+            self.assertEqual(map_ability_to_action_id_v7(3793, r), map_ability_to_action_id_v7(18, r))
+
+        cfg_v7 = SCMoEFormerConfig.from_yaml("configs/v7.yaml")
+        cat = SC2AbilityCatalog()
+        # Case A: explicit raw_aid whose remaps_to is NOT in explicit vocab (Harvest 295 -> 3666; unaliased 9999)
+        cat.by_id[295] = SC2AbilityMeta(ability_id=295, remaps_to=3666, name="SCVHarvest")
+        cat.by_id[17] = SC2AbilityMeta(ability_id=17, remaps_to=3795, name="move")
+        cat.by_id[16] = SC2AbilityMeta(ability_id=16, remaps_to=9999, name="move_unaliased_remap")
+        # Case B: overflow raw_aid whose remaps_to IS in explicit vocab (5->3665 Stop, 30->3684 Spray, 3757->3686)
+        cat.by_id[5] = SC2AbilityMeta(ability_id=5, remaps_to=3665, name="stop")
+        cat.by_id[30] = SC2AbilityMeta(ability_id=30, remaps_to=3684, name="SprayProtoss")
+        cat.by_id[3757] = SC2AbilityMeta(ability_id=3757, remaps_to=3686, name="NexusMassRecall")
+        # Case C: both raw_aid and remaps_to land in overflow -> emit ONLY raw_aid's single overflow bucket
+        cat.by_id[4001] = SC2AbilityMeta(ability_id=4001, remaps_to=4002, name="ExoticNewSkill")
+
+        for race in (Race.ZERG, Race.TERRAN, Race.PROTOSS):
+            ext = RawSC2Extractor(cfg_v7, race, Race.TERRAN, 176.0, 184.0)
+            # Explicit Harvest (295 -> explicit 3666) keeps both explicit slots and NEVER touches overflow!
+            k_harv = ext._resolve_mapped_action_ids(295, cat)
+            self.assertEqual(k_harv, {map_ability_to_action_id_v7(295, race), map_ability_to_action_id_v7(3666, race)})
+            self.assertTrue(all(not is_overflow_action_id_v6(k, race) for k in k_harv))
+
+            # Explicit Move/Patrol (16 -> unaliased 9999 overflow, 17 -> 3795) must NEVER light up overflow!
+            for ab in (16, 17):
+                ks = ext._resolve_mapped_action_ids(ab, cat)
+                self.assertEqual(ks, {map_ability_to_action_id_v7(ab, race)})
+                self.assertTrue(all(not is_overflow_action_id_v6(k, race) for k in ks))
+
+            # Overflow raw_aid with explicit remaps_to must route ONLY to explicit remaps_to!
+            for raw_ab, rem_ab in ((5, 3665), (30, 3684), (3757, 3686)):
+                ks = ext._resolve_mapped_action_ids(raw_ab, cat)
+                self.assertEqual(ks, {map_ability_to_action_id_v7(rem_ab, race)})
+                self.assertTrue(all(not is_overflow_action_id_v6(k, race) for k in ks))
+
+            # Both overflow -> single overflow bucket (no double pollution)
+            k_exotic = ext._resolve_mapped_action_ids(4001, cat)
+            self.assertEqual(k_exotic, {map_ability_to_action_id_v7(4001, race)})
+
+        # Legacy v5 (564 actions) must NOT misclassify indices in [240..255] / [432..447] as overflow
+        cfg_v5 = SCMoEFormerConfig.base()
+        ext_v5 = RawSC2Extractor(cfg_v5, Race.PROTOSS, Race.ZERG, 176.0, 184.0)
+        k_v5 = ext_v5._resolve_mapped_action_ids(17, cat)
+        self.assertIn(ext_v5._map_ability_to_action_id(17), k_v5)
+        self.assertIn(ext_v5._map_ability_to_action_id(3795), k_v5)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,7 @@ from envs.sc2_vocab import (
     UPGRADE_ID_TO_FLAG_IDX,
     get_ability_priority,
     get_building_half_width_tiles,
+    is_overflow_action_id_v6,
     map_ability_to_action_id_v6,
     map_ability_to_action_id_v7,
     map_unit_type_to_semantic_class,
@@ -285,6 +286,45 @@ class RawSC2Extractor:
         r_slice = RACE_ACTION_SLICES.get(self.self_race, slice(64, 230))
         span = r_slice.stop - r_slice.start
         return r_slice.start + (int(ability_id) % span)
+
+    def _resolve_mapped_action_ids(
+        self,
+        raw_aid: int,
+        catalog: SC2AbilityCatalog | None,
+    ) -> set[int]:
+        """Resolves legal action_type slots for a queried SC2 ability without leaking into overflow buckets.
+
+        In v6/v7 640-action vocab:
+          - If `raw_aid` maps to an explicit (non-overflow) slot, keep it and ONLY add `remaps_to` if
+            `remaps_to` ALSO maps to an explicit slot (prevents e.g. Move(16)->3794, Patrol(17)->3795,
+            Harvest(295)->3666 from lighting up hash-overflow buckets like Protoss idx=627!).
+          - If `raw_aid` lands in overflow while `remaps_to` maps to an explicit slot (e.g. raw=5..9->3665,
+            SprayProtoss(30)->3684, NexusMassRecall(3757)->3686), emit ONLY the explicit `remaps_to` slot.
+          - If neither maps to an explicit slot, emit ONLY `{a_raw}` (never double-pollute overflow).
+        """
+        a_raw = self._map_ability_to_action_id(raw_aid)
+        a_rem = 0
+        if catalog is not None:
+            meta = catalog.by_id.get(raw_aid)
+            if meta is not None and meta.remaps_to > 0:
+                a_rem = self._map_ability_to_action_id(meta.remaps_to)
+
+        if not (self.cfg.use_v6_vocab or self.cfg.num_action_types == 640):
+            keys = {a_raw}
+            if a_rem > 0:
+                keys.add(a_rem)
+            return keys
+
+        raw_is_ov = is_overflow_action_id_v6(a_raw, self.self_race)
+        rem_is_ov = (a_rem <= 0) or is_overflow_action_id_v6(a_rem, self.self_race)
+        if not raw_is_ov:
+            keys = {a_raw}
+            if not rem_is_ov:
+                keys.add(a_rem)
+            return keys
+        if not rem_is_ov:
+            return {a_rem}
+        return {a_raw}
 
     def _sort_raw_units(self, raw_units: list[Any]) -> list[Any]:
         """Sorts units deterministically: v6 uses semantic+spatial canonical order; v5 uses legacy tag order."""
@@ -632,11 +672,7 @@ class RawSC2Extractor:
                     raw_aid = int(getattr(ab, "ability_id", 0))
                     if raw_aid <= 0:
                         continue
-                    mapped_keys = {self._map_ability_to_action_id(raw_aid)}
-                    if catalog is not None:
-                        meta = catalog.by_id.get(raw_aid)
-                        if meta is not None and meta.remaps_to > 0:
-                            mapped_keys.add(self._map_ability_to_action_id(meta.remaps_to))
+                    mapped_keys = self._resolve_mapped_action_ids(raw_aid, catalog)
                     for aid_m in mapped_keys:
                         if 0 < aid_m < cfg.num_action_types and self.static_action_mask[aid_m]:
                             action_mask[aid_m] = True
@@ -732,12 +768,8 @@ class RawSC2Extractor:
                     raw_aid = int(getattr(ab, "ability_id", 0))
                     if raw_aid <= 0:
                         continue
-                    # Register both raw ability_id and canonical remapped id (matches replay encoding)
-                    mapped_keys = {self._map_ability_to_action_id(raw_aid)}
-                    if catalog is not None:
-                        meta = catalog.by_id.get(raw_aid)
-                        if meta is not None and meta.remaps_to > 0:
-                            mapped_keys.add(self._map_ability_to_action_id(meta.remaps_to))
+                    # Register canonical non-overflow slot(s) cleanly without leaking into hash overflow buckets
+                    mapped_keys = self._resolve_mapped_action_ids(raw_aid, catalog)
                     for act_id in mapped_keys:
                         if 0 < act_id < self.cfg.num_action_types and self.static_action_mask[act_id]:
                             action_mask[act_id] = True
