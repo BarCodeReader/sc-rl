@@ -917,6 +917,296 @@ class TestSCMoEFormer(unittest.TestCase):
         self.assertIn(ext_v5._map_ability_to_action_id(17), k_v5)
         self.assertIn(ext_v5._map_ability_to_action_id(3795), k_v5)
 
+    def test_v8_24ch_bitpack_and_spatial_channels(self) -> None:
+        """Verifies v8 24ch compact bit-packing (16 bin + 8 u8) and all 8 new native spatial channels."""
+        from envs.raw_extractor import RawSC2Extractor, pack_spatial_v6, pack_spatial_v8, unpack_spatial_v8
+
+        # 1. Exact roundtrip for both v8 (24ch) and legacy v6/v7 (16ch), single-frame and sequence
+        rng = np.random.default_rng(123)
+        sp24 = np.zeros((24, 32, 32), dtype=np.float32)
+        sp24[:16] = (rng.random((16, 32, 32)) > 0.5).astype(np.float32)
+        sp24[16:24] = rng.random((8, 32, 32)).astype(np.float32)
+        sb24, su24 = pack_spatial_v8(sp24)
+        self.assertEqual(sb24.shape, (2, 32, 32))
+        self.assertEqual(su24.shape, (8, 32, 32))
+        rec24 = unpack_spatial_v8(sb24, su24)
+        self.assertEqual(rec24.shape, (24, 32, 32))
+        self.assertTrue(np.array_equal(rec24[:16], sp24[:16]))
+        self.assertLessEqual(float(np.abs(rec24[16:] - sp24[16:]).max()), 1.0 / 255.0 + 1e-6)
+        rec24_seq = unpack_spatial_v8(np.stack([sb24, sb24], axis=0), np.stack([su24, su24], axis=0))
+        self.assertEqual(rec24_seq.shape, (2, 24, 32, 32))
+
+        sb16, su16 = pack_spatial_v6(sp24[:16])
+        self.assertEqual(unpack_spatial_v8(sb16, su16).shape, (16, 32, 32))
+        self.assertEqual(
+            unpack_spatial_v8(np.stack([sb16, sb16], axis=0), np.stack([su16, su16], axis=0)).shape,
+            (2, 16, 32, 32),
+        )
+
+        # 2. Mock SC2 observation verifying ch8..ch15 + entities[...,26] snapshot flag
+        class _Pos:
+            def __init__(self, x: float, y: float) -> None:
+                self.x, self.y = x, y
+
+        class _Unit:
+            def __init__(
+                self, tag: int, ut: int, alliance: int, x: float, y: float,
+                display_type: int = 1, radius: float = 1.0,
+            ) -> None:
+                self.tag, self.unit_type, self.alliance = tag, ut, alliance
+                self.pos = _Pos(x, y)
+                self.display_type = display_type
+                self.radius = radius
+                self.health = 100.0
+                self.health_max = 100.0
+                self.shield = 0.0
+                self.shield_max = 0.0
+                self.energy = 0.0
+                self.energy_max = 0.0
+                self.build_progress = 1.0
+                self.is_flying = False
+                self.is_burrowed = False
+                self.cloak = 0
+                self.is_selected = False
+                self.weapon_cooldown = 0.0
+                self.assigned_harvesters = 0
+                self.ideal_harvesters = 0
+                self.orders = []
+                self.facing = 0.0
+                self.mineral_contents = 1500 if ut == 341 else 0
+                self.vespene_contents = 2250 if ut == 342 else 0
+                self.cargo_space_taken = 0
+
+        class _Img:
+            def __init__(self, arr: np.ndarray) -> None:
+                self.bits_per_pixel = 8
+                self.size = _Pos(arr.shape[1], arr.shape[0])
+                self.data = arr.astype(np.uint8).tobytes()
+
+        class _Obj:
+            def __init__(self, **kw: object) -> None:
+                self.__dict__.update(kw)
+
+            def HasField(self, name: str) -> bool:
+                return getattr(self, name, None) is not None
+
+        vis = np.zeros((32, 32), dtype=np.uint8)
+        vis[0:10, 0:10] = 1   # explored fog
+        vis[0:5, 0:5] = 2     # visible now
+        gi = _Obj(start_raw=_Obj(
+            start_locations=[_Pos(20.0, 20.0), _Pos(140.0, 140.0)],
+            placement_grid=None, pathing_grid=None, terrain_height=None,
+        ))
+        units = [
+            _Unit(1, 59, 1, 20.0, 20.0),                 # Own Nexus (5x5 townhall)
+            _Unit(2, 84, 1, 24.0, 20.0),                 # Own Probe (worker)
+            _Unit(3, 73, 1, 35.0, 35.0),                 # Own Zealot (army)
+            _Unit(4, 341, 3, 12.0, 20.0, radius=1.0),    # MineralField
+            _Unit(5, 342, 3, 16.0, 12.0),                # Open VespeneGeyser
+            _Unit(6, 61, 1, 28.0, 12.0),                 # Built Assimilator
+            _Unit(7, 59, 4, 140.0, 140.0, display_type=2),  # Enemy Nexus snapshot in fog!
+        ]
+        obs_resp = _Obj(
+            actions=[],
+            observation=_Obj(
+                game_loop=100,
+                player_common=_Obj(
+                    minerals=400, vespene=100, food_used=16, food_cap=23, food_army=2,
+                    food_workers=12, idle_worker_count=0, army_count=1, warp_gate_count=0, larva_count=0,
+                ),
+                raw_data=_Obj(units=units, player=_Obj(upgrade_ids=[])),
+                feature_layer_data=_Obj(minimap_renders=_Obj(
+                    visibility_map=_Img(vis), buildable=None, pathable=None, creep=None, alerts=None, height_map=None,
+                )),
+                score=None,
+            ),
+        )
+        cfg = SCMoEFormerConfig.v8_base()
+        cfg.spatial_size = 32
+        cfg.entity_max_count = 32
+        ext = RawSC2Extractor(cfg, Race.PROTOSS, Race.PROTOSS, 160.0, 160.0, game_info=gi)
+        sd = ext.extract_step(obs_resp, compact_spatial=False)
+        sp = sd["spatial"].astype(np.float32)
+        self.assertEqual(sp.shape, (24, 32, 32))
+        self.assertGreater(sp[8].sum(), sp[7].sum())        # ch8 explored > ch7 visible_now
+        self.assertGreater(sp[9].sum(), 0.0)                # ch9 mineral_footprint
+        self.assertEqual(float(sp[10, 4, 4]), 0.0)          # ch10 excludes own start (20,20)
+        self.assertEqual(float(sp[10, 28, 28]), 1.0)        # ch10 marks enemy start (140,140)
+        self.assertGreater(sp[11].sum(), 0.0)               # ch11 own_townhall_footprint
+        self.assertGreater(sp[12].sum(), 0.0)               # ch12 enemy_structures_snapshot
+        self.assertGreater(sp[13].sum(), 0.0)               # ch13 own_army_presence
+        self.assertGreater(sp[14].sum(), 0.0)               # ch14 own_worker_presence
+        self.assertGreater(sp[15].sum(), sp[6].sum())       # ch15 all_geyser > ch6 open_geyser (includes built Assimilator!)
+        # Snapshot flag in entities[..., 26]
+        self.assertEqual(int((sd["entities"][:, 26] > 0.5).sum()), 1)
+
+    def test_v8_fine_conv_13x13_rf_local_scatter_and_border_pos(self) -> None:
+        """Verifies exact 13x13 zero-hole receptive field, localized Entity Scatter gradients, and border-only symmetry."""
+        from common.models.action_heads import AutoregressiveActionDecoder
+        from common.models.embeddings import LowFreqGlobalBorderEncoder
+
+        # 1. Border-only encoder must be strictly invariant across all 4 symmetric corners
+        enc = LowFreqGlobalBorderEncoder(d_model=32, border_only=True).eval()
+        corners = torch.tensor([[0.12, 0.23], [0.88, 0.23], [0.12, 0.77], [0.88, 0.77]])
+        with torch.no_grad():
+            embs = enc(corners)
+        for i in range(1, 4):
+            self.assertTrue(torch.allclose(embs[0], embs[i], atol=1e-6))
+
+        # 2. Exact 13x13 dense zero-hole receptive field of v8 3-stage dilated conv (d=1,2,3)
+        cfg = SCMoEFormerConfig.v8_base()
+        cfg.spatial_size = 32
+        cfg.d_model = 32
+        cfg.n_heads = 4
+        cfg.rope_2d_heads = 2
+        cfg.entity_max_count = 16
+        cfg.selected_units_max_k = 8
+        cfg.action_decoder_layers = 1
+        dec = AutoregressiveActionDecoder(cfg).eval()
+        # Fill conv weights with +1 (ReLU/SiLU linear regime via positive inputs) to measure exact support mask
+        with torch.no_grad():
+            for m in dec.xy_fine_conv.modules():
+                if isinstance(m, torch.nn.Conv2d):
+                    m.weight.fill_(0.05)
+                    if m.bias is not None:
+                        m.bias.zero_()
+        x = torch.ones((1, 24 + 16, 20, 20), requires_grad=True)
+        out = dec.xy_fine_conv(x)
+        self.assertEqual(out.shape, (1, 128, 8, 8))
+        # Output pixel (0, 0) corresponds to padded input center (6, 6); must depend on ALL pixels in [0..12, 0..12] and NONE in 13..19!
+        out[0, :, 0, 0].sum().backward()
+        assert x.grad is not None
+        gmask = x.grad[0].abs().sum(dim=0) > 0
+        self.assertTrue(bool(gmask[:13, :13].all()), "Dilated conv has gridding holes inside 13x13 RF!")
+        self.assertFalse(bool(gmask[13:, :].any()) or bool(gmask[:, 13:].any()), "RF leaked beyond 13x13!")
+
+        # 3. Localized Entity-to-Spatial Scatter gradient flow & exact coordinate placement
+        raw_sp = torch.zeros((2, 24, 32, 32))
+        a_coarse = torch.tensor([0, 5], dtype=torch.long)  # patch (0,0) and patch (1,1) on 4x4 coarse grid
+        ent_emb = torch.randn((2, 16, 32), requires_grad=True)
+        ent_xy = torch.full((2, 16, 2), 0.99)
+        ent_xy[0, 0] = torch.tensor([0.0 / 32.0 + 0.001, 0.0 / 32.0 + 0.001])  # pixel (0, 0) -> local (6, 6)
+        ent_mask = torch.zeros((2, 16), dtype=torch.bool)
+        ent_mask[0, 0] = True
+        win = dec._extract_v8_fine_window(raw_sp, a_coarse, ent_emb, ent_xy, ent_mask)
+        self.assertEqual(win.shape, (2, 40, 20, 20))
+        self.assertGreater(float(win[0, 24:, 6, 6].abs().sum().item()), 0.0)
+        self.assertEqual(float(win[0, 24:, 7, 7].abs().sum().item()), 0.0)
+        win.sum().backward()
+        assert ent_emb.grad is not None
+        self.assertGreater(float(ent_emb.grad[0, 0].abs().sum().item()), 0.0)
+
+    def test_v8_prior_bias_legal_zloss_k64_parity_and_grad_accum(self) -> None:
+        """Verifies RetinaNet -6.0 prior init, zero-gradient masked z-loss on unseen slots, K=64 parity, and YAML preset."""
+        from common.models import ActionMasks, StepInput
+        from data.shard_dataset import collate_sequence_batch, make_synthetic_episode
+        from envs.sc2_vocab import map_ability_to_action_id_v7
+
+        cfg_yaml = SCMoEFormerConfig.from_yaml("configs/v8.yaml")
+        self.assertTrue(cfg_yaml.use_v8_spatial)
+        self.assertTrue(cfg_yaml.use_fine_conv_v8)
+        self.assertTrue(cfg_yaml.use_entity_scatter_v8)
+        self.assertTrue(cfg_yaml.border_only_pos_v8)
+        self.assertEqual(cfg_yaml.spatial_channels, 24)
+        self.assertEqual(cfg_yaml.entity_max_count, 384)
+        self.assertEqual(cfg_yaml.selected_units_max_k, 64)
+        self.assertAlmostEqual(cfg_yaml.action_prior_bias_init, -6.0)
+        self.assertAlmostEqual(cfg_yaml.action_logit_z_loss_coef, 1e-4)
+
+        cfg = SCMoEFormerConfig.from_dict(cfg_yaml.__dict__)
+        cfg.spatial_size = 32
+        cfg.d_model = 64
+        cfg.n_heads = 4
+        cfg.rope_2d_heads = 2
+        cfg.spatial_entity_layers = 2
+        cfg.temporal_layers = 2
+        cfg.temporal_window = 8
+        cfg.action_decoder_layers = 1
+        cfg.entity_max_count = 32
+        cfg.moe_num_routed = 4
+        cfg.dropout = 0.0
+
+        torch.manual_seed(17)
+        model = SCMoEFormer(cfg)
+        b_init = model.action_decoder.action_type_head.bias.detach()
+        self.assertAlmostEqual(float(b_init[0].item()), 0.0, places=5)
+        self.assertAlmostEqual(float(b_init[1:].mean().item()), -6.0, places=5)
+
+        # Verify masked-legal z-loss gives EXACT zero gradient to an unseen 4.10-exclusive slot!
+        unseen_slot = map_ability_to_action_id_v7(895, Race.PROTOSS)  # Build_ShieldBattery
+        ep = make_synthetic_episode(cfg, self_race=2, opp_race=0, num_steps=4, seed=17)
+        ep["action_type_mask"][:, unseen_slot] = False
+        ep["act_type"][ep["act_type"] == unseen_slot] = 0
+        chunk = collate_sequence_batch([ep])
+        model.zero_grad(set_to_none=True)
+        out = model.forward_sequence(chunk.seq, given_actions=chunk.actions, compute_values=False)
+        assert out.policy.action_logit_z_loss is not None
+        (out.policy.action_logit_z_loss * cfg.action_logit_z_loss_coef).backward()
+        b_grad = model.action_decoder.action_type_head.bias.grad
+        assert b_grad is not None
+        self.assertEqual(float(b_grad[unseen_slot].item()), 0.0, "Masked-illegal unseen slot received non-zero z-loss grad!")
+        self.assertGreater(float(b_grad[0].abs().item()), 0.0)
+
+        # Verify K=64 Teacher-Forcing early-break matches online acting bit-for-bit
+        model.eval()
+        step0 = StepInput(
+            scalar=chunk.seq.scalar[:, 0],
+            spatial=chunk.seq.spatial[:, 0],
+            entities=chunk.seq.entities[:, 0],
+            entity_xy=chunk.seq.entity_xy[:, 0],
+            entity_mask=chunk.seq.entity_mask[:, 0],
+            self_race=chunk.seq.self_race[:, 0],
+            opp_race=chunk.seq.opp_race[:, 0],
+            masks=ActionMasks(
+                action_type=chunk.seq.masks.action_type[:, 0],
+                selected_units=chunk.seq.masks.selected_units[:, 0],
+                target_unit=chunk.seq.masks.target_unit[:, 0],
+            ),
+        )
+        with torch.no_grad():
+            act_out = model.act(step0, deterministic=True)
+            tf_out = model.act(step0, given_actions=act_out.policy.actions, deterministic=True)
+            for hkey in ("action_type", "selected_units", "target_unit", "target_xy"):
+                self.assertTrue(
+                    torch.allclose(act_out.policy.head_log_probs[hkey], tf_out.policy.head_log_probs[hkey], atol=1e-5),
+                    f"v8 K=64 early-break mismatch on head {hkey}",
+                )
+
+    def test_v8_forensic_tracker_and_gate2_anomalies(self) -> None:
+        """Verifies 5x5 Townhall build tracking, early/late split, and Gate 2 anomaly circuit-breaker alerts."""
+        from envs.raw_extractor import LiveFrameContext
+        from envs.sc2_worker_pool import _EpisodeTracker
+        from scripts.eval_sl_live import _detect_live_anomalies
+
+        tr = _EpisodeTracker(record_2d=False)
+        ctx_early = LiveFrameContext(
+            map_w=176.0, map_h=184.0, idx_to_tag=[], idx_is_own=[], idx_xy_world=[], idx_alliance=[],
+            game_loop=5000, workers=14, army_count=0, townhall_count=1,
+        )
+        for _ in range(5):
+            tr.update(
+                ctx_early,
+                {"issued": True, "ability_id": 880, "ability_name": "Build Nexus", "is_building": True, "sc2_accepted": False, "sc2_result_name": "CantBuildTooCloseToResources"},
+            )
+        ctx_late = LiveFrameContext(
+            map_w=176.0, map_h=184.0, idx_to_tag=[], idx_is_own=[], idx_xy_world=[], idx_alliance=[],
+            game_loop=16000, workers=14, army_count=0, townhall_count=1,
+        )
+        tr.update(
+            ctx_late,
+            {"issued": True, "ability_id": 881, "ability_name": "Build Pylon", "is_building": True, "sc2_accepted": True, "sc2_result_name": "Success"},
+        )
+        summ = tr.summarize(ctx_late, outcome="defeat", won=False)
+        self.assertEqual(summ["build_early_att"], 5)
+        self.assertEqual(summ["build_early_ok"], 0)
+        self.assertEqual(summ["build_late_att"], 1)
+        self.assertEqual(summ["build_late_ok"], 1)
+        self.assertEqual(summ["townhall_build_att"], 5)
+        self.assertEqual(summ["townhall_build_ok"], 0)
+        alerts = _detect_live_anomalies("PROTOSS", summ, step=8000)
+        self.assertTrue(any("5x5_townhall=0/5" in a for a in alerts), f"Expected 5x5 alert, got {alerts}")
+        self.assertTrue(any("peak_workers=14" in a for a in alerts), f"Expected worker alert, got {alerts}")
+
 
 if __name__ == "__main__":
     unittest.main()

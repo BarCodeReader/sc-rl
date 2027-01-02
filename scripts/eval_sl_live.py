@@ -37,9 +37,10 @@ if str(ROOT) not in sys.path:
 
 from algos.rl_league_train import _action_sample_to_dicts
 from common.models import SCMoEFormer, SCMoEFormerConfig
+from common.telemetry import LarkReporter
 from data.shard_dataset import align_episode_causal, read_shard
 from envs.protocol import Race, RawObservation, collate_observations
-from envs.raw_extractor import unpack_spatial_v6
+from envs.raw_extractor import unpack_spatial_v8
 from envs.sc2_worker_pool import WorkerConfig, _PySC2BotInstance
 
 RACE_CAPS = {0: "Zerg", 1: "Terran", 2: "Protoss"}
@@ -215,7 +216,7 @@ def _run_parity_check(shard_dir: Path, live_obs_list: list[RawObservation]) -> N
         [
             e["spatial"][:64].astype(np.float32)
             if "spatial" in e
-            else unpack_spatial_v6(e["spatial_bits"][:64], e["spatial_u8"][:64])
+            else unpack_spatial_v8(e["spatial_bits"][:64], e["spatial_u8"][:64])
             for e in aligned_eps
         ],
         axis=0,
@@ -232,10 +233,44 @@ def _run_parity_check(shard_dir: Path, live_obs_list: list[RawObservation]) -> N
     print(f"  entities[...,22] (v6 vocab id) : replay_max={rep_en[...,22].max():.1f} nz={(rep_en[...,22]>0).mean()*100:.2f}% | live_max={liv_en[...,22].max():.1f} nz={(liv_en[...,22]>0).mean()*100:.2f}%")
     print(f"  scalar[0:12]                   : replay={np.round(rep_sc[:,:12].mean(0), 3).tolist()}")
     print(f"                                   live  ={np.round(liv_sc[:,:12].mean(0), 3).tolist()}")
-    print(f"  spatial[0:8]  (ch0..7 mean)    : replay={np.round(rep_sp[:,:8].mean((0,2,3)), 4).tolist()}")
+    print(f"  spatial[0:8]   (ch0..7 mean)   : replay={np.round(rep_sp[:,:8].mean((0,2,3)), 4).tolist()}")
     print(f"                                   live  ={np.round(liv_sp[:,:8].mean((0,2,3)), 4).tolist()}")
-    print(f"  spatial[8:16] (ch8..15 mean)   : replay={np.round(rep_sp[:,8:16].mean((0,2,3)), 4).tolist()}")
+    print(f"  spatial[8:16]  (ch8..15 mean)  : replay={np.round(rep_sp[:,8:16].mean((0,2,3)), 4).tolist()}")
     print(f"                                   live  ={np.round(liv_sp[:,8:16].mean((0,2,3)), 4).tolist()}")
+    if rep_sp.shape[1] >= 24 and liv_sp.shape[1] >= 24:
+        print(f"  spatial[16:24] (ch16..23 mean) : replay={np.round(rep_sp[:,16:24].mean((0,2,3)), 4).tolist()}")
+        print(f"                                   live  ={np.round(liv_sp[:,16:24].mean((0,2,3)), 4).tolist()}")
+
+
+def _detect_live_anomalies(race_name: str, ep: dict[str, Any], step: int) -> list[str]:
+    """Gate 2 automatic circuit-breaker detector for milestone live games (zero-rule telemetry only!)."""
+    if step < 4000:
+        return []
+    alerts: list[str] = []
+    cmd_r = float(ep.get("cmd_rate", 0.0) or 0.0)
+    if cmd_r > 0.75:
+        alerts.append(f"{race_name} cmd_rate={cmd_r*100:.1f}% > 75% (spam loop!)")
+    elif cmd_r < 0.10:
+        alerts.append(f"{race_name} cmd_rate={cmd_r*100:.1f}% < 10% (NO-OP collapse!)")
+    fb_r = float(ep.get("fallback_units_rate", 0.0) or 0.0)
+    if fb_r > 0.10:
+        alerts.append(f"{race_name} fallback={fb_r*100:.1f}% > 10%")
+    dur_s = float(ep.get("duration_sec", 0.0) or 0.0)
+    wk = int(ep.get("peak_workers", 0) or 0)
+    if dur_s >= 420.0 and wk < 18:
+        alerts.append(f"{race_name} peak_workers={wk} < 18 at {dur_s/60:.1f}m")
+    th_att = int(ep.get("townhall_build_att", 0) or 0)
+    th_ok = int(ep.get("townhall_build_ok", 0) or 0)
+    if th_att >= 5 and th_ok == 0:
+        alerts.append(f"{race_name} 5x5_townhall=0/{th_att} (placement failure!)")
+    top_ab = ep.get("top_abilities") or []
+    total_ab = sum(int(x[1]) for x in top_ab)
+    if total_ab >= 20:
+        for nm, cnt in top_ab:
+            if str(nm).lower() != "smart" and (int(cnt) / float(total_ab)) > 0.55:
+                alerts.append(f"{race_name} single-ability loop '{nm}'={cnt}/{total_ab} ({int(cnt)/total_ab*100:.0f}%)")
+                break
+    return alerts
 
 
 def _evaluate_once(
@@ -272,6 +307,7 @@ def _evaluate_once(
     opp_label = f"Built-in AI ({AI_DIFF_NAMES.get(args.difficulty, f'd{args.difficulty}')})"
     wins = 0
     parity_obs: list[RawObservation] = []
+    milestone_alerts: list[str] = []
 
     try:
         for gi in range(args.games):
@@ -367,6 +403,9 @@ def _evaluate_once(
             b_att = int(ep.get("build_attempts", 0) or 0)
             b_ok = int(ep.get("build_accepted", 0) or 0)
             b_str = f" build={b_ok}/{b_att}" if b_att > 0 else ""
+            th_att = int(ep.get("townhall_build_att", 0) or 0)
+            th_ok = int(ep.get("townhall_build_ok", 0) or 0)
+            th_str = f" 5x5TH={th_ok}/{th_att}" if th_att > 0 else ""
             fb_r = ep.get("fallback_units_rate")
             fb_str = f" fb={fb_r*100:.0f}%" if fb_r is not None else ""
             ah_c = int(ep.get("neutral_attack_hijack_cnt", 0) or 0)
@@ -374,7 +413,7 @@ def _evaluate_once(
             mpm_str = f" masked_p={mpm_v*100:.0f}%" if mpm_v is not None else ""
             print(
                 f"  Game {gi + 1}/{args.games} [{r_self.name} vs {r_opp.name} d={args.difficulty}] "
-                f"outcome={ep.get('outcome')} ({dt:.1f}s) | cmd_rate={ep.get('cmd_rate', 0)*100:.1f}%{acc_str}{b_str}{fb_str} "
+                f"outcome={ep.get('outcome')} ({dt:.1f}s) | cmd_rate={ep.get('cmd_rate', 0)*100:.1f}%{acc_str}{b_str}{th_str}{fb_str} "
                 f"atk_hijack={ah_c}{mpm_str} epm={ep.get('epm', 0):.0f} | workers={ep.get('peak_workers')} army={ep.get('peak_army')} "
                 f"bases={ep.get('expansions')} min={ep.get('avg_minerals', 0):.0f} killed={ep.get('killed_value', 0):.0f}",
                 flush=True,
@@ -384,6 +423,10 @@ def _evaluate_once(
                 f"top_rej={ep.get('top_reject_codes', [])[:4]}",
                 flush=True,
             )
+            game_alerts = _detect_live_anomalies(r_self.name, ep, step)
+            if game_alerts:
+                milestone_alerts.extend(game_alerts)
+                print(f"    🚨 [GATE2-ALERT] {' | '.join(game_alerts)}", flush=True)
             if saved_sc2 or saved_2d:
                 print(f"    💾 saved: .SC2Replay={saved_sc2 or '-'} | 2D_JSON={saved_2d or '-'}", flush=True)
     finally:
@@ -391,6 +434,22 @@ def _evaluate_once(
 
     if args.parity_shard_dir is not None and parity_obs:
         _run_parity_check(args.parity_shard_dir, parity_obs)
+    if milestone_alerts:
+        alert_text = " ; ".join(milestone_alerts)
+        print(f"🚨 [eval_sl_live] GATE 2 ANOMALY CIRCUIT-BREAKER @step {step:,}: {alert_text}", flush=True)
+        lark = LarkReporter()
+        if lark.enabled:
+            try:
+                lark.send_card(
+                    run_id=f"{run_tag} (watch-record)",
+                    phase="sl_live_eval",
+                    status="alert",
+                    metrics={"step": step, "total_steps": getattr(args, "stop_at_step", step)},
+                    alert=f"Gate 2 Live Anomaly @ step {step:,}: {alert_text}",
+                    force=True,
+                )
+            except Exception as exc:
+                print(f"[eval_sl_live] Warning: Lark alert send failed: {exc}", flush=True)
     print(f"[eval_sl_live] Milestone step={step:,} summary: {wins}/{args.games} wins vs {opp_label}", flush=True)
     return step
 

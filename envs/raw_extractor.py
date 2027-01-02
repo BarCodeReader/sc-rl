@@ -20,11 +20,16 @@ import numpy as np
 from common.models.config import SCMoEFormerConfig
 from envs.protocol import RACE_ACTION_SLICES, Race, RawObservation, build_race_static_action_mask
 from envs.sc2_vocab import (
+    FLYING_BUILDING_UNIT_IDS,
     GAS_BUILDING_UNIT_IDS,
     GEYSER_UNIT_IDS,
+    MINERAL_UNIT_IDS,
+    NON_COMBAT_OWN_UNIT_IDS,
     PYLON_POWER_RADIUS_TILES,
     PYLON_POWER_UNIT_IDS,
+    TOWNHALL_UNIT_IDS,
     UPGRADE_ID_TO_FLAG_IDX,
+    WORKER_UNIT_IDS,
     get_ability_priority,
     get_building_half_width_tiles,
     is_overflow_action_id_v6,
@@ -49,6 +54,7 @@ class SC2AbilityMeta:
     target_type: int = TARGET_NONE
     remaps_to: int = 0
     name: str = ""
+    link_name: str = ""
     is_building: bool = False
 
 
@@ -77,13 +83,16 @@ class SC2AbilityCatalog:
                 continue
             target_type = int(getattr(ab, "target", TARGET_NONE) or TARGET_NONE)
             remaps_to = int(getattr(ab, "remaps_to_ability_id", 0) or 0)
-            name = str(getattr(ab, "link_name", "") or getattr(ab, "button_name", "") or f"ab_{aid}")
+            link_name = str(getattr(ab, "link_name", "") or "")
+            # Prefer exact friendly_name (e.g. "Build Nexus", "Build Hatchery", "TrainWarp Stalker") over coarse link_name!
+            name = str(getattr(ab, "friendly_name", "") or link_name or getattr(ab, "button_name", "") or f"ab_{aid}")
             is_building = bool(getattr(ab, "is_building", False))
             cat.by_id[aid] = SC2AbilityMeta(
                 ability_id=aid,
                 target_type=target_type,
                 remaps_to=remaps_to,
                 name=name,
+                link_name=link_name,
                 is_building=is_building,
             )
         for u in getattr(data_resp, "units", []):
@@ -201,7 +210,7 @@ def unpack_action_mask_v7(packed_bits: np.ndarray, num_action_types: int) -> np.
 
 
 def pack_spatial_v6(spatial_16: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Packs v6 (16, H, W) float32 spatial tensor into compact (spatial_bits (H,W) uint8, spatial_u8 (8,H,W) uint8).
+    """Packs v6/v7 (16, H, W) float32 spatial tensor into compact (spatial_bits (H,W) uint8, spatial_u8 (8,H,W) uint8).
 
     Reduces 128x128 storage from 512 KB (float16) -> 144 KB (25% smaller than v5's 64x64 float16!).
     """
@@ -211,16 +220,43 @@ def pack_spatial_v6(spatial_16: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return spatial_bits, spatial_u8
 
 
-def unpack_spatial_v6(spatial_bits: np.ndarray, spatial_u8: np.ndarray) -> np.ndarray:
-    """Unpacks compact v6 (spatial_bits, spatial_u8) back to (..., 16, H, W) float32."""
-    if spatial_bits.ndim == 2:
-        bits = np.unpackbits(spatial_bits[None, :, :], axis=0, bitorder="little").astype(np.float32)
-        cont = spatial_u8.astype(np.float32) * (1.0 / 255.0)
-        return np.concatenate([bits, cont], axis=0)
-    # Sequence shape: spatial_bits (T, H, W), spatial_u8 (T, 8, H, W)
-    bits = np.unpackbits(spatial_bits[:, None, :, :], axis=1, bitorder="little").astype(np.float32)
+def pack_spatial_v8(spatial_24: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Packs v8 (24, H, W) float32 spatial tensor into compact (spatial_bits (2,H,W) uint8, spatial_u8 (8,H,W) uint8).
+
+    16 binary channels (ch0..15) pack losslessly into 2 bytes/px + 8 continuous channels (ch16..23) in 8 bytes/px
+    = 160 KB/frame raw (+11% vs v6/v7 144 KB/frame, zero wasted bits!).
+    """
+    bits_bool = (spatial_24[:16] > 0.5).astype(np.uint8)
+    spatial_bits = np.packbits(bits_bool, axis=0, bitorder="little")  # (2, H, W)
+    spatial_u8 = np.clip(np.rint(spatial_24[16:24] * 255.0), 0.0, 255.0).astype(np.uint8)
+    return spatial_bits, spatial_u8
+
+
+def unpack_spatial_v8(spatial_bits: np.ndarray, spatial_u8: np.ndarray) -> np.ndarray:
+    """Unpacks BOTH v6/v7 (16ch) AND v8 (24ch) compact spatial tensors cleanly.
+
+    Disambiguates single-frame vs sequence unambiguously using `spatial_u8.ndim`:
+      - Single frame (`spatial_u8.ndim == 3`, shape `(8, H, W)`):
+          * `spatial_bits` `(H, W)`   -> `(16, H, W)` float32 (v6/v7)
+          * `spatial_bits` `(2, H, W)` -> `(24, H, W)` float32 (v8)
+      - Sequence (`spatial_u8.ndim == 4`, shape `(T, 8, H, W)`):
+          * `spatial_bits` `(T, H, W)`    -> `(T, 16, H, W)` float32 (v6/v7)
+          * `spatial_bits` `(T, 2, H, W)` -> `(T, 24, H, W)` float32 (v8)
+    """
     cont = spatial_u8.astype(np.float32) * (1.0 / 255.0)
+    if spatial_u8.ndim == 3:
+        sb = spatial_bits[None, :, :] if spatial_bits.ndim == 2 else spatial_bits
+        bits = np.unpackbits(sb, axis=0, bitorder="little").astype(np.float32)
+        return np.concatenate([bits, cont], axis=0)
+    # Sequence shape: spatial_u8 is (T, 8, H, W)
+    sb = spatial_bits[:, None, :, :] if spatial_bits.ndim == 3 else spatial_bits
+    bits = np.unpackbits(sb, axis=1, bitorder="little").astype(np.float32)
     return np.concatenate([bits, cont], axis=1)
+
+
+def unpack_spatial_v6(spatial_bits: np.ndarray, spatial_u8: np.ndarray) -> np.ndarray:
+    """Backward-compatible alias that cleanly unpacks both v6/v7 (16ch) and v8 (24ch) compact tensors."""
+    return unpack_spatial_v8(spatial_bits, spatial_u8)
 
 
 class RawSC2Extractor:
@@ -245,13 +281,19 @@ class RawSC2Extractor:
         self.last_action_type = 0
         self.last_step_loop = 0
 
-        # Pre-extract static map grids from game_info.start_raw as reliable fallback for 1-bpp channels
+        # Pre-extract static map grids & official start_locations from game_info.start_raw
         self._static_buildable: np.ndarray | None = None
         self._static_pathable: np.ndarray | None = None
         self._static_height: np.ndarray | None = None
+        self._start_locations: list[tuple[float, float]] = []
+        self._enemy_start_map: np.ndarray | None = None
         if game_info is not None and getattr(game_info, "HasField", lambda _: False)("start_raw"):
             sr = game_info.start_raw
             s_size = cfg.spatial_size
+            for sl in getattr(sr, "start_locations", []):
+                sx, sy = float(getattr(sl, "x", 0.0)), float(getattr(sl, "y", 0.0))
+                if sx > 0.0 or sy > 0.0:
+                    self._start_locations.append((sx, sy))
             if sr.HasField("placement_grid"):
                 g = _unpack_sc2_image(sr.placement_grid, s_size, flip_y=False)
                 if g is not None:
@@ -379,15 +421,24 @@ class RawSC2Extractor:
         tag_to_idx: dict[int, int] = {}
 
         # Precompute gas-building positions, friendly completed Pylons, and raw Larva count
-        use_v6_sp = bool(cfg.use_v6_spatial)
+        use_v8_sp = bool(getattr(cfg, "use_v8_spatial", False))
+        use_v6_sp = bool(cfg.use_v6_spatial) or use_v8_sp
         use_v6_vb = bool(cfg.use_v6_vocab)
         gas_bldg_xy: list[tuple[float, float]] = []
         pylon_xy: list[tuple[float, float]] = []
+        own_th_xy: list[tuple[float, float]] = []
+        own_any_xy: list[tuple[float, float]] = []
         raw_larva_cnt = 0
         for u in all_raw_units:
             ut = int(u.unit_type)
-            if u.alliance == 1 and ut == 151:
-                raw_larva_cnt += 1
+            if u.alliance == 1:
+                if ut == 151:
+                    raw_larva_cnt += 1
+                if use_v8_sp and self._enemy_start_map is None:
+                    ux_s, uy_s = float(u.pos.x), float(u.pos.y)
+                    if ut in TOWNHALL_UNIT_IDS:
+                        own_th_xy.append((ux_s, uy_s))
+                    own_any_xy.append((ux_s, uy_s))
             if use_v6_sp or use_v6_vb:
                 if ut in GAS_BUILDING_UNIT_IDS:
                     gas_bldg_xy.append((float(u.pos.x), float(u.pos.y)))
@@ -398,29 +449,88 @@ class RawSC2Extractor:
         scale_y = s_size / self.map_h
         pylon_r2 = PYLON_POWER_RADIUS_TILES * PYLON_POWER_RADIUS_TILES
 
-        # Rasterize pure v6 geometry channels over ALL raw units (even if > entity_max_count)
+        # v8 ch10: official Blizzard start_locations filtered to exclude own start base (100% 3.16.1 <-> 4.10 parity!)
+        if use_v8_sp and self._enemy_start_map is None and self._start_locations:
+            ref_pts = own_th_xy if own_th_xy else own_any_xy
+            if ref_pts:
+                own_sx = float(np.mean([p[0] for p in ref_pts]))
+                own_sy = float(np.mean([p[1] for p in ref_pts]))
+                ene_map = np.zeros((s_size, s_size), dtype=np.float32)
+                for sx, sy in self._start_locations:
+                    if math.hypot(sx - own_sx, sy - own_sy) >= 15.0:
+                        x0 = max(0, int(math.floor((sx - 3.5) * scale_x)))
+                        x1 = min(s_size, int(math.ceil((sx + 3.5) * scale_x)))
+                        y0 = max(0, int(math.floor((sy - 3.5) * scale_y)))
+                        y1 = min(s_size, int(math.ceil((sy + 3.5) * scale_y)))
+                        if x1 > x0 and y1 > y0:
+                            ene_map[y0:y1, x0:x1] = 1.0
+                self._enemy_start_map = ene_map
+        if use_v8_sp and self._enemy_start_map is not None:
+            spatial[10] = self._enemy_start_map
+
+        # Rasterize pure v6/v8 geometry channels over ALL raw units (even if > entity_max_count)
         if use_v6_sp:
             for u in all_raw_units:
                 ut = int(u.unit_type)
                 ux, uy = float(u.pos.x), float(u.pos.y)
-                if not bool(u.is_flying):
-                    hw = get_building_half_width_tiles(ut)
-                    if hw > 0.0:
-                        x0 = max(0, int(math.floor((ux - hw) * scale_x)))
-                        x1 = min(s_size, int(math.ceil((ux + hw) * scale_x)))
-                        y0 = max(0, int(math.floor((uy - hw) * scale_y)))
-                        y1 = min(s_size, int(math.ceil((uy + hw) * scale_y)))
-                        if x1 > x0 and y1 > y0:
-                            spatial[4, y0:y1, x0:x1] = 1.0  # ch4: building_footprint
+                gx_u = min(s_size - 1, max(0, int(ux * scale_x)))
+                gy_u = min(s_size - 1, max(0, int(uy * scale_y)))
+                hw = get_building_half_width_tiles(ut)
+                if not bool(u.is_flying) and hw > 0.0:
+                    x0 = max(0, int(math.floor((ux - hw) * scale_x)))
+                    x1 = min(s_size, int(math.ceil((ux + hw) * scale_x)))
+                    y0 = max(0, int(math.floor((uy - hw) * scale_y)))
+                    y1 = min(s_size, int(math.ceil((uy + hw) * scale_y)))
+                    if x1 > x0 and y1 > y0:
+                        spatial[4, y0:y1, x0:x1] = 1.0  # ch4: building_footprint
+                        if use_v8_sp:
+                            if u.alliance == 1 and ut in TOWNHALL_UNIT_IDS:
+                                spatial[11, y0:y1, x0:x1] = 1.0  # ch11: own_townhall_footprint
+                            elif u.alliance == 4:
+                                # ch12: stateless engine-native enemy buildings (visible + display_type==2 fog snapshots)
+                                spatial[12, y0:y1, x0:x1] = 1.0
+                elif use_v8_sp and u.alliance == 4 and ut in FLYING_BUILDING_UNIT_IDS:
+                    x0 = max(0, int(math.floor((ux - 1.5) * scale_x)))
+                    x1 = min(s_size, int(math.ceil((ux + 1.5) * scale_x)))
+                    y0 = max(0, int(math.floor((uy - 1.5) * scale_y)))
+                    y1 = min(s_size, int(math.ceil((uy + 1.5) * scale_y)))
+                    if x1 > x0 and y1 > y0:
+                        spatial[12, y0:y1, x0:x1] = 1.0
+
                 if ut in GEYSER_UNIT_IDS:
-                    occupied = any((ux - gx) ** 2 + (uy - gy) ** 2 < 4.0 for gx, gy in gas_bldg_xy)
-                    if not occupied:
-                        x0 = max(0, int(math.floor((ux - 1.5) * scale_x)))
-                        x1 = min(s_size, int(math.ceil((ux + 1.5) * scale_x)))
-                        y0 = max(0, int(math.floor((uy - 1.5) * scale_y)))
-                        y1 = min(s_size, int(math.ceil((uy + 1.5) * scale_y)))
-                        if x1 > x0 and y1 > y0:
+                    x0 = max(0, int(math.floor((ux - 1.5) * scale_x)))
+                    x1 = min(s_size, int(math.ceil((ux + 1.5) * scale_x)))
+                    y0 = max(0, int(math.floor((uy - 1.5) * scale_y)))
+                    y1 = min(s_size, int(math.ceil((uy + 1.5) * scale_y)))
+                    if x1 > x0 and y1 > y0:
+                        if use_v8_sp:
+                            spatial[15, y0:y1, x0:x1] = 1.0  # ch15: all_geyser_footprint (open + built!)
+                        occupied = any((ux - gx) ** 2 + (uy - gy) ** 2 < 4.0 for gx, gy in gas_bldg_xy)
+                        if not occupied:
                             spatial[6, y0:y1, x0:x1] = 1.0  # ch6: open_geyser
+                elif use_v8_sp and ut in GAS_BUILDING_UNIT_IDS:
+                    x0 = max(0, int(math.floor((ux - 1.5) * scale_x)))
+                    x1 = min(s_size, int(math.ceil((ux + 1.5) * scale_x)))
+                    y0 = max(0, int(math.floor((uy - 1.5) * scale_y)))
+                    y1 = min(s_size, int(math.ceil((uy + 1.5) * scale_y)))
+                    if x1 > x0 and y1 > y0:
+                        spatial[15, y0:y1, x0:x1] = 1.0  # ch15: built geyser also enforces 3-tile townhall buffer!
+
+                if use_v8_sp:
+                    if ut in MINERAL_UNIT_IDS:
+                        # ch9: exact engine-radius mineral footprint (decoupled from rocks/towers!)
+                        m_rad = max(0.75, min(1.25, float(getattr(u, "radius", 0.0) or 1.0)))
+                        x0 = max(0, int(math.floor((ux - m_rad) * scale_x)))
+                        x1 = min(s_size, int(math.ceil((ux + m_rad) * scale_x)))
+                        y0 = max(0, int(math.floor((uy - m_rad) * scale_y)))
+                        y1 = min(s_size, int(math.ceil((uy + m_rad) * scale_y)))
+                        if x1 > x0 and y1 > y0:
+                            spatial[9, y0:y1, x0:x1] = 1.0
+                    elif u.alliance == 1:
+                        if ut in WORKER_UNIT_IDS:
+                            spatial[14, gy_u, gx_u] = 1.0  # ch14: own_worker_presence
+                        elif hw <= 0.0 and ut not in NON_COMBAT_OWN_UNIT_IDS:
+                            spatial[13, gy_u, gx_u] = 1.0  # ch13: own_army_presence
 
             if pylon_xy:
                 rx = max(1, int(math.ceil(PYLON_POWER_RADIUS_TILES * scale_x)))
@@ -486,6 +596,8 @@ class RawSC2Extractor:
                     entities[idx, 24] = float(not any((ux - gx) ** 2 + (uy - gy) ** 2 < 4.0 for gx, gy in gas_bldg_xy))
                 if pylon_xy and u.alliance == 1:
                     entities[idx, 25] = float(any((ux - px) ** 2 + (uy - py) ** 2 <= pylon_r2 for px, py in pylon_xy))
+            if use_v8_sp:
+                entities[idx, 26] = float(int(getattr(u, "display_type", 1)) == 2)  # engine fog snapshot flag
             entities[idx, 32 + bucket] = 1.0  # v6: 32 semantic unit classes | v5: legacy hashed one-hot
 
             if u.alliance == 1:
@@ -497,7 +609,7 @@ class RawSC2Extractor:
             # Rasterize unit density onto spatial channels
             gx = min(s_size - 1, int(nx * s_size))
             gy = min(s_size - 1, int(ny * s_size))
-            u_base = 8 if use_v6_sp else 0
+            u_base = 16 if use_v8_sp else (8 if use_v6_sp else 0)
             if u.alliance == 1:
                 ch = u_base + (1 if u.is_flying else 0)
                 spatial[ch, gy, gx] = min(1.0, spatial[ch, gy, gx] + 0.2)
@@ -540,17 +652,21 @@ class RawSC2Extractor:
                     arr = _unpack_sc2_image(mr.visibility_map, s_size, flip_y=True, map_w=self.map_w, map_h=self.map_h)
                     if arr is not None:
                         spatial[7] = (arr >= 2).astype(np.float32)
+                        if use_v8_sp:
+                            spatial[8] = (arr >= 1).astype(np.float32)  # ch8: explored (full 3-state fog!)
                 if mr.HasField("height_map"):
                     arr = _unpack_sc2_image(mr.height_map, s_size, flip_y=True, map_w=self.map_w, map_h=self.map_h)
                     if arr is not None:
-                        spatial[15] = arr.astype(np.float32) * (1.0 / 255.0)
+                        height_ch = 23 if use_v8_sp else 15
+                        spatial[height_ch] = arr.astype(np.float32) * (1.0 / 255.0)
                         got_height = True
             if not got_buildable and self._static_buildable is not None:
                 spatial[0] = self._static_buildable
             if not got_pathable and self._static_pathable is not None:
                 spatial[1] = self._static_pathable
             if not got_height and self._static_height is not None:
-                spatial[15] = self._static_height
+                height_ch = 23 if use_v8_sp else 15
+                spatial[height_ch] = self._static_height
         elif mr is not None:
             # Legacy v1-v5 channels [8..14]
             for ch_i, attr in enumerate(("height_map", "visibility_map", "creep", "player_relative", "alerts", "pathable", "buildable")):
@@ -707,7 +823,7 @@ class RawSC2Extractor:
         else:
             out_step["action_type_mask"] = action_mask
         if compact_spatial and use_v6_sp:
-            sp_bits, sp_u8 = pack_spatial_v6(spatial)
+            sp_bits, sp_u8 = pack_spatial_v8(spatial) if use_v8_sp else pack_spatial_v6(spatial)
             out_step["spatial_bits"] = sp_bits
             out_step["spatial_u8"] = sp_u8
         else:
@@ -885,7 +1001,8 @@ def translate_action_to_sc2_command(
     # Pick the candidate SC2 ability_id with maximum unit-tag overlap with model's Pointer selection.
     # On exact overlap ties, gently deprioritize self-destructive abilities (Cancel/LiftOff/Halt/Salvage).
     def _is_destructive_ability(ab_id: int) -> bool:
-        nm = catalog.get(ab_id).name.lower()
+        m = catalog.get(ab_id)
+        nm = f"{m.name} {m.link_name}".lower()
         return any(tok in nm for tok in ("cancel", "halt", "liftoff", "salvage", "selfdestruct"))
 
     best_ab = 0
@@ -956,7 +1073,7 @@ def translate_action_to_sc2_command(
         #   - If model explicitly chose <NO_UNIT> (tgt_idx == cfg.entity_max_count), honor point (wx, wy) directly!
         #   - If model explicitly pointed at a real entity (0 <= tgt_idx < n_valid), send unit target (any alliance).
         # Legacy v1-v6 (no <NO_UNIT> token): fallback to heuristic alliance in (3, 4).
-        aname_low = meta.name.lower()
+        aname_low = f"{meta.name} {meta.link_name}".lower()
         is_atk_or_move = any(tok in aname_low for tok in ("attack", "move", "patrol"))
         use_null_tok = bool(getattr(cfg, "use_target_unit_null", False))
         if use_null_tok:

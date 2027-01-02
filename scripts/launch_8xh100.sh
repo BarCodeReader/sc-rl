@@ -34,10 +34,13 @@
 #                   RequestQuery(abilities) dynamic action_type_mask (80B/step), <NO_UNIT/USE_POINT>
 #                   target token, sel_summary/n_picked + GRU sel_hidden, 10x10 Fine Depthwise Conv,
 #                   priority multi-command extraction, cross-version vocab (261<->3755), & streaming loader.
+#   v8.0 (Jan 02) : SC-MoE-Former v8 Spatial Vision 3.0 + 13x13 Dilated Fine RF + Localized Entity Scatter +
+#                   Border-Only Pos + K=64/E=384 + RetinaNet Prior & Legal Logit Z-Loss + Grad-Accum DDP +
+#                   Gate 0 Dual-Engine Verifier (`gate0`, `prepare-v8`, `sl-v8`, perspective `--only-races`).
 # ==============================================================================
 set -euo pipefail
 
-LAUNCHER_VERSION="v7.0-20261230"
+LAUNCHER_VERSION="v8.0-20270102"
 REPO_SLUG="${SC_RL_REPO:-BarCodeReader/sc-rl}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
@@ -74,6 +77,7 @@ SYNC_FILES=(
   "configs/base.yaml"
   "configs/v6.yaml"
   "configs/v7.yaml"
+  "configs/v8.yaml"
   "common/telemetry.py"
   "common/models/__init__.py"
   "common/models/config.py"
@@ -96,6 +100,7 @@ SYNC_FILES=(
   "scripts/prepare_dataset.py"
   "scripts/eval_sl_live.py"
   "scripts/eval_ai_ladder.py"
+  "scripts/verify_v8_parity.py"
   "scripts/blind_test_sl.py"
   "scripts/build_report.py"
   "scripts/inspect_dataset.py"
@@ -163,6 +168,10 @@ _resolve_sl_ckpt() {
   for CAND in \
     "checkpoints/sl/${run_hint}/best.pt" \
     "checkpoints/sl/${run_hint}/latest.pt" \
+    "checkpoints/sl/sl_allrace_v8/best.pt" \
+    "checkpoints/sl/sl_allrace_v8/latest.pt" \
+    "checkpoints/sl/sl_allrace_v7/best.pt" \
+    "checkpoints/sl/sl_allrace_v7/latest.pt" \
     "checkpoints/sl/sl_allrace_v6_spatial128/best.pt" \
     "checkpoints/sl/sl_allrace_v6_spatial128/latest.pt" \
     "checkpoints/sl/sl_allrace_v5_causal/best.pt" \
@@ -210,7 +219,10 @@ Tracking Ledger : results/launch_history.jsonl
 
 Core Workflow Commands:
   sync [sha|main]                 ★ Pull latest (or pinned SHA) code from GitHub (bypasses CDN!)
-  tmux <mode> [run_id] [ckpt]     ★ Run prepare-v6 / sl-v6 / sl / rl / watch-record in tmux + log
+  gate0                           ★ 30-sec v8 dual-engine (3.16.1 + 4.10) contract & peak-VRAM verifier
+  prepare-v8                      ★ Decode v8 24ch compact + dynamic mask shards (supports ONLY_RACES=zerg,protoss)
+  sl-v8 [run_id]                  ★ Phase 1 v8: DDP (24ch + 13x13 RF + LocalScatter + K=64 + GradAccum + Z-Loss)
+  tmux <mode> [run_id] [ckpt]     ★ Run prepare-v8 / sl-v8 / rl / watch-record in tmux + log
   prepare-v6                      ★ Re-decode 12k replays into compact v6 128x128 bitplane shards
   sl-v6 [run_id]                  ★ Phase 1 v6: 8xH100 DDP (128x128 + RoPE + FineSkip + Monotonic)
   auto-v6 [run_id]                ★ Full unattended pipeline: prepare-v6 -> watch-record -> sl-v6
@@ -300,8 +312,8 @@ PY
     SUB_RUN_ID="${3:-sl_allrace_v6_spatial128}"
     SUB_EXTRA="${4:-}"
     case "${SUB_MODE}" in
-      sl|sl-v6|sl-v7|auto-v6) DEFAULT_SESSION="scrl_sl" ;;
-      prepare|prepare-v6|prepare-v7) DEFAULT_SESSION="scrl_prep" ;;
+      sl|sl-v6|sl-v7|sl-v8|auto-v6) DEFAULT_SESSION="scrl_sl" ;;
+      prepare|prepare-v6|prepare-v7|prepare-v8) DEFAULT_SESSION="scrl_prep" ;;
       rl)           DEFAULT_SESSION="scrl_rl" ;;
       arena)        DEFAULT_SESSION="scrl_arena" ;;
       record|watch-record) DEFAULT_SESSION="scrl_rec" ;;
@@ -322,9 +334,10 @@ PY
     # Forward explicit env overrides cleanly into tmux shell (even if tmux server already exists)
     ENV_PREFIX=""
     for K in \
-      BATCH_SIZE MAX_STEPS LR MIN_LR WARMUP_STEPS DROPOUT WEIGHT_DECAY DATALOADER_WORKERS \
-      CAUSAL_ALIGN ZERO_IS_SELECTED LAST_ACTION_DROPOUT EVAL_INTERVAL EARLY_STOP_PATIENCE \
-      SL_RESUME SL_CKPT_DIR SHARD_DIR V6_SHARD_DIR V6_BACKUP_DIR V7_SHARD_DIR V7_BACKUP_DIR MANIFEST_PATH DECODE_WORKERS BACKUP_V6_SHARDS BACKUP_V7_SHARDS STREAMING_SHARDS WINNER_WEIGHT \
+      BATCH_SIZE GRAD_ACCUM MAX_STEPS LR MIN_LR WARMUP_STEPS DROPOUT WEIGHT_DECAY DATALOADER_WORKERS \
+      CAUSAL_ALIGN ZERO_IS_SELECTED LAST_ACTION_DROPOUT EVAL_INTERVAL EVAL_BATCHES EARLY_STOP_PATIENCE \
+      SL_RESUME SL_CKPT_DIR SHARD_DIR V6_SHARD_DIR V6_BACKUP_DIR V7_SHARD_DIR V7_BACKUP_DIR V8_SHARD_DIR ONLY_RACES \
+      MANIFEST_PATH DECODE_WORKERS EPISODES_PER_SHARD BACKUP_V6_SHARDS BACKUP_V7_SHARDS STREAMING_SHARDS WINNER_WEIGHT \
       NUM_ENVS BOT_ENVS BOT_DIFFICULTY MAX_UPDATES MAX_EP_STEPS KL_COEF CRITIC_LR CRITIC_WARMUP \
       ACTOR_LR_WARMUP ROUTER_WARMUP_FREEZE RL_RESUME RL_CKPT_DIR SL_ANCHOR_CKPT RL_MAPS \
       LOG_INTERVAL SNAPSHOT_INTERVAL \
@@ -624,6 +637,109 @@ PY
       "${SL_RESUME_ARGS[@]}"
     ;;
 
+  gate0)
+    _track_launch "gate0" "v8_parity" "config=configs/v8.yaml"
+    python3 -u scripts/verify_v8_parity.py \
+      --config configs/v8.yaml \
+      --manifest "${MANIFEST_PATH:-${SC_RL_STORAGE}/manifest_blizzard-3.16.jsonl}" \
+      --sc2-316 "${SC2_316_PATH:-${SC_RL_STORAGE}/sc2/StarCraftII_3.16.1}" \
+      --sc2-410 "${SC2_410_PATH:-${SC_RL_STORAGE}/sc2/StarCraftII_4.10}"
+    ;;
+
+  prepare-v8)
+    V8_SHARD_DIR="${V8_SHARD_DIR:-${SC_RL_STORAGE}/shards_v8_spatial24}"
+    MANIFEST_V8="${MANIFEST_PATH:-${SC_RL_STORAGE}/manifest_v7_mmr4200_bal_12k.jsonl}"
+    if [ ! -f "${MANIFEST_V8}" ]; then
+      MANIFEST_V8="${SC_RL_STORAGE}/manifest_blizzard-3.16.jsonl"
+    fi
+    if [ ! -f "${MANIFEST_V8}" ]; then
+      echo "Error: Replay manifest not found (${MANIFEST_V8})! Pass MANIFEST_PATH=/path/to/manifest.jsonl." >&2
+      exit 1
+    fi
+    PREP_EXTRA=()
+    if [ -n "${ONLY_RACES:-}" ]; then
+      PREP_EXTRA+=(--only-races "${ONLY_RACES}")
+    fi
+    MANIFEST_LINES="$(wc -l < "${MANIFEST_V8}" | tr -d ' ')"
+    _track_launch "prepare-v8" "${RUN_ID}" "manifest=${MANIFEST_V8} (${MANIFEST_LINES} games) out=${V8_SHARD_DIR} only_races=${ONLY_RACES:-all} workers=${DECODE_WORKERS:-112}"
+    echo "=== [prepare-v8] Parallel SC2 Decode (24ch 2B-BitPack + Native DynMask + K=64 + E=384) ==="
+    echo "  Manifest   : ${MANIFEST_V8} (${MANIFEST_LINES} replays) | ONLY_RACES=${ONLY_RACES:-all}"
+    echo "  Output Dir : ${V8_SHARD_DIR}"
+    python3 -u scripts/prepare_dataset.py \
+      --manifest "${MANIFEST_V8}" \
+      --out-dir "${V8_SHARD_DIR}" \
+      --config configs/v8.yaml \
+      --backend pysc2 \
+      --query-abilities \
+      --num-workers "${DECODE_WORKERS:-112}" \
+      --episodes-per-shard "${EPISODES_PER_SHARD:-16}" \
+      "${PREP_EXTRA[@]}"
+    ;;
+
+  sl-v8)
+    V8_SHARD_DIR="${V8_SHARD_DIR:-${SC_RL_STORAGE}/shards_v8_spatial24}"
+    if [ ! -f "${V8_SHARD_DIR}/index.json" ]; then
+      echo "Error: v8 shards not found at ${V8_SHARD_DIR}/index.json! Run: bash scripts/launch_8xh100.sh tmux prepare-v8" >&2
+      exit 1
+    fi
+    SL_CKPT_DIR="${SL_CKPT_DIR:-checkpoints/sl/${RUN_ID}}"
+    SL_EXTRA=()
+    RESOLVED_SL_RESUME="${SL_RESUME:-}"
+    if [ "${RESOLVED_SL_RESUME}" = "auto" ] || [ "${RESOLVED_SL_RESUME}" = "1" ]; then
+      if [ -f "${SL_CKPT_DIR}/latest.pt" ]; then
+        RESOLVED_SL_RESUME="${SL_CKPT_DIR}/latest.pt"
+      elif [ -f "${SL_CKPT_DIR}/best.pt" ]; then
+        RESOLVED_SL_RESUME="${SL_CKPT_DIR}/best.pt"
+      else
+        echo "Error: SL_RESUME=${SL_RESUME} requested, but no checkpoint in ${SL_CKPT_DIR}!" >&2
+        exit 1
+      fi
+    fi
+    if [ -n "${RESOLVED_SL_RESUME}" ]; then
+      [ -f "${RESOLVED_SL_RESUME}" ] || { echo "Error: SL_RESUME missing: ${RESOLVED_SL_RESUME}" >&2; exit 1; }
+      SL_EXTRA+=(--resume "${RESOLVED_SL_RESUME}")
+    fi
+    if [ "${STREAMING_SHARDS:-0}" = "1" ]; then
+      SL_EXTRA+=(--streaming-shards)
+    fi
+    if [ -n "${WINNER_WEIGHT:-}" ]; then
+      SL_EXTRA+=(--winner-weight "${WINNER_WEIGHT}")
+    fi
+    _track_launch "sl-v8" "${RUN_ID}" "config=configs/v8.yaml shards=${V8_SHARD_DIR} bs=${BATCH_SIZE:-8} ga=${GRAD_ACCUM:-2} max_steps=${MAX_STEPS:-48000} resume=${RESOLVED_SL_RESUME:-none}"
+    echo "=== [sl-v8] Launching ${NGPUS}xGPU DDP SC-MoE-Former v8 (${RUN_ID} -> ${SL_CKPT_DIR}) ==="
+    echo "  Commit   : $(_current_commit) | Launcher ${LAUNCHER_VERSION}"
+    echo "  Features : 24ch Spatial3.0 + 13x13 Dilated FineRF + LocalScatter(13MB) + BorderOnlyPos + K=64/E=384 + Prior(-6)/ZLoss + GradAccum(${GRAD_ACCUM:-2})"
+    torchrun --standalone --nproc_per_node="${NGPUS}" algos/sl_train.py \
+      --config configs/v8.yaml \
+      --data-dir "${V8_SHARD_DIR}" \
+      --run-id "${RUN_ID}" \
+      --checkpoints-dir "${SL_CKPT_DIR}" \
+      --mode "${TRAIN_MODE:-all-race}" \
+      --strategy-tag "${STRATEGY_TAG:-v8-spatial24-rf13-localscatter-k64}" \
+      --batch-size "${BATCH_SIZE:-8}" \
+      --grad-accum "${GRAD_ACCUM:-2}" \
+      --unroll-length "${UNROLL_LENGTH:-64}" \
+      --max-steps "${MAX_STEPS:-48000}" \
+      --lr "${LR:-2.1e-4}" \
+      --min-lr "${MIN_LR:-2.1e-5}" \
+      --warmup-steps "${WARMUP_STEPS:-1200}" \
+      --dropout "${DROPOUT:-0.1}" \
+      --weight-decay "${WEIGHT_DECAY:-0.05}" \
+      --last-action-dropout "${LAST_ACTION_DROPOUT:-0.5}" \
+      --num-workers "${DATALOADER_WORKERS:-2}" \
+      --val-ratio "${VAL_RATIO:-0.1}" \
+      --eval-interval "${EVAL_INTERVAL:-500}" \
+      --eval-batches "${EVAL_BATCHES:-64}" \
+      --early-stop-patience "${EARLY_STOP_PATIENCE:-0}" \
+      --log-interval 50 \
+      --save-interval 1000 \
+      --lark-interval-sec 300 \
+      --compile \
+      --causal-align \
+      --zero-is-selected \
+      "${SL_EXTRA[@]}"
+    ;;
+
   prepare-v7)
     V7_SHARD_DIR="${V7_SHARD_DIR:-${SC_RL_STORAGE}/shards_v7_dynmask}"
     V7_BACKUP_DIR="${V7_BACKUP_DIR:-${SC_RL_STORAGE}/shards_backup_v7_dynmask}"
@@ -807,7 +923,9 @@ PY
       exit 1
     fi
     REC_CFG="${REC_CONFIG:-configs/base.yaml}"
-    if [[ "${RUN_ID}" == *v7* ]] || [[ "${REC_CKPT}" == *v7* ]]; then
+    if [[ "${RUN_ID}" == *v8* ]] || [[ "${REC_CKPT}" == *v8* ]]; then
+      REC_CFG="${REC_CONFIG:-configs/v8.yaml}"
+    elif [[ "${RUN_ID}" == *v7* ]] || [[ "${REC_CKPT}" == *v7* ]]; then
       REC_CFG="${REC_CONFIG:-configs/v7.yaml}"
     elif [[ "${RUN_ID}" == *v6* ]] || [[ "${REC_CKPT}" == *v6* ]]; then
       REC_CFG="${REC_CONFIG:-configs/v6.yaml}"
@@ -958,7 +1076,7 @@ PY
       --bot-envs "${BOT_ENVS:-12}" \
       --bot-difficulty "${BOT_DIFFICULTY:-4}" \
       --maps "${RL_MAPS:-Catalyst,Acropolis,CyberForest,KairosJunction}" \
-      --max-episode-steps "${MAX_EP_STEPS:-1400}" \
+      --max-episode-steps "${MAX_EP_STEPS:-3600}" \
       --shaping-coef "${SHAPING_COEF:-0.001}" \
       --unroll-length "${UNROLL_LENGTH:-64}" \
       --max-updates "${MAX_UPDATES:-20000}" \

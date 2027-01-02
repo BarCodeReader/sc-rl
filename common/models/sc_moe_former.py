@@ -233,12 +233,16 @@ class SCMoEFormer(nn.Module):
         b, t_steps = seq.scalar.shape[:2]
         n_flat = b * t_steps
 
+        spatial_flat = seq.spatial.reshape(n_flat, *seq.spatial.shape[2:])
+        entity_xy_flat = seq.entity_xy.reshape(n_flat, *seq.entity_xy.shape[2:])
+        entity_mask_flat = seq.entity_mask.reshape(n_flat, -1)
+
         spatial_emb, entity_emb, reg_flat, matchup_flat, raw_sp_patches = self._encode_frames_with_skip(
             scalar=seq.scalar.reshape(n_flat, -1),
-            spatial=seq.spatial.reshape(n_flat, *seq.spatial.shape[2:]),
+            spatial=spatial_flat,
             entities=seq.entities.reshape(n_flat, *seq.entities.shape[2:]),
-            entity_xy=seq.entity_xy.reshape(n_flat, *seq.entity_xy.shape[2:]),
-            entity_mask=seq.entity_mask.reshape(n_flat, -1),
+            entity_xy=entity_xy_flat,
+            entity_mask=entity_mask_flat,
             self_race=seq.self_race.reshape(n_flat),
             opp_race=seq.opp_race.reshape(n_flat),
         )
@@ -264,6 +268,9 @@ class SCMoEFormer(nn.Module):
             given_actions=actions_flat,
             deterministic=deterministic,
             raw_spatial_patches=raw_sp_patches,
+            raw_spatial=spatial_flat if self.cfg.use_fine_conv_v8 else None,
+            entity_xy=entity_xy_flat if self.cfg.use_entity_scatter_v8 else None,
+            entity_mask=entity_mask_flat if self.cfg.use_entity_scatter_v8 else None,
         )
 
         if compute_values:
@@ -312,6 +319,9 @@ class SCMoEFormer(nn.Module):
             given_actions=given_actions,
             deterministic=deterministic,
             raw_spatial_patches=raw_sp_patches,
+            raw_spatial=step.spatial if self.cfg.use_fine_conv_v8 else None,
+            entity_xy=step.entity_xy if self.cfg.use_entity_scatter_v8 else None,
+            entity_mask=step.entity_mask if self.cfg.use_entity_scatter_v8 else None,
             temperature=temperature,
             arg_temperature=arg_temperature,
         )

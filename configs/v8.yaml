@@ -1,0 +1,98 @@
+# 4xA100 / 8xH100 · SC-MoE-Former v8 (100% Pure End-to-End Spatial Vision 3.0 + 13x13 Fine RF + Localized Scatter + K=64/E=384)
+project: sc-rl
+races:
+  - zerg
+  - terran
+  - protoss
+seed: 42
+
+cluster:
+  num_gpus: 4
+  gpu_model: A100-80GB
+  cpu_cores: 124
+  ram_gb: 900
+  sl_ddp_gpus: 4
+  rl_inference_gpus: 1
+  rl_learner_gpus: 3
+  num_env_workers: 64
+  precision: bf16
+
+env:
+  sc2_version: "4.10.0"
+  backend: raw_alphastar
+  maps:
+    - Catalyst
+    - Acropolis
+    - CyberForest
+    - KairosJunction
+  step_mul: 8
+  worker_restart_episodes: 200
+
+model:
+  arch: sc_moe_former_v8_base
+  d_model: 384
+  n_heads: 6
+  norm: rmsnorm
+  ffn: swiglu
+  scalar_tokens: 4
+  register_tokens: 4
+  # Spatial Vision 3.0: 128x128 @ 24ch (16 binary in 2 bytes + 8 uint8 = 160 KB/frame)
+  #   ch0..7  : buildable, pathable, creep, alerts, building_footprint, pylon_power, open_geyser, visible_now
+  #   ch8..15 : explored, mineral_footprint, enemy_start_locations, own_townhall, enemy_structures_snapshot,
+  #             own_army_presence, own_worker_presence, all_geyser_footprint
+  #   ch16..23: own_ground, own_air, own_hp, enemy_ground, enemy_air, enemy_hp, neutral_density, height_map
+  spatial_channels: 24
+  spatial_size: 128
+  vit_patch_size: 8
+  use_v6_spatial: true
+  use_v8_spatial: true
+  use_fine_skip: true
+  use_fine_conv_v7: false
+  use_fine_conv_v8: true
+  use_entity_scatter_v8: true
+  # Collision-free 640-action & 320-unit vocab + v7 Cross-Version Unification + RetinaNet Prior & Legal Z-Loss
+  num_action_types: 640
+  unit_vocab_size: 320
+  use_v6_vocab: true
+  use_v7_vocab: true
+  action_prior_bias_init: -6.0
+  action_logit_z_loss_coef: 1.0e-4
+  # Monotonic Pointer (K=64 with Teacher-Forcing early-break) + E=384 + <NO_UNIT/USE_POINT>
+  entity_max_count: 384
+  selected_units_max_k: 64
+  monotonic_selected_units: true
+  use_sel_state_v7: true
+  use_target_unit_null: true
+  # Hybrid 4-Head 2D RoPE + 2-Head NoPE + Symmetric Border-Only Coords (blocks absolute coordinate memorization!)
+  use_hybrid_2d_rope: true
+  rope_2d_heads: 4
+  border_only_pos_v8: true
+  abs_pos_dropout: 0.25
+  # Backbone depth
+  spatial_entity_layers: 6
+  temporal_layers: 4
+  temporal_window: 64
+  action_decoder_layers: 2
+  moe:
+    race_experts: 3
+    shared_experts: 1
+    routed_experts: 8
+    top_k: 2
+    router_lr_scale: 0.1
+    router_warmup_freeze_updates: 20000
+    balance_loss_coef: 0.01
+    z_loss_coef: 0.001
+  asymmetric_critic: true
+
+training:
+  unroll_length: 64
+  max_policy_lag: 3
+  kl_to_sl_coef: 0.05
+  upgo_coef: 1.0
+  eval_interval_steps: 1_000_000
+  save_sc2_replay: true
+
+logging:
+  results_dir: results
+  checkpoints_dir: checkpoints
+  videos_dir: videos

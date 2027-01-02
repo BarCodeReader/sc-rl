@@ -189,6 +189,8 @@ def build_manifest_from_dir(
     shuffle_seed: int | None = None,
     allow_unknown_mmr: bool = False,
     balance_races: bool = False,
+    races_filter: set[str] | None = None,
+    require_base_build: int | None = None,
 ) -> dict[str, Any]:
     replays = sorted(replay_dir.rglob("*.SC2Replay"))
     if shuffle_seed is not None and len(replays) > 1:
@@ -207,8 +209,20 @@ def build_manifest_from_dir(
     skipped_mmr = 0
     skipped_unknown_mmr = 0
     skipped_short = 0
+    skipped_race = 0
+    skipped_build = 0
 
     for info in infos:
+        rs = info.get("races") or []
+        if len(rs) != 2 or any(r not in ("Zerg", "Terran", "Protoss") for r in rs):
+            skipped_race += 1
+            continue
+        if races_filter and not any(r in races_filter for r in rs):
+            skipped_race += 1
+            continue
+        if require_base_build is not None and info.get("base_build") != require_base_build:
+            skipped_build += 1
+            continue
         if min_mmr > 0:
             if info["mmr"] is None:
                 if not allow_unknown_mmr:
@@ -226,23 +240,22 @@ def build_manifest_from_dir(
         eligible.append(info)
 
     if balance_races and max_replays is not None and len(eligible) > max_replays:
-        # Greedily balance Zerg/Terran/Protoss perspective counts toward 1:1:1!
-        target_per_race = int((max_replays * 2) / 3.0) + 1
-        r_counts: dict[str, int] = {"Zerg": 0, "Terran": 0, "Protoss": 0}
+        # Greedily balance requested race perspectives (all 3 or subset from --races) toward 1:1(:1)!
+        active_races = sorted(races_filter) if races_filter else ["Zerg", "Terran", "Protoss"]
+        # Estimate target perspectives per active race
+        est_persp_per_game = 2.0 if len(active_races) == 3 else (1.35 if len(active_races) == 2 else 1.0)
+        target_per_race = max(1, int((max_replays * est_persp_per_game) / len(active_races)) + 1)
+        r_counts: dict[str, int] = {r: 0 for r in active_races}
         kept: list[dict[str, Any]] = []
         overflow: list[dict[str, Any]] = []
-        # Pass 1: prioritize Protoss-containing games (historically rarest) & games below race quota
         for info in eligible:
             if len(kept) >= max_replays:
                 break
-            rs = info.get("races") or []
-            if len(rs) == 2 and all(r in r_counts for r in rs):
-                if all(r_counts[r] < target_per_race for r in rs):
-                    kept.append(info)
-                    for r in rs:
-                        r_counts[r] += 1
-                else:
-                    overflow.append(info)
+            rs = [r for r in (info.get("races") or []) if r in r_counts]
+            if rs and all(r_counts[r] < target_per_race for r in rs):
+                kept.append(info)
+                for r in rs:
+                    r_counts[r] += 1
             else:
                 overflow.append(info)
         for info in overflow:
@@ -273,6 +286,8 @@ def build_manifest_from_dir(
         "skipped_mmr": skipped_mmr,
         "skipped_unknown_mmr": skipped_unknown_mmr,
         "skipped_short": skipped_short,
+        "skipped_race": skipped_race,
+        "skipped_build": skipped_build,
         "race_perspectives": dict(race_perspectives),
         "top_versions": dict(version_counts.most_common(10)),
         "manifest_path": str(manifest_path),
@@ -330,6 +345,18 @@ def main() -> None:
     parser.add_argument("--min-mmr", type=int, default=4200)
     parser.add_argument("--allow-unknown-mmr", action="store_true", help="Keep replays with missing MMR metadata (default: reject when min-mmr > 0)")
     parser.add_argument("--balance-races", action="store_true", help="Greedily balance Zerg/Terran/Protoss perspectives toward 1:1:1 when --max-replays caps eligible pool")
+    parser.add_argument(
+        "--races",
+        type=str,
+        default="",
+        help="Optional comma-separated race filter (e.g. 'zerg,protoss' for Gate 1 fast micro-bench)",
+    )
+    parser.add_argument(
+        "--require-base-build",
+        type=int,
+        default=None,
+        help="Optional strict SC2 BaseBuild filter (e.g. 55958 for pure 3.16.1)",
+    )
     parser.add_argument("--min-duration-sec", type=int, default=180)
     parser.add_argument("--max-replays", type=int, default=None, help="Cap kept replays (0 or omit = all)")
     parser.add_argument("--shuffle-seed", type=int, default=42, help="Shuffle replay scan order before --max-replays cap")
@@ -391,6 +418,13 @@ def main() -> None:
             else:
                 print(f"[download] Cached: {extract_dir}")
 
+    races_filter: set[str] | None = None
+    if args.races.strip():
+        races_filter = {_normalize_race_label(tok) for tok in args.races.split(",") if tok.strip()}
+        races_filter.discard("Unknown")
+        if not races_filter:
+            races_filter = None
+
     stats = build_manifest_from_dir(
         replay_dir=scan_root,
         manifest_path=args.manifest,
@@ -400,6 +434,8 @@ def main() -> None:
         shuffle_seed=args.shuffle_seed if max_replays is not None else None,
         allow_unknown_mmr=bool(args.allow_unknown_mmr),
         balance_races=bool(args.balance_races),
+        races_filter=races_filter,
+        require_base_build=args.require_base_build,
     )
     if stats["kept"] == 0:
         print(

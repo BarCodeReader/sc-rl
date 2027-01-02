@@ -23,12 +23,19 @@ class TokenizedFrame:
 
 
 class LowFreqGlobalBorderEncoder(nn.Module):
-    """4-dim low-frequency global & border coordinate encoder [x, y, min(x,1-x), min(y,1-y)] for v6 Hybrid RoPE."""
+    """Low-frequency global/border coordinate encoder for v6/v7/v8 Hybrid 2D RoPE.
 
-    def __init__(self, d_model: int) -> None:
+    - Legacy v6/v7 (`border_only=False`): 4-dim [x, y, min(x,1-x), min(y,1-y)].
+    - v8 (`border_only=True`): 2-dim symmetric border distance [min(x,1-x), min(y,1-y)] ONLY,
+      preventing absolute 3.16.1 coordinate memorization and forcing 2D RoPE + ch10 generalization!
+    """
+
+    def __init__(self, d_model: int, border_only: bool = False) -> None:
         super().__init__()
+        self.border_only = bool(border_only)
+        in_dim = 2 if self.border_only else 4
         self.proj = nn.Sequential(
-            nn.Linear(4, d_model // 2),
+            nn.Linear(in_dim, d_model // 2),
             nn.SiLU(),
             nn.Linear(d_model // 2, d_model),
         )
@@ -38,7 +45,10 @@ class LowFreqGlobalBorderEncoder(nn.Module):
         xy_f = xy.float()
         bx = torch.minimum(xy_f[..., 0:1], 1.0 - xy_f[..., 0:1])
         by = torch.minimum(xy_f[..., 1:2], 1.0 - xy_f[..., 1:2])
-        feat = torch.cat([xy_f, bx, by], dim=-1).to(orig_dtype)
+        if self.border_only:
+            feat = torch.cat([bx, by], dim=-1).to(orig_dtype)
+        else:
+            feat = torch.cat([xy_f, bx, by], dim=-1).to(orig_dtype)
         return self.proj(feat)
 
 
@@ -117,7 +127,10 @@ class MultimodalTokenizer(nn.Module):
         self.use_hybrid_2d_rope = bool(cfg.use_hybrid_2d_rope)
         self.abs_pos_dropout = float(cfg.abs_pos_dropout)
         if self.use_hybrid_2d_rope:
-            self.pos_2d = LowFreqGlobalBorderEncoder(d_model=d)
+            self.pos_2d = LowFreqGlobalBorderEncoder(
+                d_model=d,
+                border_only=bool(getattr(cfg, "border_only_pos_v8", False)),
+            )
         else:
             self.pos_2d = Fourier2DPosEncoder(d_model=d, num_bands=16)
 
@@ -166,7 +179,10 @@ class MultimodalTokenizer(nn.Module):
         c = spatial.shape[1]
         raw_patches_5d = spatial.view(n_batch, c, g, p, g, p).permute(0, 2, 4, 1, 3, 5).reshape(n_batch, g * g, c, p, p)
         patches = raw_patches_5d.reshape(n_batch, g * g, c * p * p)
-        if self.cfg.use_fine_skip and self.cfg.use_fine_conv_v7:
+        if getattr(self.cfg, "use_fine_conv_v8", False):
+            # v8 crops ONLY the single chosen a_coarse 20x20 window on-demand in ActionDecoder (saves 7.5 GB VRAM!)
+            fine_raw_patches = None
+        elif self.cfg.use_fine_skip and self.cfg.use_fine_conv_v7:
             # v7 Border-Aware 10x10 neighborhood (p+2 x p+2) around each p x p coarse patch for 3x3 Fine Conv
             sp_pad = F.pad(spatial, (1, 1, 1, 1), mode="constant", value=0.0)
             fine_raw_patches = (

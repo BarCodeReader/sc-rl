@@ -95,6 +95,7 @@ class WorkerConfig:
     save_2d_replay_dir: str = ""
     record_2d_every: int = 20  # Export 1 playable 2D replay JSON every N completed games on worker 0
     balanced_races: bool = False  # Deterministic 1:1:1 Z/T/P round-robin across workers for unbiased eval
+    save_all_replays: bool = False  # Always return native .SC2Replay bytes on episode end (enables win/loss/tie curation)
     forbid_neutral_attack_hijack: bool = False  # Diagnostic A/B flag ONLY (default False = 100% pure end-to-end)
     pin_cpu_affinity: bool = False  # Let Linux scheduler spread 84+ multi-threaded SC2 binaries freely across 188 cores
     seed: int = 42
@@ -496,6 +497,15 @@ class _EpisodeTracker:
         self.build_attempts = 0
         self.build_accepted = 0
         self.build_rejected = 0
+        self.build_early_att = 0
+        self.build_early_ok = 0
+        self.build_late_att = 0
+        self.build_late_ok = 0
+        self.townhall_build_att = 0
+        self.townhall_build_ok = 0
+        self.townhall_reject_codes: dict[str, int] = {}
+        self.ability_ok_counts: dict[str, int] = {}
+        self.ability_att_counts: dict[str, int] = {}
         self.fallback_units_cnt = 0
         self.neutral_hijack_cnt = 0
         self.neutral_attack_hijack_cnt = 0
@@ -549,25 +559,47 @@ class _EpisodeTracker:
             if exec_info1.get("neutral_attack_hijack"):
                 self.neutral_attack_hijack_cnt += 1
             aname = str(exec_info1.get("ability_name") or f"ab_{exec_info1.get('ability_id', 0)}")
+            ab_id = int(exec_info1.get("ability_id", 0) or 0)
             self.ability_counts[aname] = self.ability_counts.get(aname, 0) + 1
+            self.ability_att_counts[aname] = self.ability_att_counts.get(aname, 0) + 1
             rej_name = str(
                 exec_info1.get("sc2_result_name")
                 or _action_result_name(int(exec_info1.get("sc2_result", 0)))
             )
+            sc2_ok: bool | None = None
             if "sc2_accepted" in exec_info1:
-                if exec_info1["sc2_accepted"]:
+                sc2_ok = bool(exec_info1["sc2_accepted"])
+                if sc2_ok:
                     self.cmd_accepted += 1
+                    self.ability_ok_counts[aname] = self.ability_ok_counts.get(aname, 0) + 1
                 else:
                     self.cmd_rejected += 1
                     self.reject_codes[rej_name] = self.reject_codes.get(rej_name, 0) + 1
             if exec_info1.get("is_building"):
                 self.build_attempts += 1
-                if "sc2_accepted" in exec_info1:
-                    if exec_info1["sc2_accepted"]:
+                is_early = int(ctx1.game_loop) <= 13440  # <= 10.0 min @ 22.4 loops/s
+                if is_early:
+                    self.build_early_att += 1
+                else:
+                    self.build_late_att += 1
+                if sc2_ok is not None:
+                    if sc2_ok:
                         self.build_accepted += 1
+                        if is_early:
+                            self.build_early_ok += 1
+                        else:
+                            self.build_late_ok += 1
                     else:
                         self.build_rejected += 1
                         self.build_reject_codes[rej_name] = self.build_reject_codes.get(rej_name, 0) + 1
+            from envs.sc2_vocab import TOWNHALL_BUILD_OR_LAND_ABILITY_IDS
+            if ab_id in TOWNHALL_BUILD_OR_LAND_ABILITY_IDS:
+                self.townhall_build_att += 1
+                if sc2_ok is not None:
+                    if sc2_ok:
+                        self.townhall_build_ok += 1
+                    else:
+                        self.townhall_reject_codes[rej_name] = self.townhall_reject_codes.get(rej_name, 0) + 1
 
         wp = step_meta.get("win_prob") if isinstance(step_meta, dict) else None
         mpm = step_meta.get("masked_prob_mass") if isinstance(step_meta, dict) else None
@@ -600,6 +632,10 @@ class _EpisodeTracker:
         dur_sec = round(ctx1.game_loop / 22.4, 1)
         dur_min = max(1.0 / 60.0, dur_sec / 60.0)
         top_ab = sorted(self.ability_counts.items(), key=lambda kv: -kv[1])[:8]
+        per_ability_stats = [
+            [k, self.ability_ok_counts.get(k, 0), v]
+            for k, v in sorted(self.ability_att_counts.items(), key=lambda kv: -kv[1])[:12]
+        ]
         # Keep top 12 unit types for compact emergent composition tracking
         top_units = dict(sorted(self.peak_units.items(), key=lambda kv: -kv[1])[:12])
         min_wp = round(self.min_win_prob, 3) if self.min_win_prob <= 1.0 else 0.5
@@ -617,6 +653,14 @@ class _EpisodeTracker:
             "build_attempts": self.build_attempts,
             "build_accepted": self.build_accepted,
             "build_rejected": self.build_rejected,
+            "build_early_att": self.build_early_att,
+            "build_early_ok": self.build_early_ok,
+            "build_late_att": self.build_late_att,
+            "build_late_ok": self.build_late_ok,
+            "townhall_build_att": self.townhall_build_att,
+            "townhall_build_ok": self.townhall_build_ok,
+            "top_townhall_reject_codes": sorted(self.townhall_reject_codes.items(), key=lambda kv: -kv[1])[:5],
+            "per_ability_stats": per_ability_stats,
             "fallback_units_rate": round(self.fallback_units_cnt / max(1, self.cmd_issued), 4),
             "neutral_hijack_cnt": self.neutral_hijack_cnt,
             "neutral_attack_hijack_cnt": self.neutral_attack_hijack_cnt,
@@ -905,7 +949,7 @@ class _PySC2BotInstance:
             ep_stats = self._tracker.summarize(ctx1, outcome=outcome, won=(term_r > 0.25))
             if self._tracker.record_2d and self._tracker.frames_2d:
                 frames_2d = list(self._tracker.frames_2d)
-            if term_r > 0.25 or ep_stats.get("is_comeback") or (self.worker_id <= 1 and self.ep_count % 5 == 0):
+            if self.wcfg.save_all_replays or term_r > 0.25 or ep_stats.get("is_comeback") or (self.worker_id <= 1 and self.ep_count % 5 == 0):
                 try:
                     sc2_replay_bytes = self._ctrl.save_replay()
                 except Exception:

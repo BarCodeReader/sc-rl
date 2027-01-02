@@ -56,6 +56,7 @@ class PolicyOutput:
     head_log_probs: dict[str, torch.Tensor]  # each (N,) FP32
     entropy: torch.Tensor  # (N,) FP32
     masked_prob_mass: torch.Tensor | None = None  # (N,) FP32 pre-mask illegal action probability mass
+    action_logit_z_loss: torch.Tensor | None = None  # scalar FP32 masked-legal logsumexp^2 z-loss (v8)
 
 
 def _ensure_given_legal(mask: torch.Tensor | None, given: torch.Tensor | None) -> torch.Tensor | None:
@@ -146,6 +147,11 @@ class AutoregressiveActionDecoder(nn.Module):
 
         # Scalar heads (evaluated in FP32)
         self.action_type_head = nn.Linear(d, cfg.num_action_types)
+        if float(getattr(cfg, "action_prior_bias_init", 0.0)) != 0.0:
+            # RetinaNet rare-class prior: NO-OP stays at 0.0; unseen 4.10-only slots stay pinned at bias (e.g. -6.0)
+            with torch.no_grad():
+                self.action_type_head.bias.fill_(float(cfg.action_prior_bias_init))
+                self.action_type_head.bias[0] = 0.0
         self.delay_head = nn.Linear(d, cfg.num_delays)
         self.queued_head = nn.Linear(d, cfg.num_queued)
 
@@ -169,15 +175,41 @@ class AutoregressiveActionDecoder(nn.Module):
         else:
             self.tgt_null_key = None
 
-        # Two-level spatial head: Coarse (g x g) + Fine (p x p) with optional v6 Skip / v7 10x10 Local Conv
+        # Two-level spatial head: Coarse (g x g) + Fine (p x p) with optional v6 Skip / v7 10x10 / v8 20x20 Dilated Conv
         self.xy_coarse_query = nn.Linear(d, d, bias=False)
         self.xy_coarse_key = nn.Linear(d, d, bias=False)
         self.use_fine_skip = bool(cfg.use_fine_skip)
         self.use_fine_conv_v7 = bool(cfg.use_fine_conv_v7)
+        self.use_fine_conv_v8 = bool(getattr(cfg, "use_fine_conv_v8", False))
+        self.use_entity_scatter_v8 = bool(getattr(cfg, "use_entity_scatter_v8", False)) and self.use_fine_conv_v8
+        self.scatter_dim = 16 if self.use_entity_scatter_v8 else 0
+        self.entity_scatter_proj = (
+            nn.Linear(d, self.scatter_dim, bias=False) if self.use_entity_scatter_v8 else None
+        )
         if self.use_fine_skip:
             fine_h = 128
             self.xy_fine_ctx_proj = nn.Linear(d * 2, fine_h)
-            if self.use_fine_conv_v7:
+            if self.use_fine_conv_v8:
+                # v8 On-Demand Single-Patch (p+12 x p+12 = 20x20) 3-Stage Zero-Hole Dilated Conv -> p x p (8x8):
+                #   Conv3x3(d=1, pad=0): 20->18 | DW3x3(d=2, pad=0)+PW1x1: 18->14 | DW3x3(d=3, pad=0)+PW1x1: 14->8
+                #   Exact dense receptive field = 13x13 px (radius 6px ~= 7.1-9.4 tiles, covers 6-tile 5x5 townhall buffer!)
+                fine_in_ch = cfg.spatial_channels + self.scatter_dim
+                self.xy_fine_conv = nn.Sequential(
+                    nn.Conv2d(fine_in_ch, fine_h, kernel_size=3, dilation=1, padding=0, bias=False),
+                    nn.SiLU(),
+                    nn.Conv2d(fine_h, fine_h, kernel_size=3, dilation=2, padding=0, groups=fine_h, bias=False),
+                    nn.Conv2d(fine_h, fine_h, kernel_size=1, bias=False),
+                    nn.SiLU(),
+                    nn.Conv2d(fine_h, fine_h, kernel_size=3, dilation=3, padding=0, groups=fine_h, bias=False),
+                    nn.Conv2d(fine_h, fine_h, kernel_size=1, bias=True),
+                )
+                self.register_buffer(
+                    "_fine_win_offsets",
+                    torch.arange(cfg.vit_patch_size + 12, dtype=torch.long),
+                    persistent=False,
+                )
+                self.xy_fine_pix_proj = None
+            elif self.use_fine_conv_v7:
                 # 10x10 padded patch -> 3x3 valid conv (8x8) -> 3x3 depthwise + 1x1 pointwise (5x5 pixel = ~6x6 tile RF!)
                 self.xy_fine_conv = nn.Sequential(
                     nn.Conv2d(cfg.spatial_channels, fine_h, kernel_size=3, padding=0, bias=False),
@@ -206,6 +238,54 @@ class AutoregressiveActionDecoder(nn.Module):
                 nn.Linear(d, cfg.num_fine_cells),
             )
 
+    def _extract_v8_fine_window(
+        self,
+        raw_spatial: torch.Tensor,
+        a_coarse: torch.Tensor,
+        entity_emb: torch.Tensor,
+        entity_xy: torch.Tensor | None,
+        entity_mask: torch.Tensor | None,
+    ) -> torch.Tensor:
+        """Crops ONLY the single chosen (p+12)x(p+12) spatial window + localized Entity-to-Spatial Scatter (~29 MB VRAM)."""
+        n_batch, _, h_sp, w_sp = raw_spatial.shape
+        p = self.cfg.vit_patch_size
+        g = self.cfg.coarse_grid_size
+        pad = 6
+        win = p + 2 * pad
+        device = raw_spatial.device
+
+        sp_pad = F.pad(raw_spatial, (pad, pad, pad, pad), mode="constant", value=0.0)
+        # In padded coords, original pixel (cy_g*p, cx_g*p) sits at (cy_g*p + pad, cx_g*p + pad);
+        # subtracting `pad` for the left/top halo gives top-left index (cy_g*p, cx_g*p) directly!
+        cy = (a_coarse // g) * p  # (N,)
+        cx = (a_coarse % g) * p   # (N,)
+        offsets = self._fine_win_offsets.to(device)  # (win,)
+        ry = cy[:, None] + offsets[None, :]  # (N, win)
+        rx = cx[:, None] + offsets[None, :]  # (N, win)
+        b_idx = torch.arange(n_batch, device=device)[:, None, None]
+        sp_crop = sp_pad.permute(0, 2, 3, 1)[b_idx, ry[:, :, None], rx[:, None, :]].permute(0, 3, 1, 2).contiguous()
+
+        if self.use_entity_scatter_v8 and self.entity_scatter_proj is not None:
+            if entity_xy is not None and entity_mask is not None:
+                ex = (entity_xy[..., 0].float().clamp(0.0, 0.9999) * float(w_sp)).long()
+                ey = (entity_xy[..., 1].float().clamp(0.0, 0.9999) * float(h_sp)).long()
+                ly = ey + pad - cy[:, None]
+                lx = ex + pad - cx[:, None]
+                in_win = entity_mask.bool() & (ly >= 0) & (ly < win) & (lx >= 0) & (lx < win)
+                e_feat = self.entity_scatter_proj(entity_emb) * in_win.unsqueeze(-1).to(entity_emb.dtype)
+                flat_idx = (
+                    (ly.clamp(0, win - 1) * win + lx.clamp(0, win - 1))
+                    .unsqueeze(-1)
+                    .expand(-1, -1, self.scatter_dim)
+                )
+                canvas = torch.zeros((n_batch, win * win, self.scatter_dim), dtype=e_feat.dtype, device=device)
+                canvas.scatter_add_(1, flat_idx, e_feat)
+                ent_crop = canvas.view(n_batch, win, win, self.scatter_dim).permute(0, 3, 1, 2)
+            else:
+                ent_crop = torch.zeros((n_batch, self.scatter_dim, win, win), dtype=entity_emb.dtype, device=device)
+            return torch.cat([sp_crop.to(ent_crop.dtype), ent_crop], dim=1)
+        return sp_crop
+
     def _decode_state(self, query: torch.Tensor, context: torch.Tensor) -> torch.Tensor:
         q = query.unsqueeze(1)
         for blk in self.decoder_blocks:
@@ -221,6 +301,9 @@ class AutoregressiveActionDecoder(nn.Module):
         given_actions: ActionSample | None = None,
         deterministic: bool = False,
         raw_spatial_patches: torch.Tensor | None = None,
+        raw_spatial: torch.Tensor | None = None,
+        entity_xy: torch.Tensor | None = None,
+        entity_mask: torch.Tensor | None = None,
         temperature: float = 1.0,
         arg_temperature: float | None = None,
     ) -> PolicyOutput:
@@ -240,6 +323,17 @@ class AutoregressiveActionDecoder(nn.Module):
         type_mask = _ensure_given_legal(
             masks.action_type, given_actions.action_type if given_actions is not None else None
         )
+        action_logit_z_loss: torch.Tensor | None = None
+        if float(getattr(self.cfg, "action_logit_z_loss_coef", 0.0)) > 0.0:
+            logits_z = type_logits.float()
+            if type_mask is not None:
+                any_v = type_mask.any(dim=-1, keepdim=True)
+                safe_z = torch.where(any_v, type_mask, torch.zeros_like(type_mask))
+                if not bool(any_v.all()):
+                    safe_z = safe_z.clone()
+                    safe_z[~any_v.squeeze(-1), 0] = True
+                logits_z = logits_z.masked_fill(~safe_z, MASK_NEG_INF)
+            action_logit_z_loss = torch.logsumexp(logits_z, dim=-1).pow(2).mean()
         masked_prob_mass: torch.Tensor | None = None
         if type_mask is not None and given_actions is None:
             with torch.no_grad():
@@ -359,8 +453,9 @@ class AutoregressiveActionDecoder(nn.Module):
                     avail_units[b_ids, picked_clamped[b_ids]] = False
 
             active = active & ~is_eof
-            if not active.any() and given_actions is None:
-                # Pad remaining slots with EOF for uniform tensor shape
+            if not active.any():
+                # Safe for BOTH teacher-forcing & online acting: k=0 already touched all pointer weights,
+                # and remaining steps have active_f==0 so breaking early is bit-for-bit exact (5x faster at K=64!)
                 for _ in range(k + 1, self.cfg.selected_units_max_k):
                     selected_list.append(torch.full((n_batch,), eof_idx, dtype=torch.long, device=device))
                 break
@@ -445,7 +540,14 @@ class AutoregressiveActionDecoder(nn.Module):
             a_coarse = dist_coarse.sample()
 
         chosen_patch = spatial_emb[torch.arange(n_batch, device=device), a_coarse]  # (N, D)
-        if self.use_fine_skip and raw_spatial_patches is not None:
+        if self.use_fine_skip and self.use_fine_conv_v8 and self.xy_fine_conv is not None and raw_spatial is not None:
+            # v8 On-Demand 20x20 local window + Localized Entity-to-Spatial Scatter -> 3-stage dilated conv -> 8x8
+            raw_patch = self._extract_v8_fine_window(raw_spatial, a_coarse, entity_emb, entity_xy, entity_mask)
+            g_ctx = self.xy_fine_ctx_proj(torch.cat([h_xy, chosen_patch], dim=-1)).unsqueeze(1)  # (N, 1, F)
+            conv_out = self.xy_fine_conv(raw_patch.to(g_ctx.dtype))
+            l_ctx = conv_out.flatten(2).transpose(1, 2) + self.xy_fine_cell_pos.to(g_ctx.dtype)
+            logits_fine = self.xy_fine_scorer(g_ctx + l_ctx).squeeze(-1)  # (N, p*p)
+        elif self.use_fine_skip and raw_spatial_patches is not None:
             # Local High-Freq Skip Connection: fuse each exact pixel (buildable/footprint/power/geyser/height)
             # inside the chosen patch with the Transformer's global tactical intent!
             raw_patch = raw_spatial_patches[torch.arange(n_batch, device=device), a_coarse]  # (N, C, p+2, p+2) or (N, C, p, p)
@@ -499,6 +601,7 @@ class AutoregressiveActionDecoder(nn.Module):
             head_log_probs=head_log_probs,
             entropy=total_entropy,
             masked_prob_mass=masked_prob_mass,
+            action_logit_z_loss=action_logit_z_loss,
         )
 
 

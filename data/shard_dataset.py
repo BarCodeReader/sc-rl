@@ -18,7 +18,7 @@ import torch
 from torch.utils.data import Dataset, IterableDataset
 
 from common.models import ActionMasks, ActionSample, SCMoEFormerConfig, SequenceInput
-from envs.raw_extractor import pack_spatial_v6, unpack_action_mask_v7, unpack_spatial_v6
+from envs.raw_extractor import pack_spatial_v6, pack_spatial_v8, unpack_action_mask_v7, unpack_spatial_v8
 
 try:
     import lz4.frame as _lz4_frame  # type: ignore[import-not-found]
@@ -737,9 +737,9 @@ def collate_sequence_batch(
     if "spatial" in samples[0]:
         spatial_t = _stack("spatial", torch.float32)
     else:
-        # Unpack compact v6 bitplane + uint8 spatial tensors on the fly: (B, T, 16, H, W)
+        # Unpack compact v6/v7 (16ch) or v8 (24ch) bitplane + uint8 spatial tensors on the fly
         sp_arr = np.stack(
-            [unpack_spatial_v6(s["spatial_bits"], s["spatial_u8"]) for s in samples],
+            [unpack_spatial_v8(s["spatial_bits"], s["spatial_u8"]) for s in samples],
             axis=0,
         )
         spatial_t = torch.from_numpy(sp_arr).to(device=dev, dtype=torch.float32, non_blocking=nb)
@@ -848,6 +848,8 @@ def make_synthetic_episode(
         if act_type[t] != 0:
             act_has_target_unit[t] = bool(rng.random() < 0.35)
             act_has_target_xy[t] = bool(rng.random() < 0.55)
+        if getattr(cfg, "use_target_unit_null", False) and not act_has_target_unit[t]:
+            act_target_unit[t] = n_e
 
     ep_out: dict[str, np.ndarray] = {
         "scalar": scalar,
@@ -871,11 +873,12 @@ def make_synthetic_episode(
         "act_has_target_unit": act_has_target_unit,
         "act_has_target_xy": act_has_target_xy,
     }
-    if cfg.use_v6_spatial:
+    if cfg.use_v6_spatial or getattr(cfg, "use_v8_spatial", False):
         sp_f32 = np.clip(rng.random((num_steps, cfg.spatial_channels, cfg.spatial_size, cfg.spatial_size)), 0.0, 1.0).astype(np.float32)
+        packer = pack_spatial_v8 if getattr(cfg, "use_v8_spatial", False) else pack_spatial_v6
         bits_list, u8_list = [], []
         for t in range(num_steps):
-            sb, su = pack_spatial_v6(sp_f32[t])
+            sb, su = packer(sp_f32[t])
             bits_list.append(sb)
             u8_list.append(su)
         ep_out["spatial_bits"] = np.stack(bits_list, axis=0)

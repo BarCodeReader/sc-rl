@@ -483,6 +483,7 @@ def _decode_batch_pysc2(
     step_mul: int,
     max_steps_per_ep: int,
     query_abilities: bool = False,
+    only_races: set[int] | None = None,
 ) -> tuple[list[tuple[bytes, str, int]], dict[int, int], dict[str, int], list[str]]:
     """Decodes a batch of same-build replays with immediate per-episode LZ4 compression (~30x lower RAM)."""
     if sc2_root is not None:
@@ -541,6 +542,10 @@ def _decode_batch_pysc2(
 
                         fallback_races = entry.get("_player_races") or [int(Race.ZERG), int(Race.ZERG)]
                         for player_id in (1, 2):
+                            # Perspective-level race filter (e.g. --only-races zerg,protoss skips Terran POV in ZvT/PvT!)
+                            if only_races is not None and len(fallback_races) >= player_id:
+                                if int(fallback_races[player_id - 1]) not in only_races:
+                                    continue
                             req = sc_pb.RequestStartReplay(
                                 replay_data=replay_data,
                                 options=iface,
@@ -568,6 +573,8 @@ def _decode_batch_pysc2(
                                 p_race_map[int(pi.player_id)] = race_lookup.get(int(pi.race_actual), Race.ZERG)
                             self_race = p_race_map.get(player_id, Race(fallback_races[player_id - 1]))
                             opp_race = p_race_map.get(3 - player_id, Race(fallback_races[2 - player_id]))
+                            if only_races is not None and int(self_race) not in only_races:
+                                continue
 
                             extractor = RawSC2Extractor(
                                 cfg,
@@ -594,7 +601,7 @@ def _decode_batch_pysc2(
                                     extractor.extract_step(
                                         obs_prev,
                                         action_resp=obs_curr,
-                                        compact_spatial=bool(cfg.use_v6_spatial),
+                                        compact_spatial=bool(cfg.use_v6_spatial or getattr(cfg, "use_v8_spatial", False)),
                                         avail_abilities_resp=avail_prev,
                                         catalog=catalog,
                                         pack_action_mask=bool(query_abilities),
@@ -642,6 +649,7 @@ def _process_batch(
     max_steps_per_ep: int,
     synthetic_steps: int,
     query_abilities: bool = False,
+    only_races: set[int] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, int], list[str]]:
     shard_path = out_dir / f"shard_{shard_id:05d}.bin"
     if backend == "synthetic" or (entries and entries[0].get("synthetic")):
@@ -654,6 +662,7 @@ def _process_batch(
                 seed=int(e.get("seed", 42)),
             )
             for e in entries
+            if (only_races is None or int(e.get("self_race", 0)) in only_races)
         ]
         if not episodes:
             return None, {}, []
@@ -665,7 +674,14 @@ def _process_batch(
         return meta, {}, []
 
     compressed_episodes, race_counts, skip_reasons, sample_errors = _decode_batch_pysc2(
-        entries, base_build, sc2_root, cfg, step_mul, max_steps_per_ep, query_abilities=query_abilities
+        entries,
+        base_build,
+        sc2_root,
+        cfg,
+        step_mul,
+        max_steps_per_ep,
+        query_abilities=query_abilities,
+        only_races=only_races,
     )
     if not compressed_episodes:
         return None, skip_reasons, sample_errors
@@ -741,12 +757,18 @@ def main() -> None:
     parser.add_argument("--manifest", type=Path, required=True, help="Input manifest.jsonl")
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory for compressed shards")
     parser.add_argument("--config", type=Path, default=Path("configs/base.yaml"))
-    parser.add_argument("--arch", choices=["yaml", "base", "v6", "v7", "tiny"], default="yaml")
+    parser.add_argument("--arch", choices=["yaml", "base", "v6", "v7", "v8", "tiny"], default="yaml")
     parser.add_argument("--backend", choices=["pysc2", "synthetic"], default="pysc2")
     parser.add_argument(
         "--query-abilities",
         action="store_true",
-        help="v7: query Blizzard native RequestQuery(abilities) during replay decoding & store bit-packed dynamic action_type_mask (80B/step)",
+        help="v7/v8: query Blizzard native RequestQuery(abilities) during replay decoding & store bit-packed dynamic action_type_mask (80B/step)",
+    )
+    parser.add_argument(
+        "--only-races",
+        type=str,
+        default="",
+        help="Perspective-level self_race filter (e.g. 'zerg,protoss' skips Terran POV inside ZvT/PvT for Gate 1!)",
     )
     parser.add_argument("--maps-dir", type=Path, default=None, help="Optional extra directory of .SC2Map files")
     parser.add_argument("--num-workers", type=int, default=min(16, os.cpu_count() or 4))
@@ -773,6 +795,8 @@ def main() -> None:
 
     if args.arch == "tiny":
         cfg = SCMoEFormerConfig.tiny()
+    elif args.arch == "v8":
+        cfg = SCMoEFormerConfig.v8_base()
     elif args.arch == "v7":
         cfg = SCMoEFormerConfig.v7_base()
     elif args.arch == "v6":
@@ -781,6 +805,11 @@ def main() -> None:
         cfg = SCMoEFormerConfig.base()
     else:
         cfg = SCMoEFormerConfig.from_yaml(args.config)
+
+    only_races: set[int] | None = None
+    if args.only_races.strip():
+        only_races = {int(race_from_str(tok)) for tok in args.only_races.split(",") if tok.strip()}
+        print(f"[prepare] Perspective-level race filter active: only_races={sorted(only_races)}", flush=True)
 
     entries = [
         json.loads(line)
@@ -930,6 +959,7 @@ def main() -> None:
                         args.max_steps_per_ep,
                         args.synthetic_steps,
                         args.query_abilities,
+                        only_races,
                     )
                 )
         else:
@@ -948,6 +978,7 @@ def main() -> None:
                         args.max_steps_per_ep,
                         args.synthetic_steps,
                         args.query_abilities,
+                        only_races,
                     )
                     for sid, (bb, root_for_bb, batch) in enumerate(batch_specs)
                 ]
@@ -980,9 +1011,13 @@ def main() -> None:
     }
 
     fmt_ver = (
-        "v7_spatial128_dynmask"
-        if (getattr(cfg, "use_v7_vocab", False) or args.query_abilities)
-        else ("v6_spatial128" if cfg.use_v6_spatial else "v5_spatial64")
+        "v8_spatial24_dynmask"
+        if getattr(cfg, "use_v8_spatial", False)
+        else (
+            "v7_spatial128_dynmask"
+            if (getattr(cfg, "use_v7_vocab", False) or args.query_abilities)
+            else ("v6_spatial128" if cfg.use_v6_spatial else "v5_spatial64")
+        )
     )
     index = {
         "backend": args.backend,
@@ -991,13 +1026,17 @@ def main() -> None:
         "spatial_size": cfg.spatial_size,
         "spatial_channels": cfg.spatial_channels,
         "vit_patch_size": cfg.vit_patch_size,
+        "entity_max_count": cfg.entity_max_count,
+        "selected_units_max_k": cfg.selected_units_max_k,
         "num_action_types": cfg.num_action_types,
         "use_v6_vocab": cfg.use_v6_vocab,
         "use_v6_spatial": cfg.use_v6_spatial,
         "use_v7_vocab": getattr(cfg, "use_v7_vocab", False),
+        "use_v8_spatial": getattr(cfg, "use_v8_spatial", False),
         "use_target_unit_null": getattr(cfg, "use_target_unit_null", False),
         "dynamic_action_mask": bool(args.query_abilities),
         "monotonic_selected_units": cfg.monotonic_selected_units,
+        "only_races": sorted(only_races) if only_races is not None else None,
         "causal_aligned": True,
         "zero_is_selected": True,
         "num_shards": len(shard_metas),

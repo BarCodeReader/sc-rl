@@ -260,8 +260,26 @@ def map_unit_type_to_vocab_id(unit_type: int) -> int:
 PYLON_POWER_UNIT_IDS: frozenset[int] = frozenset({60, 136})  # Pylon, WarpPrismPhasing
 PYLON_POWER_RADIUS_TILES: float = 6.5
 
+MINERAL_UNIT_IDS: frozenset[int] = frozenset({
+    341, 483, 146, 147, 665, 666, 884, 885, 796, 797, 1961, 1962,
+})
 GEYSER_UNIT_IDS: frozenset[int] = frozenset({342, 343, 344, 608, 880, 881})
 GAS_BUILDING_UNIT_IDS: frozenset[int] = frozenset({20, 61, 88, 1949, 1955, 1956})
+WORKER_UNIT_IDS: frozenset[int] = frozenset({45, 84, 104, 116, 268})  # SCV, Probe, Drone, DroneBurrowed, MULE
+FLYING_BUILDING_UNIT_IDS: frozenset[int] = frozenset({36, 43, 44, 46, 134})  # Flying CC/Fact/Star/Rax/OC
+NON_COMBAT_OWN_UNIT_IDS: frozenset[int] = frozenset({
+    45, 84, 104, 116, 268,                 # Workers & MULE
+    151, 103, 128, 892, 687, 501, 113,     # Larva / Eggs / Cocoons
+    106, 47, 36, 43, 44, 46, 134,          # Overlord, SupplyDepotLowered, Flying Buildings
+})
+# Exact 5x5 Townhall build/land SC2 ability_ids (for forensic reporting only, NOT rules)
+TOWNHALL_BUILD_OR_LAND_ABILITY_IDS: frozenset[int] = frozenset({
+    318,   # Build_CommandCenter
+    419,   # Land_CommandCenter
+    1524,  # Land_OrbitalCommand
+    880,   # Build_Nexus
+    1152,  # Build_Hatchery
+})
 
 TOWNHALL_UNIT_IDS: frozenset[int] = frozenset({18, 132, 130, 59, 86, 100, 101})
 TWO_BY_TWO_BUILDINGS: frozenset[int] = frozenset({

@@ -13,6 +13,7 @@ Local / single-device smoke test:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import datetime
 import json
@@ -117,6 +118,8 @@ class _SLDDPWrapper(torch.nn.Module):
         }
         if out.moe_metrics.router_probs is not None:
             res["router_probs"] = out.moe_metrics.router_probs.detach()
+        if out.policy.action_logit_z_loss is not None:
+            res["action_logit_z_loss"] = out.policy.action_logit_z_loss
         for h_name, h_lp in out.policy.head_log_probs.items():
             res[f"lp_{h_name}"] = h_lp.detach()
         return res
@@ -331,7 +334,7 @@ def _cosine_lr(
 def main() -> None:
     parser = argparse.ArgumentParser(description="8xH100 DDP SL Trainer for SC-MoE-Former.")
     parser.add_argument("--config", type=Path, default=Path("configs/base.yaml"))
-    parser.add_argument("--arch", choices=["yaml", "base", "v6", "v7", "tiny"], default="yaml")
+    parser.add_argument("--arch", choices=["yaml", "base", "v6", "v7", "v8", "tiny"], default="yaml")
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--run-id", type=str, default="sl_run")
     parser.add_argument("--mode", type=str, default="all-race", help="Training mode tag (e.g. all-race / single-race-zerg)")
@@ -339,6 +342,7 @@ def main() -> None:
     parser.add_argument("--results-dir", type=Path, default=Path("results"))
     parser.add_argument("--checkpoints-dir", type=Path, default=None, help="Checkpoint dir (defaults to checkpoints/sl/<run_id>)")
     parser.add_argument("--batch-size", type=int, default=8, help="Per-GPU sequence batch size")
+    parser.add_argument("--grad-accum", type=int, default=1, help="Gradient accumulation micro-steps per optimizer step (uses DDP no_sync on intermediate micro-steps)")
     parser.add_argument("--unroll-length", type=int, default=64)
     parser.add_argument("--max-steps", type=int, default=50_000)
     parser.add_argument("--lr", type=float, default=3e-4)
@@ -379,6 +383,8 @@ def main() -> None:
 
     if args.arch == "tiny":
         cfg = SCMoEFormerConfig.tiny()
+    elif args.arch == "v8":
+        cfg = SCMoEFormerConfig.v8_base()
     elif args.arch == "v7":
         cfg = SCMoEFormerConfig.v7_base()
     elif args.arch == "v6":
@@ -593,6 +599,13 @@ def main() -> None:
                 "use_target_unit_null": cfg.use_target_unit_null,
                 "use_sel_state_v7": cfg.use_sel_state_v7,
                 "use_fine_conv_v7": cfg.use_fine_conv_v7,
+                "use_v8_spatial": cfg.use_v8_spatial,
+                "use_fine_conv_v8": cfg.use_fine_conv_v8,
+                "use_entity_scatter_v8": cfg.use_entity_scatter_v8,
+                "border_only_pos_v8": cfg.border_only_pos_v8,
+                "action_prior_bias_init": cfg.action_prior_bias_init,
+                "action_logit_z_loss_coef": cfg.action_logit_z_loss_coef,
+                "grad_accum": max(1, int(args.grad_accum)),
                 "use_hybrid_2d_rope": cfg.use_hybrid_2d_rope,
                 "monotonic_selected_units": cfg.monotonic_selected_units,
                 "streaming_shards": use_streaming,
@@ -614,10 +627,13 @@ def main() -> None:
         )
 
     step = start_step
+    grad_accum = max(1, int(args.grad_accum))
+    accum_idx = 0
     t_window = time.perf_counter()
     agent_steps_window = 0
     args.checkpoints_dir.mkdir(parents=True, exist_ok=True)
     completed_cleanly = False
+    optimizer.zero_grad(set_to_none=True)
 
     try:
         while step < args.max_steps and not early_stopped:
@@ -637,6 +653,48 @@ def main() -> None:
                     has_cmd if seq.masks.use_target_xy is None else (has_cmd & seq.masks.use_target_xy)
                 )
 
+                is_sync_step = ((accum_idx + 1) % grad_accum) == 0
+                sync_ctx = (
+                    ddp_model.no_sync()
+                    if (world_size > 1 and not is_sync_step and hasattr(ddp_model, "no_sync"))
+                    else contextlib.nullcontext()
+                )
+                with sync_ctx:
+                    with torch.amp.autocast(
+                        device_type=device.type if device.type in ("cuda", "cpu") else "cpu",
+                        dtype=torch.bfloat16,
+                        enabled=use_bf16,
+                    ):
+                        out = ddp_model(seq, given_actions=act)
+                        if args.winner_weight != 1.0 and chunk.is_winner is not None:
+                            w_t = torch.where(
+                                chunk.is_winner.to(device).reshape(-1) > 0.5,
+                                torch.full_like(out["total_log_prob"].reshape(-1), float(args.winner_weight)),
+                                torch.ones_like(out["total_log_prob"].reshape(-1)),
+                            )
+                            bc_loss = -(out["total_log_prob"].reshape(-1) * w_t).sum() / w_t.sum().clamp(min=1.0)
+                        else:
+                            bc_loss = -out["total_log_prob"].mean()
+                        z_act_coef = float(getattr(cfg, "action_logit_z_loss_coef", 0.0))
+                        z_act_loss = (
+                            out["action_logit_z_loss"] * z_act_coef
+                            if ("action_logit_z_loss" in out and z_act_coef > 0.0)
+                            else torch.zeros((), device=device, dtype=torch.float32)
+                        )
+                        loss = bc_loss + out["moe_aux_loss"] + z_act_loss
+
+                    if not torch.isfinite(loss):
+                        msg = f"Non-finite SL loss detected at step {step}: loss={loss.item()}"
+                        telemetry.log({"step": step, "total_steps": args.max_steps}, status="error", alert=msg, force_lark=True)
+                        raise RuntimeError(msg)
+
+                    (loss / float(grad_accum)).backward()
+
+                accum_idx += 1
+                agent_steps_window += int(seq.scalar.shape[0] * seq.scalar.shape[1] * world_size)
+                if not is_sync_step:
+                    continue
+
                 lr_now = _cosine_lr(
                     step,
                     args.warmup_steps,
@@ -648,31 +706,11 @@ def main() -> None:
                 for idx_g, g in enumerate(optimizer.param_groups):
                     g["lr"] = lr_now * (args.router_lr_scale if idx_g == 2 else 1.0)
 
-                optimizer.zero_grad(set_to_none=True)
-                with torch.amp.autocast(device_type=device.type if device.type in ("cuda", "cpu") else "cpu", dtype=torch.bfloat16, enabled=use_bf16):
-                    out = ddp_model(seq, given_actions=act)
-                    if args.winner_weight != 1.0 and chunk.is_winner is not None:
-                        w_t = torch.where(
-                            chunk.is_winner.to(device).reshape(-1) > 0.5,
-                            torch.full_like(out["total_log_prob"].reshape(-1), float(args.winner_weight)),
-                            torch.ones_like(out["total_log_prob"].reshape(-1)),
-                        )
-                        bc_loss = -(out["total_log_prob"].reshape(-1) * w_t).sum() / w_t.sum().clamp(min=1.0)
-                    else:
-                        bc_loss = -out["total_log_prob"].mean()
-                    loss = bc_loss + out["moe_aux_loss"]
-
-                if not torch.isfinite(loss):
-                    msg = f"Non-finite SL loss detected at step {step}: loss={loss.item()}"
-                    telemetry.log({"step": step, "total_steps": args.max_steps}, status="error", alert=msg, force_lark=True)
-                    raise RuntimeError(msg)
-
-                loss.backward()
                 grad_norm = float(torch.nn.utils.clip_grad_norm_(raw_model.parameters(), args.grad_clip).item())
                 optimizer.step()
+                optimizer.zero_grad(set_to_none=True)
 
                 step += 1
-                agent_steps_window += int(seq.scalar.shape[0] * seq.scalar.shape[1] * world_size)
 
                 if is_rank0 and (step % args.log_interval == 0 or step == args.max_steps):
                     dt = max(1e-6, time.perf_counter() - t_window)
@@ -684,6 +722,7 @@ def main() -> None:
                         "total_steps": args.max_steps,
                         "loss": round(float(loss.item()), 4),
                         "bc_loss": round(float(bc_loss.item()), 4),
+                        "action_logit_z_loss": round(float(z_act_loss.detach().item()), 5),
                         "moe_balance_loss": round(float(out["balance_loss"].item()), 4),
                         "moe_z_loss": round(float(out["z_loss"].item()), 4),
                         "acc_action_type": round(approx_acc, 4),

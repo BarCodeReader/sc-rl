@@ -538,6 +538,21 @@ def _step_input_to_device(step_cpu: Any, device: torch.device) -> Any:
             selected_units=step_cpu.masks.selected_units.to(device=device, non_blocking=nb),
             target_unit=step_cpu.masks.target_unit.to(device=device, non_blocking=nb),
             target_xy_coarse=step_cpu.masks.target_xy_coarse.to(device=device, non_blocking=nb),
+            use_selected_units=(
+                step_cpu.masks.use_selected_units.to(device=device, non_blocking=nb)
+                if step_cpu.masks.use_selected_units is not None
+                else None
+            ),
+            use_target_unit=(
+                step_cpu.masks.use_target_unit.to(device=device, non_blocking=nb)
+                if step_cpu.masks.use_target_unit is not None
+                else None
+            ),
+            use_target_xy=(
+                step_cpu.masks.use_target_xy.to(device=device, non_blocking=nb)
+                if step_cpu.masks.use_target_xy is not None
+                else None
+            ),
         ),
         privileged_state=(
             step_cpu.privileged_state.to(device=device, dtype=torch.float32, non_blocking=nb)
@@ -564,6 +579,21 @@ def _stack_rollout_steps(
         selected_units=torch.stack([s.masks.selected_units for s in step_inputs], dim=1).to(device, non_blocking=nb),
         target_unit=torch.stack([s.masks.target_unit for s in step_inputs], dim=1).to(device, non_blocking=nb),
         target_xy_coarse=torch.stack([s.masks.target_xy_coarse for s in step_inputs], dim=1).to(device, non_blocking=nb),
+        use_selected_units=(
+            torch.stack([s.masks.use_selected_units for s in step_inputs], dim=1).to(device, non_blocking=nb)
+            if step_inputs[0].masks.use_selected_units is not None
+            else None
+        ),
+        use_target_unit=(
+            torch.stack([s.masks.use_target_unit for s in step_inputs], dim=1).to(device, non_blocking=nb)
+            if step_inputs[0].masks.use_target_unit is not None
+            else None
+        ),
+        use_target_xy=(
+            torch.stack([s.masks.use_target_xy for s in step_inputs], dim=1).to(device, non_blocking=nb)
+            if step_inputs[0].masks.use_target_xy is not None
+            else None
+        ),
     )
     seq = SequenceInput(
         scalar=torch.stack([s.scalar for s in step_inputs], dim=1).to(device=device, dtype=torch.float32, non_blocking=nb),
@@ -618,7 +648,7 @@ def main() -> None:
     parser.add_argument("--bot-envs", type=int, default=12, help="Number of workers running vs SC2 Built-in AI as objective Elo anchors")
     parser.add_argument("--bot-difficulty", type=int, default=4, help="SC2 Built-in AI difficulty (1=VeryEasy..4=MediumHard..7=VeryHard)")
     parser.add_argument("--maps", type=str, default="Simple64,Catalyst,Acropolis,CyberForest", help="Comma-separated preferred 1v1 maps")
-    parser.add_argument("--max-episode-steps", type=int, default=1400, help="Max agent steps per game (@ step_mul=8)")
+    parser.add_argument("--max-episode-steps", type=int, default=3600, help="Max agent steps per game (@ step_mul=8; 3600 ~= 21.4 min full match)")
     parser.add_argument("--shaping-coef", type=float, default=0.001, help="Tiny bounded damage shaping (capped +-0.15/game; 0=pure win/loss)")
     parser.add_argument("--unroll-length", type=int, default=64)
     parser.add_argument("--max-updates", type=int, default=20_000)

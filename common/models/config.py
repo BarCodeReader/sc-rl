@@ -66,6 +66,14 @@ class SCMoEFormerConfig:
     use_sel_state_v7: bool = False       # sel_summary / n_picked.clamp(min=1) + fuse GRU sel_hidden into ar_state
     use_fine_conv_v7: bool = False       # 10x10 padded neighborhood + 3x3 depthwise-separable conv on Fine Head
 
+    # v8 Pure End-to-End Spatial Vision 3.0 + 13x13 Fine RF + Localized Entity Scatter + Border-Only Pos + Logit Z-Loss
+    use_v8_spatial: bool = False         # 24ch compact bit-packed spatial (16 binary + 8 uint8 = 160 KB/frame)
+    use_fine_conv_v8: bool = False       # On-demand 20x20 single-patch 3-stage dilated conv (d=1,2,3 -> 13x13 dense RF, r=6px)
+    use_entity_scatter_v8: bool = False  # Localized 20x20 Entity-to-Spatial Scatter (D -> 16ch, ~13 MB VRAM)
+    border_only_pos_v8: bool = False     # Symmetric border distance [min(x,1-x), min(y,1-y)] only (zero absolute xy memorization)
+    action_prior_bias_init: float = 0.0  # RetinaNet rare-class prior on action_type_head.bias[1:] (e.g. -6.0; bias[0]=0.0)
+    action_logit_z_loss_coef: float = 0.0  # Masked-legal logsumexp^2 z-loss anchoring legal logits ~0 (e.g. 1e-4)
+
     # Critic
     asymmetric_critic: bool = True
 
@@ -136,6 +144,23 @@ class SCMoEFormerConfig:
         return cfg
 
     @classmethod
+    def v8_base(cls) -> "SCMoEFormerConfig":
+        """v8 Pure End-to-End Spatial Vision 3.0 + 20x20 Dilated Fine Conv (13x13 RF) + Localized Scatter + K=64/E=384."""
+        cfg = cls.v7_base()
+        cfg.spatial_channels = 24
+        cfg.entity_max_count = 384
+        cfg.selected_units_max_k = 64
+        cfg.use_v8_spatial = True
+        cfg.use_fine_conv_v7 = False
+        cfg.use_fine_conv_v8 = True
+        cfg.use_entity_scatter_v8 = True
+        cfg.border_only_pos_v8 = True
+        cfg.abs_pos_dropout = 0.25
+        cfg.action_prior_bias_init = -6.0
+        cfg.action_logit_z_loss_coef = 1e-4
+        return cfg
+
+    @classmethod
     def tiny(cls) -> "SCMoEFormerConfig":
         """Distilled AI Arena CPU model (~15M total / ~8M single-race pruned / ~5.5M active)."""
         return cls(
@@ -169,7 +194,9 @@ class SCMoEFormerConfig:
         m = data.get("model", {})
         moe = m.get("moe", {})
         arch = m.get("arch", "sc_moe_former_base")
-        if "v7" in arch:
+        if "v8" in arch:
+            cfg = cls.v8_base()
+        elif "v7" in arch:
             cfg = cls.v7_base()
         elif "v6" in arch:
             cfg = cls.v6_base()
@@ -205,6 +232,12 @@ class SCMoEFormerConfig:
             "use_target_unit_null": m.get("use_target_unit_null"),
             "use_sel_state_v7": m.get("use_sel_state_v7"),
             "use_fine_conv_v7": m.get("use_fine_conv_v7"),
+            "use_v8_spatial": m.get("use_v8_spatial"),
+            "use_fine_conv_v8": m.get("use_fine_conv_v8"),
+            "use_entity_scatter_v8": m.get("use_entity_scatter_v8"),
+            "border_only_pos_v8": m.get("border_only_pos_v8"),
+            "action_prior_bias_init": m.get("action_prior_bias_init"),
+            "action_logit_z_loss_coef": m.get("action_logit_z_loss_coef"),
             "asymmetric_critic": m.get("asymmetric_critic"),
             "moe_num_shared": moe.get("shared_experts"),
             "moe_num_routed": moe.get("routed_experts"),

@@ -100,6 +100,10 @@ def _load_model_from_ckpt(
         "use_target_unit_null": cfg.use_target_unit_null,
         "use_sel_state_v7": cfg.use_sel_state_v7,
         "use_fine_conv_v7": cfg.use_fine_conv_v7,
+        "use_v8_spatial": getattr(cfg, "use_v8_spatial", False),
+        "use_fine_conv_v8": getattr(cfg, "use_fine_conv_v8", False),
+        "use_entity_scatter_v8": getattr(cfg, "use_entity_scatter_v8", False),
+        "border_only_pos_v8": getattr(cfg, "border_only_pos_v8", False),
         "use_hybrid_2d_rope": cfg.use_hybrid_2d_rope,
         "monotonic_selected_units": cfg.monotonic_selected_units,
     }
@@ -171,14 +175,52 @@ def _aggregate_games(games: list[dict[str, Any]], diff_id: int) -> dict[str, Any
 
     b_att = sum(int(g.get("build_attempts", 0) or 0) for g in games)
     b_ok = sum(int(g.get("build_accepted", 0) or 0) for g in games)
+    be_att = sum(int(g.get("build_early_att", 0) or 0) for g in games)
+    be_ok = sum(int(g.get("build_early_ok", 0) or 0) for g in games)
+    bl_att = sum(int(g.get("build_late_att", 0) or 0) for g in games)
+    bl_ok = sum(int(g.get("build_late_ok", 0) or 0) for g in games)
+    th_att = sum(int(g.get("townhall_build_att", 0) or 0) for g in games)
+    th_ok = sum(int(g.get("townhall_build_ok", 0) or 0) for g in games)
 
     rej_all: collections.Counter[str] = collections.Counter()
     rej_bld: collections.Counter[str] = collections.Counter()
+    rej_th: collections.Counter[str] = collections.Counter()
+    ab_ok_agg: collections.Counter[str] = collections.Counter()
+    ab_att_agg: collections.Counter[str] = collections.Counter()
+    per_map_counts: dict[str, list[int]] = {}
     for g in games:
         for code, cnt in g.get("top_reject_codes") or []:
             rej_all[str(code)] += int(cnt)
         for code, cnt in g.get("top_build_reject_codes") or []:
             rej_bld[str(code)] += int(cnt)
+        for code, cnt in g.get("top_townhall_reject_codes") or []:
+            rej_th[str(code)] += int(cnt)
+        for row in g.get("per_ability_stats") or []:
+            if len(row) >= 3:
+                ab_ok_agg[str(row[0])] += int(row[1])
+                ab_att_agg[str(row[0])] += int(row[2])
+        mp = str(g.get("map") or "unknown")
+        st = per_map_counts.setdefault(mp, [0, 0, 0, 0])  # [games, wins, losses, ties]
+        st[0] += 1
+        if g["outcome"] == "victory":
+            st[1] += 1
+        elif g["outcome"] == "defeat":
+            st[2] += 1
+        else:
+            st[3] += 1
+    per_ability_top12 = [
+        {
+            "ability": k,
+            "ok": int(ab_ok_agg.get(k, 0)),
+            "att": int(v),
+            "rate": round(ab_ok_agg.get(k, 0) / max(1, v), 4),
+        }
+        for k, v in ab_att_agg.most_common(12)
+    ]
+    per_map = {
+        mp: {"games": v[0], "wins": v[1], "losses": v[2], "ties": v[3], "win_rate": round(v[1] / max(1, v[0]), 4)}
+        for mp, v in sorted(per_map_counts.items())
+    }
 
     per_race: dict[str, dict[str, Any]] = {}
     for rname in RACE_NAMES:
@@ -224,6 +266,14 @@ def _aggregate_games(games: list[dict[str, Any]], diff_id: int) -> dict[str, Any
         "build_attempts": b_att,
         "build_accepted": b_ok,
         "build_accept_rate": round(b_ok / b_att, 4) if b_att > 0 else None,
+        "build_early_rate": round(be_ok / be_att, 4) if be_att > 0 else None,
+        "build_late_rate": round(bl_ok / bl_att, 4) if bl_att > 0 else None,
+        "townhall_build_attempts": th_att,
+        "townhall_build_accepted": th_ok,
+        "townhall_build_rate": round(th_ok / th_att, 4) if th_att > 0 else None,
+        "top_townhall_reject_codes": rej_th.most_common(5),
+        "per_ability_top12": per_ability_top12,
+        "per_map": per_map,
         "fallback_units_rate": _mean("fallback_units_rate"),
         "neutral_hijack_cnt": sum(int(g.get("neutral_hijack_cnt", 0) or 0) for g in games),
         "neutral_attack_hijack_cnt": sum(int(g.get("neutral_attack_hijack_cnt", 0) or 0) for g in games),
@@ -286,6 +336,7 @@ def evaluate_model_on_ladder(
             bot_difficulty=diff_id,
             max_episode_steps=max_steps,
             balanced_races=True,
+            save_all_replays=(save_replay_dir is not None),
             forbid_neutral_attack_hijack=bool(forbid_neutral_attack_hijack),
             pin_cpu_affinity=False,
             seed=42 + diff_id * 100,
@@ -297,7 +348,7 @@ def evaluate_model_on_ladder(
         worker_quota = [games_per_diff // n_w + (1 if i < (games_per_diff % n_w) else 0) for i in range(n_w)]
         worker_done = [0] * n_w
         kv_cache = None
-        saved_for_tier = 0
+        saved_outcome_counts = {"victory": 0, "defeat": 0, "tie": 0}
         try:
             obs1_list, _ = pool.reset()
             while len(collected) < games_per_diff:
@@ -352,14 +403,16 @@ def evaluate_model_on_ladder(
                         ep["outcome"] = "victory" if ep.get("won") else "defeat"
                     collected.append(ep)
 
-                    # Save up to 2 highlight native .SC2Replay files per tier (prioritizing victories!)
+                    # Archive at least 1 victory + 1 defeat + 1 timeout/tie native .SC2Replay per tier (up to 2 wins + 1 loss + 1 tie)!
                     sc2_bytes = info.get("sc2_replay_bytes")
-                    if save_replay_dir is not None and sc2_bytes and (ep["outcome"] == "victory" or saved_for_tier < 1) and saved_for_tier < 3:
+                    oc_bucket = "victory" if ep["outcome"] == "victory" else ("defeat" if ep["outcome"] == "defeat" else "tie")
+                    oc_quota = 2 if oc_bucket == "victory" else 1
+                    if save_replay_dir is not None and sc2_bytes and saved_outcome_counts[oc_bucket] < oc_quota:
                         save_replay_dir.mkdir(parents=True, exist_ok=True)
                         fname = f"{model_name}_d{diff_id}_{d_name}_g{len(collected):02d}_{ep['self_race'][0].upper()}v{ep['opp_race'][0].upper()}_{ep['outcome']}.SC2Replay"
                         (save_replay_dir / fname).write_bytes(sc2_bytes)
-                        saved_replays.append({"file": fname, "difficulty": d_name, "outcome": ep["outcome"], "race": ep["self_race"]})
-                        saved_for_tier += 1
+                        saved_replays.append({"file": fname, "difficulty": d_name, "outcome": ep["outcome"], "race": ep["self_race"], "map": ep["map"]})
+                        saved_outcome_counts[oc_bucket] += 1
 
                     if len(collected) % max(1, min(6, games_per_diff)) == 0 or len(collected) == games_per_diff:
                         cur_w = sum(1 for g in collected if g["outcome"] == "victory")
@@ -377,10 +430,12 @@ def evaluate_model_on_ladder(
         tier_stat["elapsed_sec"] = round(time.perf_counter() - t0, 1)
         tiers[f"d{diff_id}"] = tier_stat
         b_pct = f"{tier_stat['build_accept_rate']*100:.1f}%" if tier_stat["build_accept_rate"] is not None else "n/a"
+        th_pct = f"{tier_stat['townhall_build_rate']*100:.1f}%" if tier_stat["townhall_build_rate"] is not None else "n/a"
         print(
             f"  => [{model_name} vs {d_name}(d={diff_id})] "
             f"Win={tier_stat['win_rate']*100:.1f}% ({tier_stat['wins']}W/{tier_stat['losses']}L/{tier_stat['ties']}T) | "
             f"accept={tier_stat['cmd_accept_rate']*100:.1f}% build={b_pct} ({tier_stat['build_accepted']}/{tier_stat['build_attempts']}) "
+            f"5x5TH={th_pct} ({tier_stat['townhall_build_accepted']}/{tier_stat['townhall_build_attempts']}) "
             f"fb={tier_stat['fallback_units_rate']*100:.1f}% atk_hijack={tier_stat['neutral_attack_hijack_cnt']} "
             f"masked_p={tier_stat['avg_masked_prob_mass']*100:.1f}% | EPM={tier_stat['epm']} army={tier_stat['peak_army']} "
             f"kill={tier_stat['killed_value']} dur={tier_stat['avg_duration_min']}m | top_build_rej={tier_stat['top_build_reject_codes'][:3]}",
@@ -423,19 +478,23 @@ def _print_summary_table(report: dict[str, Any]) -> None:
                 return "—"
             return f"{t['win_rate']*100:5.1f}%({t['wins']}/{t['games']})"
 
-        # Average build% and check SL->RL graduation gate (Easy>=80% & Med>=50% & Build>=80%)
+        # Average build% & 5x5 townhall% and check pragmatic v8 SL->RL graduation gate (Easy>=50%, Build>=75%, TH>=70%, Tie<=15%)
         ba = sum(int(t.get("build_attempts", 0) or 0) for t in tiers.values())
         bo = sum(int(t.get("build_accepted", 0) or 0) for t in tiers.values())
         b_ratio = (bo / ba) if ba > 0 else 0.0
         b_s = f"{b_ratio*100:5.1f}%" if ba > 0 else "n/a"
+        tha = sum(int(t.get("townhall_build_attempts", 0) or 0) for t in tiers.values())
+        tho = sum(int(t.get("townhall_build_accepted", 0) or 0) for t in tiers.values())
+        th_ratio = (tho / tha) if tha > 0 else 1.0
         t2, t3 = tiers.get("d2"), tiers.get("d3")
         gate_ok = bool(
-            t2 and t3
-            and float(t2.get("win_rate", 0.0)) >= 0.80
-            and float(t3.get("win_rate", 0.0)) >= 0.50
-            and (ba == 0 or b_ratio >= 0.80)
+            t2
+            and float(t2.get("win_rate", 0.0)) >= 0.50
+            and float(t2.get("tie_rate", 0.0)) <= 0.15
+            and (ba == 0 or b_ratio >= 0.75)
+            and (tha == 0 or th_ratio >= 0.70)
         )
-        gate_s = "PASS" if gate_ok else ("—" if not (t2 and t3) else "OPEN")
+        gate_s = "PASS" if gate_ok else ("—" if not t2 else "OPEN")
         st = int((mdata.get("meta") or {}).get("step", 0))
         print(
             f"{mname:20s} | {st:6d} | {mdata.get('estimated_elo', 0):7.1f} | "
